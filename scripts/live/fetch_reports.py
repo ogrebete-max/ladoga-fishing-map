@@ -558,6 +558,12 @@ class Store:
                 continue
             rec = relay_clean(rec)
             n += self.add_post([rec], "tg")
+        have = {x["id"] for x in self.notices}
+        for x in relay.get("notices") or []:  # bans on the ice told by the channels
+            x = relay_clean(x) if isinstance(x, dict) else {}
+            if x.get("id") and x["id"] not in have and x.get("url") and x.get("title"):
+                self.notices.append({k: v for k, v in x.items() if k in ("id", "date", "title", "url", "src", "topic", "added")})
+                have.add(x["id"])
         return n
 
     def prune(self, keep_days):
@@ -571,6 +577,30 @@ class Store:
     def state_index(self):
         since = (self.today - dt.timedelta(days=TEXT_INDEX_DAYS)).isoformat()
         return self.index.entries(since), {k: v for k, v in self.origs.items() if v >= since}
+
+
+def nav_note(state, ev, url, src):
+    """Remember when navigation of small boats was opened and closed last. A date said in the text («с 16 ноября») is
+    better than the day of the post, a newer season is better than an older one."""
+    if not ev:
+        return
+    key = "open" if ev["open"] else "closed"
+    nav = state.setdefault("navigation", {})
+    old = nav.get(key)
+    if old:
+        gap = (dt.date.fromisoformat(ev["since"]) - dt.date.fromisoformat(old["since"])).days
+        if gap < -60 or (abs(gap) <= 60 and (old.get("dated") or not ev.get("dated"))):
+            return
+    nav[key] = {"since": ev["since"], "dated": bool(ev.get("dated")), "url": url, "src": src}
+
+
+def nav_merge(state, other):
+    for key in ("open", "closed"):
+        v = (other or {}).get(key)
+        if isinstance(v, dict) and re.fullmatch(r"20\d\d-\d\d-\d\d", str(v.get("since"))) \
+                and re.match(r"https?://[^\s\"'<>]+$", str(v.get("url"))):
+            nav_note(state, {"open": key == "open", "since": v["since"], "dated": bool(v.get("dated"))}, v["url"],
+                     trim(re.sub(r"[<>]", " ", str(v.get("src") or "")), 80))
 
 
 def newest_first(recs):
@@ -629,6 +659,7 @@ def collect_news47(ctx):
         if it["id"] in seen_set:
             continue
         pub = (it["published"] or ctx.now).astimezone(MSK).date()
+        nav_note(ctx.state, rx.navigation_event(f"{it['title']}. {it['summary']}", pub), it["url"], rx.NEWS47_SRC)
         rid, sid = f"news47:{it['id']}", f"47news:{it['id']}"
         rec, why = rx.incident_extract(it["title"], it["summary"], pub, rx.NEWS47_SRC, it["url"], rid, sid)
         if not rec and why in rx.RECHECK_REASONS and rx.news_candidate(it["title"], it["summary"]):
@@ -770,6 +801,12 @@ def collect_tg(ctx):
             problems.append(f"{ch}: more than {cap} pages of new posts, the oldest were not read")
         for m in sorted(got.values(), key=lambda x: x["id"]):
             new_posts += 1
+            link = f"https://t.me/{ch}/{m['id']}"
+            nav_note(ctx.state, rx.navigation_event(m["text"], m["date"]), link, rx.TG_SOURCES[ch])
+            ban = rx.ice_ban(m["text"])
+            if ban and not any(n["id"] == f"tg:{ch}/{m['id']}" for n in ctx.store.notices):
+                ctx.store.notices.append({"id": f"tg:{ch}/{m['id']}", "date": m["date"].isoformat(), "title": trim(ban, 220),
+                                          "url": link, "src": rx.TG_SOURCES[ch], "topic": "ice", "added": ctx.now.date().isoformat()})
             if ch in rx.TG_INCIDENT_CHANNELS:
                 rec, why = rx.incident_extract("", m["text"], m["date"], rx.TG_SOURCES[ch], f"https://t.me/{ch}/{m['id']}",
                                                f"tg:{ch}/{m['id']}", f"tg:{ch}/{m['id']}")
@@ -797,6 +834,7 @@ def collect_relay(ctx, url):
     if not isinstance(relay, dict) or relay.get("v") != SCHEMA:
         raise ValueError("not a tg.json of this monitor")
     n = ctx.store.merge_relay(relay)
+    nav_merge(ctx.state, relay.get("navigation"))
     return relay, {"status": "relay", "summary": f"{len(relay.get('reports') or [])} reports and "
                                                  f"{len(relay.get('incidents') or [])} incidents in the copy "
                                                  f"(collected {relay.get('generated')}), new {n}"}
@@ -867,6 +905,8 @@ def collect_notices(ctx, targets):
         oldest = ctx.now.date() - dt.timedelta(days=int(t.get("max_age_days") or NOTICE_MAX_AGE_DAYS))
         for it in items:
             text = f"{it['title']} {it.get('summary') or ''}"
+            if t.get("topic") in ("navigation", "ice") and it.get("date"):
+                nav_note(ctx.state, rx.navigation_event(text, it["date"]), it["url"], t.get("name") or tid)
             if inc and not (inc.search(it["title"]) or inc.search(text)):
                 continue
             if exc and exc.search(text):
@@ -1021,6 +1061,7 @@ def run(out_dir, name="reports", now=None, http=None, force=False, only=None, bu
         "reports": newest_first(store.reports),
         "incidents": newest_first(store.incidents),
         "notices": store.notices,
+        "navigation": state.get("navigation") or {},
     }
     data = dumps(out)
     write_atomic(out_path, data)

@@ -198,6 +198,20 @@ with sync_playwright() as pw:
           return (JSON.parse(localStorage.getItem('ladoga-mine') || '[]')).length; }""")
         check(got == 200, "marks are kept when the storage is full of saved reports", got)
         ctx.close()
+    if args.part in (0, 4):
+        print("9. Navigation of small boats")
+        ctx, page = page_on(b, pw, "2026-11-20")
+        nav = "([day, fresh]) => { state.fresh = { navigation: fresh }; const n = navigationState(new Date(day + 'T12:00')); return n.closed ? 'closed' : n.doubt ? 'ask' : 'open'; }"
+        opened = {"open": {"since": "2027-04-20", "url": "https://t.me/acclenobl/1"}}
+        for day, fresh, want in (("2026-11-15", {}, "open"), ("2026-11-16", {}, "closed"), ("2027-04-10", {}, "closed"),
+                                 ("2027-05-02", {}, "ask"), ("2027-04-20", opened, "open"), ("2027-07-01", opened, "open"),
+                                 ("2027-12-02", opened, "ask")):
+            got = page.evaluate(nav, [day, fresh])
+            check(got == want, f"{day}{' (opening heard of)' if fresh else ''}: {want}", got)
+        page.evaluate("state.fresh = {}")
+        got = page.evaluate(FC, {"wind": 2, "dir": 180})
+        check(got["word"] == "Навигация закрыта", "a calm day of November is not «Можно выходить»", got["word"])
+        ctx.close()
     b.close()
 
 print(f"\nFAILED: {len(bad)} wrong" if bad else "\nall right")

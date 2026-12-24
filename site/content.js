@@ -383,6 +383,28 @@ function bansTodayCard(bans) {
 }
 // «Коротко»: the day in three lines at the top of «Сегодня» — going out, what is closed, what bites (26.09.2026: the
 // verdict «Выход» was 1,4 screens down and the weather 2). The details stay below, as they were.
+// Does everything update itself: each source with its last date; the limits are in data/health.json, the same ones
+// a daily check on GitHub uses to write to the owner.
+async function fillSourcesHealth(box) {
+  let lim = null;
+  try { lim = await fetch('data/health.json').then((r) => (r.ok ? r.json() : null)); } catch { /* offline */ }
+  if (!lim || !box.isConnected) return;
+  const mo = new Date().getMonth() + 1, rows = [];
+  for (const [part, data] of [['live', state.live], ['reports', state.fresh]]) {
+    for (const [key, l] of Object.entries(lim[part] || {})) {
+      if (l.months && !l.months.includes(mo)) continue;
+      const b = data?.meta?.blocks?.[key];
+      const t = Date.parse(key === 'generated' ? data?.generated : part === 'live' ? b?.[l.by || 'source_date'] : data?.checked?.[key]);
+      rows.push({ name: l.name, t, old: !(Date.now() - t <= l.days * 86400000) });
+    }
+  }
+  const bad = rows.filter((r) => r.old).length;
+  box.innerHTML = `<p class="small">${bad ? `<b>Давно не обновлялось: ${bad}.</b> Остальное обновляется само.` : 'Всё обновляется само.'}${navigator.onLine ? '' : ' Сейчас нет сети — показаны сохранённые данные.'}</p>
+    ${rows.map((r) => `<div class="small" style="margin:4px 0">${r.old ? ic('warning') : ic('check-circle')} ${esc(r.name)} — ${Number.isFinite(r.t) ? `<b>${esc(fmtDate(ymd(r.t)))}</b>` : '<b>нет данных</b>'}</div>`).join('')}`;
+}
+document.addEventListener('toggle', (e) => {
+  if (e.target.id === 'srcHealth' && e.target.open) fillSourcesHealth(e.target.querySelector('div'));
+}, true);
 function todaySummaryHtml(bans) {
   const mo = new Date().getMonth() + 1, rows = [];
   const o = wxOver(Date.now(), Date.now() + 3 * 3600000);
@@ -419,6 +441,7 @@ function todayHtml() {
     ${warnings.map((w) => `<div class="card small wx-${w.level}">${w.level === 'danger' ? `${ic('warning')} <b>Опасно.</b> ` : `${ic('warning')} `}${esc(w.text)}</div>`).join('')}
     ${officialWarnings().map((w) => `<details class="card small wx-${w.emergency ? 'danger' : 'warn'}"><summary>${ic('warning')} <b>МЧС: ${esc(w.title)}</b></summary><p>${esc(w.text)}</p>${safeUrl(w.url) ? `<a href="${esc(w.url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     ${todaySummaryHtml(bans)}
+    ${navigationHtml()}
     ${bansTodayCard(bans)}`;
   const water = typeof waterIceHtml === 'function' ? waterIceHtml(ice) : '';
   const rest = `
@@ -863,8 +886,9 @@ function rulesHtml() {
     ${tradeAreas.length ? `<details><summary class="small">Запреты для промысла (любителей не касаются, справочно): ${tradeAreas.length}</summary>${tradeAreas.map((a) => `<div class="small" style="margin:6px 0"><b>${esc(a.name.replace(/^\[Промысел\]\s*/, ''))}</b>${a.period ? ` — ${esc(a.period)}` : ''}. ${esc(a.description || '')}</div>`).join('')}</details>` : ''}
     ${(g.gear_rules || []).length ? `<h3>Снасти и способы</h3>${g.gear_rules.map((b) => `<div class="small" style="margin:5px 0">• ${esc(typeof b === 'string' ? b : b.rule || '')}</div>`).join('')}` : ''}
     <h3 id="r-boat">Лодка и мотор</h3>
+    ${navigationHtml()}
     ${motors.length ? `${motors.map((c) => `<div class="card small"><b>${esc((c.species.match(/\(([^)]+)\)/) || [])[1] || '')}</b>: ${esc(c.dates)}<br><span class="muted">${esc(c.area || '')}</span></div>`).join('')}<p class="small muted">Запрет на моторы касается рыболовства с моторных лодок в эти сроки; «до ледостава» и «с распаления льда» — по факту на водоёме.</p>` : ''}
-    ${(state.ctx.practical?.boat_rules || []).map((b) => `<details class="card small"><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
+    ${(state.ctx.practical?.boat_rules || []).filter((b) => !/^Навигация 20\d\d/.test(b.title) || b.title.includes(navigationState().since?.slice(0, 4))).map((b) => `<details class="card small"><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     <h3 id="r-ice">Лёд</h3>
     ${(state.ctx.practical?.ice_rules_general || []).map((b) => `<details class="card small"><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     ${ice.map((b) => `<details class="card small"><summary>${esc(b.title || b.type || '')}</summary><p>${esc(b.description || b.summary || '')}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
@@ -1071,6 +1095,7 @@ function moreHtml() {
     </div>
     <p class="small muted">GPX открывается в Navionics, Garmin ActiveCaptain, OsmAnd, Locus — через «Открыть в…» или «Поделиться».</p>
     <h3>О данных</h3>
+    <details id="srcHealth"><summary class="small">Когда что обновлялось</summary><div class="small muted">Смотрю…</div></details>
     <p class="small">Все точки взяты из открытых публикаций: рыболовные отчёты с геометками, координаты, которые рыбаки сами выложили, наблюдения на iNaturalist и GBIF, OpenStreetMap, сводки МЧС. Каждая запись ведёт на свой источник. Густые скопления показывают, где <i>чаще публикуют</i> отчёты, а не обязательно где больше рыбы.</p>
     <dl class="kv small"><dt>Записей</dt><dd>${st.reports ?? state.R.length}</dd><dt>Точек на карте</dt><dd>${st.markers ?? state.M.length}</dd><dt>Данные от</dt><dd>${esc(state.meta.generated || '')}</dd></dl>
     <details><summary class="small">Источники и классы достоверности</summary>

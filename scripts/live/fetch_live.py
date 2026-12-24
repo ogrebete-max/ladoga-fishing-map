@@ -1477,7 +1477,14 @@ def collect_mchs(ctx):
         if not forecast_complete(lines):
             if it["title"] in done_titles:
                 continue  # a duplicate of a forecast already read in full
-            lines = fetch_page_lines(it, key) or lines
+            page = fetch_page_lines(it, key)
+            lines = page or lines
+            if not forecast_complete(lines) and page and rec.get("last") == epoch and sum(map(len, page)) > 200:
+                # The whole page came (page_complete) and the forecast is short: since November 2026 it is one
+                # paragraph about the weather, with nothing about Ladoga in it. That is no failure.
+                rec["ok"] = rec["short"] = True
+                done_titles.add(it["title"])
+                continue
             if not forecast_complete(lines):
                 problems.append(f"forecast {key}: incomplete text")
                 continue

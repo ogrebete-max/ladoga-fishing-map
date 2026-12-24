@@ -1361,6 +1361,61 @@ def extract_notice_items(page, item_rx, base=""):
 
 # ------------------------------------------------------------------------------------------------- dedupe
 
+# ---------------------------------------------------------------- navigation of small boats, bans on the ice
+
+_NAV_WORD = re.compile(r"навигаци", re.I)
+_NAV_BOATS = re.compile(r"маломерн|лодок|катеров|маломерок", re.I)
+_NAV_SHUT = re.compile(r"закры(?:т|л|ва)|заверш(?:ен|ил|а)", re.I)
+_NAV_OPEN = re.compile(r"откры(?:т|л|ва)", re.I)
+_NAV_PAST = re.compile(r"продлилась|продолжалась|после\s+(?:официального\s+)?(?:закрыт|заверш)|в\s+связи\s+с|в прошлом году|перед\s+откры", re.I)
+_NAV_REGION = re.compile(r"Ленобласт|Ленинградск|регион|Ладож|Ладог", re.I)
+_NAV_OTHER = re.compile(r"Карели|Новгородск|Псковск|Вологодск|Москв|Мурманск|Неве\b|в\s+Петербурге", re.I)
+
+
+def navigation_event(text, pub):
+    """«Навигация для маломерных судов закрыта с 16 ноября» → {"open": False, "since": "2026-11-16", "dated": True}.
+    Only our region, only a sentence that says it itself; the months must be possible: opened in March–June, closed in
+    October–December. None when there is nothing."""
+    whole = re.sub(r"\s+", " ", text or "")
+    if not (_NAV_WORD.search(whole) and _NAV_BOATS.search(whole) and _NAV_REGION.search(whole)):
+        return None
+    best = None
+    for s in re.split(r"(?<=[.!?])\s+|\n+", whole):
+        if not _NAV_WORD.search(s) or _NAV_PAST.search(s) or (_NAV_OTHER.search(s) and not _NAV_REGION.search(s)):
+            continue
+        shut, opened = bool(_NAV_SHUT.search(s)), bool(_NAV_OPEN.search(s))
+        if shut == opened:
+            continue
+        since, dated = None, False
+        m = re.search(r"\bсо?\s+(\d{1,2})\s+" + MONTH_RE + r"(?:\s+(20\d\d))?", s, re.I)
+        if m:
+            since = mkdate(m.group(3) or pub.year, RU_MONTHS[m.group(2).lower()], m.group(1))
+            dated = since is not None
+        since = since or pub
+        if since.month not in ((10, 11, 12) if shut else (3, 4, 5, 6)) or since > pub + dt.timedelta(days=45):
+            continue
+        ev = {"open": opened, "since": since.isoformat(), "dated": dated}
+        if best is None or (dated and not best["dated"]):
+            best = ev
+    return best
+
+
+_ICE_BAN = re.compile(r"(?:запре[тщ]\w*|закры[тл]\w*)[^.!?\n]{0,90}?вы(?:ход|езд)\w*[^.!?\n]{0,40}?(?<![а-яё])л[её]д(?![а-яё])|"
+                      r"вы(?:ход|езд)\w*\s+(?:\w+\s+){0,3}на\s+л[её]д[^.!?\n]{0,60}?запре[тщ]", re.I)
+_ICE_BAN_AREA = re.compile(r"Волховск|Кировск\w+ (?:район|муниц)|Всеволожск|Лодейнопольск|Шлиссельбург|Ладог|Ладожск|Ленобласт|Ленинградск\w+ област", re.I)
+
+
+def ice_ban(text):
+    """The sentence of a post that tells of a ban to go or drive onto the ice in our districts; None when there is none."""
+    whole = re.sub(r"[ \t]+", " ", text or "")
+    if not _ICE_BAN_AREA.search(whole):
+        return None
+    for s in re.split(r"(?<=[.!?])\s+|\n+", whole):
+        if _ICE_BAN.search(s) and not re.search(r"снят|отмен[её]н|разреш", s, re.I):
+            return s.strip()
+    return None
+
+
 def norm_url(u):
     """Comparable form of a link: no scheme, no «www.», no «/s/» of t.me previews, no «?single», lower case."""
     u = (u or "").strip().lower()

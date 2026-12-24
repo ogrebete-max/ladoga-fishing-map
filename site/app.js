@@ -1446,6 +1446,26 @@ function activeParts(text, date = new Date()) {
   }
   return out;
 }
+// Navigation of small boats in the region: opened in spring and closed in November by the governor's order. The server
+// reads both from the news and the rescuers' channel (reports.json → navigation); the dates below are the last known
+// when this version was made. «doubt»: it is late spring and no opening was heard of — then we do not forbid, we ask.
+const NAV_KNOWN = { open: { since: '2026-04-18', url: 'https://npa47.ru/docs/governor/view/122474/' }, closed: { since: '2026-11-16', url: 'https://47news.ru/articles/295711/' } };
+function navigationState(date = new Date()) {
+  const f = state.fresh?.navigation || {}, today = ymd(date);
+  const pick = (k) => (f[k]?.since > NAV_KNOWN[k].since ? f[k] : NAV_KNOWN[k]);
+  const open = pick('open'), closed = pick('closed');
+  const last = [{ ...open, shut: false }, { ...closed, shut: true }].filter((e) => e.since <= today).sort((a, b) => (a.since < b.since ? 1 : -1))[0];
+  if (!last) return { closed: false, doubt: false };
+  const doubt = last.shut ? today >= `${+last.since.slice(0, 4) + 1}-05-01` : today >= `${last.since.slice(0, 4)}-12-01`;
+  return { closed: last.shut && !doubt, doubt, since: last.since, url: last.url };
+}
+function navigationHtml() {
+  const n = navigationState();
+  const link = safeUrl(n.url) ? ` <a href="${esc(n.url)}" target="_blank" rel="noopener">источник</a>` : '';
+  if (n.closed) return `<div class="card small danger-card"><b>Навигация закрыта с ${esc(fmtDate(n.since))}.</b> На лодке, катере и гидроцикле по воде области нельзя до весеннего открытия.${link}</div>`;
+  if (n.doubt) return `<div class="card small warn-card"><b>Проверьте, открыта ли навигация.</b> Последнее, что известно: ${n.since > `${n.since.slice(0, 4)}-09` ? 'закрыта' : 'открыта'} с ${esc(fmtDate(n.since))}.${link}</div>`;
+  return '';
+}
 function bansToday(date = new Date()) {
   const out = [];
   for (const c of state.ctx.regulations?.closed_seasons || []) {

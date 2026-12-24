@@ -1,0 +1,24 @@
+# Once a day: does everything on the published map still update itself? The run fails when a source is too old
+# (scripts/live/health.py), and GitHub mails a failed scheduled run to the owner. It changes nothing.
+name: Watch the sources
+
+on:
+  schedule:
+    - cron: "20 6 * * *"   # 09:20 Moscow time, after the server's morning run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            scripts/live
+            site/data/health.json
+          sparse-checkout-cone-mode: false
+      - run: python3 scripts/live/health.py --base https://195.133.61.136/ladoga/data/

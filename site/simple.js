@@ -57,6 +57,11 @@ function dayVerdict() {
     d.short = danger?.short || (risks.length ? `${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности` : 'смотрите лёд сами');
     return d;
   }
+  const nav = navigationState(new Date(now));
+  if (nav.closed) { // whatever the wind is
+    Object.assign(d, { level: 2, word: 'Навигация закрыта', short: `с ${fmtDate(nav.since)}`, wind: o ? `${rumb(o.dir)} ${o.wind} м/с` : '' });
+    return d;
+  }
   if (!o) { d.word = navigator.onLine ? 'Прогноз загружается' : 'Нет прогноза'; return d; }
   const boat = state.settings.boat, place = wxPlace();
   d.wave = typeof shoreWave === 'function' ? shoreWave(place.lat, place.lon, o.dir, o.wind, o.k) : null;

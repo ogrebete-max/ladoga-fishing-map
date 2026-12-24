@@ -684,5 +684,48 @@ def fx_file(path):
         return f.read()
 
 
+class SelfUpdate(unittest.TestCase):
+    """What must come by itself: the opening and closing of navigation, bans on the ice, the alarm of old sources."""
+
+    def test_navigation(self):
+        D = dt.date
+        for text, pub, want in (  # t.me/acclenobl/2406, 3047, 3594, 4371
+                ("С 18 ноября 2024 года на водных объектах, расположенных на территории Ленинградской области закрывается навигация для маломерных судов.", D(2024, 11, 15), (False, "2024-11-18")),
+                ("В Ленобласти открылась навигация для маломерных судов – постановление подписал Александр Дрозденко.", D(2025, 4, 16), (True, "2025-04-16")),
+                ("С 15 ноября на всех водных объектах региона официально закрывается навигация для маломерных судов — лодок, катеров.", D(2025, 11, 12), (False, "2025-11-15")),
+                ("В этом году навигация для маломерных судов на водоемах Ленинградской области была открыта с 25 апреля и продлилась 208 дней.", D(2024, 11, 15), None),
+                ("Важно помнить: После закрытия навигации эксплуатация любых маломерных судов запрещена на всей территории региона.", D(2025, 12, 21), None),
+                ("Навигация для маломерных судов в Карелии закрыта с 1 ноября.", D(2026, 10, 30), None)):
+            ev = fr.rx.navigation_event(text, pub)
+            self.assertEqual((ev["open"], ev["since"]) if ev else None, want, text)
+
+    def test_navigation_is_kept_right(self):
+        st = {}
+        fr.nav_note(st, {"open": False, "since": "2026-11-14", "dated": False}, "https://a/1", "a")
+        fr.nav_note(st, {"open": False, "since": "2026-11-16", "dated": True}, "https://a/2", "a")
+        fr.nav_note(st, {"open": False, "since": "2026-11-20", "dated": False}, "https://a/3", "a")
+        fr.nav_note(st, {"open": False, "since": "2025-11-15", "dated": True}, "https://a/4", "a")
+        self.assertEqual(st["navigation"]["closed"]["since"], "2026-11-16")
+        fr.nav_merge(st, {"open": {"since": "2027-04-20", "url": "javascript:1"}, "closed": "x"})
+        self.assertNotIn("open", st["navigation"])
+        fr.nav_merge(st, {"open": {"since": "2027-04-20", "url": "https://t.me/a/1", "src": "<b>"}})
+        self.assertEqual(st["navigation"]["open"]["since"], "2027-04-20")
+
+    def test_ice_ban(self):
+        self.assertTrue(fr.rx.ice_ban("В Волховском районе запретили выезд на лёд на весь сезон"))
+        self.assertIsNone(fr.rx.ice_ban("В Волховском районе запрет выхода на лёд снят"))
+        self.assertIsNone(fr.rx.ice_ban("Ладога, вышли на лёд в 8 утра, окунь 5 кг"))
+
+    def test_health(self):
+        import health
+        lim = json.loads(health.LIMITS.read_text(encoding="utf-8"))
+        now = dt.datetime(2026, 12, 24, 12, tzinfo=dt.timezone.utc)
+        rows = health.check(None, {"generated": "2026-12-24T07:12:00+03:00", "checked": {"pkr": "2026-12-01T07:12:00+03:00"}}, lim, now)
+        ok = {name: ok for name, _, _, ok in rows}
+        self.assertTrue(ok["Сбор свежих отчётов на сервере"])
+        self.assertFalse(ok["Отчёты рыбаков (fisher.spb.ru)"])
+        self.assertFalse(ok["Предупреждения МЧС"])  # no live.json at all
+
+
 if __name__ == "__main__":
     unittest.main()
