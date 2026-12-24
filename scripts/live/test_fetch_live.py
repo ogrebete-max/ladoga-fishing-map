@@ -379,6 +379,9 @@ class MeteoNw(unittest.TestCase):
         self.assertEqual((m["petrokrepost_cm"], len(m["posts"])), (341, 7))
 
     def test_ice_page(self):
+        half = fl.meteonw_text(fx_bytes("meteonw_lo_levelsd_2612.html")).replace("г.Петрокрепость", "")
+        with self.assertRaises(ValueError):  # 24.12.2026 21:04: six posts, ours not among them yet
+            fl.parse_meteonw(half)
         text = fl.meteonw_text(fx_bytes("meteonw_ice_391.html"))
         ice = fl.parse_meteonw_ice(text, dt.date(2026, 12, 24))
         self.assertEqual(ice["date"], "2026-12-24")

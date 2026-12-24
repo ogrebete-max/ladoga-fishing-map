@@ -1201,8 +1201,9 @@ def parse_meteonw(text):
     t = mkdt(int(tm.group(3)), int(tm.group(2)), int(tm.group(1)), int(tm.group(4))) if tm else None
     res = {"time": iso(t), "posts_fields": ["name", "cm"], "posts": posts}
     pk = next((p for p in posts if re.search(r"Петрокрепост", p[0], re.I)), None)
-    if pk:
-        res["petrokrepost_cm"] = pk[1]
+    if not pk:  # the site fills the map post by post in the first minutes after the hour: ask again on the next run
+        raise ValueError(f"Петрокрепость is not on the page yet ({len(posts)} posts)")
+    res["petrokrepost_cm"] = pk[1]
     return res
 
 
