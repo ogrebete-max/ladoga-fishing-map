@@ -5,8 +5,8 @@
    once away from where the track began. The layers sheet has three pictures of the map and five switches; «Сегодня»,
    «Правила» and the settings show what matters first and fold the rest. Nothing is taken out of the app — all of it is
    one tap deeper; SOS, «Человек за бортом», «Назад по треку», «К машине», «Сторож места», «Опасный лёд» are never put
-   away. On only through the link ?view=simple (?view=full turns it off) until the owner decides: the others see the
-   app as it was. research/simple_mode.md */
+   away. Since 24.12.2026 anyone can turn it on in «Моё» → «Настройки» → «Вид приложения» or by the link ?view=simple
+   (?view=full turns it off); «Все функции» stays the default. research/simple_mode.md */
 
 const isSimple = () => state.settings.view === 'simple';
 const viewTrial = () => store.get('ladoga-view-trial', false);

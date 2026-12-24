@@ -745,3 +745,13 @@ body[data-mode="nav"][data-layout="land"] .nbtn svg.i { width: 22px; height: 22p
 .depth-level .lvl-scale { display: flex; justify-content: space-between; margin-top: -4px; }
 .depth-level .btn { margin-top: 6px; }
 .depth-level .btn[hidden] { display: none; }
+/* «Что умеет программа» */
+details.about > summary { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; list-style: none; }
+details.about > summary::before { content: none; }
+details.about > summary > span { flex: 1; min-width: 0; }
+details.about > summary svg.i { color: var(--accent); flex: none; }
+details.about > summary::after { content: '▾'; color: var(--muted); }
+details.about[open] > summary::after { content: '▴'; }
+details.about h4 { margin: 14px 0 4px; font-size: 1em; }
+.about-list { margin: 6px 0; padding-left: 20px; }
+.about-list li { margin: 5px 0; }
