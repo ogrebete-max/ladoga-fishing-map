@@ -1,7 +1,7 @@
 // Offline support: the app shell and data come from the cache when the lake has no signal; map tiles that
 // were viewed once are kept for later (up to TILE_MAX). On a weak signal — a request that hangs rather than
 // fails — the saved copy answers after NET_WAIT and the network one still refreshes the cache behind it.
-const VERSION = 'ladoga-v44';
+const VERSION = 'ladoga-v45';
 const SHELL = ['./', 'index.html', 'log.js', 'app.js', 'wave.js', 'content.js', 'tracks.js', 'retrace.js', 'geo.js', 'ui.js', 'simple.js', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
@@ -10,13 +10,28 @@ const TILE_MAX = 9000;
 const NET_WAIT = 3500;
 const TILE_HOSTS = /arcgisonline\.com|tile\.openstreetmap\.org|tile\.opentopomap\.org|tiles\.openseamap\.org|nakarte|marshruty|tiles?\./i;
 
+// Other programs live on this address too («Ау» at /les/, «СПб Топливо» at /), and they share one Cache Storage with
+// us. Every cache of ours is named ladoga-…; nothing else is ever read or deleted (CLAUDE.md).
+const isOwn = (name) => name.startsWith('ladoga-');
+// Our caches only: caches.match() without a cache name would also answer from the other programs' caches.
+async function ownMatch(request, options) {
+  const names = (await caches.keys()).filter(isOwn).sort((a, b) => (b === VERSION) - (a === VERSION));
+  for (const cacheName of names) {
+    const hit = await caches.match(request, { ...options, cacheName });
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   // The region packs (ladoga-pack-*) and the saved satellite picture (ladoga-sat-*) are the user's downloads:
-  // never delete them on an update.
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== TILE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
+  // never delete them on an update. Only ladoga-… caches are deleted: without that the offline maps of «Ау»,
+  // on the same address, were erased on every install and update.
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => isOwn(k)
+    && k !== VERSION && k !== TILE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -29,7 +44,7 @@ function networkFirst(event) {
     return response;
   });
   event.waitUntil(net.then(() => stored, () => {}).catch(() => {}));
-  const saved = () => caches.match(request).then((hit) => hit || caches.match(request, { ignoreSearch: true }));
+  const saved = () => ownMatch(request).then((hit) => hit || ownMatch(request, { ignoreSearch: true }));
   const late = new Promise((resolve) => { setTimeout(() => resolve(null), NET_WAIT); });
   return Promise.race([net, late]).then(
     (first) => first || saved().then((hit) => hit || net),
@@ -47,7 +62,7 @@ async function trimTiles(cache) {
 }
 async function tile(request) {
   // A tile from a downloaded region pack or from earlier browsing — whichever cache has it.
-  const hit = await caches.match(request);
+  const hit = await ownMatch(request);
   if (hit) return hit;
   const cache = await caches.open(TILE_CACHE);
   const response = await fetch(request);
@@ -70,7 +85,7 @@ self.addEventListener('fetch', (event) => {
     // being updated after the charts were rebuilt).
     if (/\/(tiles|overlays)\//.test(url.pathname) && !/\.json$/.test(url.pathname)) {
       if (request.cache === 'no-cache' || request.cache === 'reload') event.respondWith(fetch(request));
-      else event.respondWith(caches.match(request).then((hit) => hit || fetch(request)));
+      else event.respondWith(ownMatch(request).then((hit) => hit || fetch(request)));
     } else event.respondWith(networkFirst(event));
   } else if (TILE_HOSTS.test(url.hostname) || /\/\d+\/\d+\/\d+(\.png|\.jpg|\.jpeg)?$/i.test(url.pathname)) {
     event.respondWith(tile(request).catch(() => Response.error()));

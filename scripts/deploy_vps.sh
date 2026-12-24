@@ -30,6 +30,9 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 [[ -z "$(git -C "$ROOT" status --porcelain -- site)" ]] || die "site/ has uncommitted changes: commit and push first"
 git -C "$ROOT" fetch --quiet origin "$BRANCH"
 [[ "$(git -C "$ROOT" rev-parse HEAD)" == "$(git -C "$ROOT" rev-parse "origin/$BRANCH")" ]] || die "push first: HEAD is not origin/$BRANCH"
+# «Ау» (/les/) and «СПб Топливо» share this address and its browser storage: a worker that deletes or reads another
+# program's caches is never published (CLAUDE.md).
+python "$ROOT/scripts/qa/storage_isolation.py" || die "the storage check failed: not publishing"
 echo "publishing $(git -C "$ROOT" rev-parse --short HEAD) as release $STAMP"
 
 "${SSH[@]}" "root@$IP" "bash -s -- $STAMP $REPO $BRANCH" <<'REMOTE'
