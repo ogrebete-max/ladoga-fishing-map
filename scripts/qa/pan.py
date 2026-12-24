@@ -1,7 +1,7 @@
 """The finger moves the map and the map stays where the finger left it: every zoom, turned or not, phone and PC,
 after «Где я» and the compass, in the navigator. (24.12.2026, iPhone: at a small zoom the map jumped back.)
 
-  python scripts/qa/pan.py --part 1..5 [--engine webkit] [--code DIR]
+  python scripts/qa/pan.py --part 1..6 [--engine webkit] [--code DIR]
 """
 import argparse
 import functools
@@ -211,9 +211,40 @@ def part5(b, pw):
     ctx.close()
 
 
+def part6(b, pw):
+    print("6. A far way back to the boat on a turned map: straight to it, whatever the course (25.12.2026: it missed by more at every fix)")
+    ctx, page = page_on(b, pw)
+    where = "(() => { const q = map.latLngToContainerPoint([geo.me.lat, geo.me.lon]), s = map.getSize(); return [Math.round(q.x), Math.round(q.y), q.x > 0 && q.x < s.x && q.y > 0 && q.y < s.y]; })()"
+    for course in (0, 75, 180, 260, 323):
+        page.evaluate("closeAll(); setFollow('free'); map.setBearing(0); geo.me = null")
+        page.evaluate("__fix(60.12, 32.3, 6, 6, %d)" % course)
+        page.evaluate("startNav({ lat: 60.2, lon: 32.4, title: 'Банка' }, { quiet: true, ask: false })")
+        at = [60.12, 32.3]
+        for _ in range(4):
+            at = page.evaluate("([a, c]) => { const p = destPoint({ lat: a[0], lon: a[1] }, c, 6); __fix(p.lat, p.lon, 6, 6, c); return [p.lat, p.lon]; }", [at, course])
+            page.wait_for_timeout(1000)
+        page.evaluate("setFollow('free'); map.setView([60.35, 31.9], map.getZoom(), { animate: false })")  # the map was taken far away
+        page.wait_for_timeout(150)
+        page.evaluate("recenter()")
+        got = []
+        for _ in range(3):
+            at = page.evaluate("([a, c]) => { const p = destPoint({ lat: a[0], lon: a[1] }, c, 6); __fix(p.lat, p.lon, 6, 6, c); return [p.lat, p.lon]; }", [at, course])
+            page.wait_for_timeout(1000)
+            got.append(page.evaluate(where))
+        check(all(g[2] for g in got), f"course {course}°: the boat is on the screen at once and stays", got)
+        page.evaluate("ui.endingNav = true; stopNav(); ui.endingNav = false; closeAll()")
+        page.wait_for_timeout(200)
+    page.evaluate("setFollow('free')")
+    for t in (0, 45, 200):  # any call that moves the map far
+        page.evaluate("(t) => { map.setBearing(t); map.setView([60.2, 32.0], 13, { animate: false }); map.panBy([900, -1500], { animate: false }); map.panBy([-900, 1500], { animate: false }); }", t)
+        c = page.evaluate("[map.getCenter().lat, map.getCenter().lng]")
+        check(abs(c[0] - 60.2) < 2e-4 and abs(c[1] - 32.0) < 4e-4, f"turned {t}°: there and back is the same place", c)
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

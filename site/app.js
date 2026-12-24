@@ -302,6 +302,16 @@ const map = L.map('map', {
   // Turning the map is programmatic only (course / compass): two fingers in gloves would turn it by accident.
   rotate: true, bearing: 0, touchRotate: false, shiftKeyRotate: false, rotateControl: false, compassBearing: false,
 });
+// Leaflet moves the map by more than a screen by adding the shift to the centre as if north were up. On a map turned
+// by the course that is another way: the boat was missed by more at every fix, 9 km, 19, 38… (found 25.12.2026; before,
+// the edge of the area held it). Here the new centre is the point really under the shifted middle of the screen.
+map.panBy = function (offset, options = {}) {
+  const o = L.point(offset).round();
+  if (this._loaded && this.getBearing() && options.animate !== true && !this.getSize().contains(o)) {
+    return this._resetView(this.containerPointToLatLng(this.getSize().divideBy(2).add(o)), this.getZoom());
+  }
+  return L.Map.prototype.panBy.call(this, offset, options);
+};
 (() => { // The last view comes back after a restart; outside the area — «Мой район».
   const v = store.get('ladoga-view', null);
   if (v && MAX_BOUNDS.contains([v.lat, v.lon]) && v.z >= 8) map.setView([v.lat, v.lon], Math.min(18, v.z), { animate: false });
@@ -561,21 +571,25 @@ map.on('moveend zoomend', syncPois);
 // Names of banks, capes and islands never sit on top of each other: hazards and banks keep their place first,
 // then landmarks; a name that would overlap one already placed waits for a closer zoom.
 function declutterPoiLabels() {
-  cancelAnimationFrame(state.declutterFrame);
+  cancelAnimationFrame(state.declutterFrame); clearTimeout(state.declutterT);
   state.declutterFrame = requestAnimationFrame(() => {
-    if (map.getZoom() < 13) return;
-    const rank = (el) => { const c = el.previousElementSibling?.classList; return c?.contains('hazard') ? 0 : c?.contains('structure') ? 1 : 2; };
-    const labels = [...map.getContainer().querySelectorAll('.poi .poi-label')];
-    labels.forEach((el) => el.classList.remove('crowded'));
-    const boxes = labels.map((el) => ({ el, r: el.getBoundingClientRect(), k: rank(el) })).filter((x) => x.r.width)
-      .sort((a, b) => a.k - b.k || a.r.top - b.r.top);
-    const placed = [];
-    for (const x of boxes) {
-      const r = x.r;
-      if (placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 1 && r.bottom > p.top - 1)) x.el.classList.add('crowded');
-      else placed.push(r);
-    }
+    declutterNow();
+    state.declutterT = setTimeout(declutterNow, 350); // the markers may still be gliding to their places after a zoom
   });
+}
+function declutterNow() {
+  if (map.getZoom() < 13) return;
+  const rank = (el) => { const c = el.previousElementSibling?.classList; return c?.contains('hazard') || el.classList.contains('mine') ? 0 : c?.contains('structure') ? 1 : 2; };
+  const labels = [...map.getContainer().querySelectorAll('.poi .poi-label, .poi-label.mine')];
+  labels.forEach((el) => el.classList.remove('crowded'));
+  const boxes = labels.map((el) => ({ el, r: el.getBoundingClientRect(), k: rank(el) })).filter((x) => x.r.width)
+    .sort((a, b) => a.k - b.k || a.r.top - b.r.top);
+  const placed = [];
+  for (const x of boxes) {
+    const r = x.r;
+    if (placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 1 && r.bottom > p.top - 1)) x.el.classList.add('crowded');
+    else placed.push(r);
+  }
 }
 map.on('zoomend moveend', declutterPoiLabels);
 // "Банка Железница (Железницкие банки)" + "1,2 м (наименьшая…)" → "Железница 1,2 м".
@@ -1612,11 +1626,15 @@ function drawMine() {
   }
   for (const p of state.mine) {
     const t = TAGS[p.tag] || TAGS.other;
-    const dep = p.ice ? `<span class="poi-label">${esc(iceMarkText(p))}</span>` : p.depth != null ? `<span class="poi-label">${String(p.depth).replace('.', ',')} м</span>` : '';
+    // The name first: a dozen marks alike could be told apart only by tapping each (25.12.2026).
+    const name = p.name && p.name.length > 26 ? `${p.name.slice(0, 25).trim()}…` : p.name || '';
+    const say_ = [name, p.ice ? iceMarkText(p) : p.depth != null ? `${String(p.depth).replace('.', ',')} м` : ''].filter(Boolean).join(' · ');
+    const dep = say_ ? `<span class="poi-label mine">${esc(say_)}</span>` : '';
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'hit', html: `<div class="mark-dot" style="background:${t.color}">${esc(t.glyph)}</div>${dep}`, iconSize: [44, 44], iconAnchor: [22, 22] }), keyboard: false })
       .on('click', () => openMineCard(p))
       .addTo(layers.mine);
   }
+  declutterPoiLabels();
 }
 function addMine({ lat, lon, name, tag = 'other', trackId = null, note = '', depth = null }) {
   const p = { id: `m${Date.now()}${Math.random().toString(36).slice(2, 5)}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), name, t: Date.now(), tag, trackId, note, depth };

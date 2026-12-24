@@ -552,6 +552,8 @@ html[data-theme="night"] .v-warn { color: var(--warn-ink); }
 .mark-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; }
 .poi-label { display: none; position: absolute; left: 34px; top: 14px; white-space: nowrap; font: 700 12px/1.2 var(--font); color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
 .labels-on .poi-label { display: block; }
+/* By day dark letters with a pale edge: white ones could not be read on a paper chart (25.12.2026). */
+html[data-theme="day"] .poi-label { color: #10202c; text-shadow: 1px 1px 0 #fff, -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 0 0 3px #fff, 0 0 4px #fff; }
 .poi-label.crowded { visibility: hidden; }
 .me-wrap { position: relative; width: 60px; height: 60px; display: grid; place-items: center; }
 .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #1c7ed6; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(28, 126, 214, .4), 0 2px 8px rgba(0, 0, 0, .4); position: relative; z-index: 1; }

@@ -768,7 +768,7 @@ function importGpxText(text, fileName) {
       if (doc.getElementsByTagName('parsererror').length) throw new Error('bad xml');
       const txt = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
       const inArea = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && MAX_BOUNDS.contains([lat, lon]);
-      let nPts = 0, nTrk = 0, outside = 0;
+      let nPts = 0, nTrk = 0, outside = 0, had = 0;
       const soundings = [];
       // Depth in a waypoint or track point: <depth>, Garmin <gpxx:Depth>, OsmAnd/Locus extensions.
       const gpxDepth = (el) => {
@@ -780,7 +780,7 @@ function importGpxText(text, fileName) {
         const lat = +w.getAttribute('lat'), lon = +w.getAttribute('lon');
         if (!inArea(lat, lon)) { outside += 1; continue; }
         const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-        if (seen.has(key)) continue;
+        if (seen.has(key)) { had += 1; continue; }
         seen.add(key);
         state.mine.push({ id: `m${Date.now()}${nPts}${Math.random().toString(36).slice(2, 5)}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: txt(w, 'name') || 'Точка из GPX', t: Date.parse(txt(w, 'time')) || Date.now(), tag: TAG_BY_TYPE[txt(w, 'type').toLowerCase()] || 'other', trackId: null, note: txt(w, 'desc') || txt(w, 'cmt'), depth: gpxDepth(w) });
         nPts += 1;
@@ -804,6 +804,10 @@ function importGpxText(text, fileName) {
         for (const sg of segs) for (let i = 1; i < sg.length; i++) dist += distM({ lat: sg[i - 1][0], lon: sg[i - 1][1] }, { lat: sg[i][0], lon: sg[i][1] });
         const times = segs.flat().map((p) => p[2]).filter(Boolean);
         const start = times.length ? Math.min(...times) : Date.now(), end = times.length ? Math.max(...times) : start;
+        // The same file once more, or a copy taken on this very phone: the track is here already.
+        const mark = (sgs) => { const f = sgs.filter((sg) => sg.length > 1).flat(), a = f[0], z = f[f.length - 1]; return f.length ? [f.length, a[0].toFixed(5), a[1].toFixed(5), z[0].toFixed(5), z[1].toFixed(5)].join() : ''; };
+        const same = mark(segs);
+        if (trk.list.some((x) => x.segs && mark(x.segs) === same)) { had += 1; continue; }
         const t = { id: `t${Date.now()}${nTrk}`, name: txt(el, 'name') || file.name.replace(/\.gpx$/i, ''), state: 'done', start, end, dist, dur: end - start, moving: 0, vmax: 0, segs, color: TRACK_COLOR, imported: true };
         trk.list.push(t); trackStore.put(t);
         nTrk += 1;
@@ -814,7 +818,7 @@ function importGpxText(text, fileName) {
       drawSavedTracks();
       if (soundings.length) addDepthSet(`Глубины из ${file.name.replace(/\.gpx$/i, '')}`, soundings).then(() => refreshPage('me'));
       refreshPage('me');
-      toast(nPts || nTrk ? `Загружено: ${nPts} ${plural(nPts, 'точка', 'точки', 'точек')}, ${nTrk} ${plural(nTrk, 'трек', 'трека', 'треков')}${soundings.length ? `, ${soundings.length} ${plural(soundings.length, 'замер', 'замера', 'замеров')} глубины` : ''}${outside ? `; вне района пропущено ${outside}` : ''}` : 'В файле нет точек и треков этого района', 6000);
+      toast(nPts || nTrk ? `Загружено: ${nPts} ${plural(nPts, 'точка', 'точки', 'точек')}, ${nTrk} ${plural(nTrk, 'трек', 'трека', 'треков')}${soundings.length ? `, ${soundings.length} ${plural(soundings.length, 'замер', 'замера', 'замеров')} глубины` : ''}${had ? `; уже были здесь: ${had}` : ''}${outside ? `; вне района пропущено ${outside}` : ''}` : had ? 'Всё из этого файла уже есть в программе' : 'В файле нет точек и треков этого района', 6000);
     } catch { toast('Не удалось прочитать файл — нужен GPX или CSV', 5000); }
   }
 }
