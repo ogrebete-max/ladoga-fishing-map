@@ -97,7 +97,7 @@ function reportHtml(r, ok) {
   const extra = [r.depth && `глубина ${r.depth}`, r.method && r.method, r.catch && `улов: ${r.catch}`].filter(Boolean).join(' · ');
   const links = [safeUrl(r.url) && `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.srcd || r.src)}</a>`, safeUrl(r.orig) && `<a href="${esc(r.orig)}" target="_blank" rel="noopener">первоисточник</a>`].filter(Boolean).join(' · ') || esc(r.srcd || r.src);
   return `<div class="report ${ok ? '' : 'dim'}">
-    <div><b>${esc((r.fish || []).join(', ') || r.title || KINDS[r.kind].short)}</b> · ${esc(fmtDate(r.date))}${age ? ` <span class="age ${isFresh(r) ? 'fresh' : ''}">${age}</span>` : ''}${r.season ? ` · ${r.season === 'ice' ? '❄ лёд' : '🌊 вода'}` : ''} <span class="badge ${esc(r.cls)}" title="${esc(CLASS_TEXT[r.cls])}">${r.cls}</span></div>
+    <div><b>${esc((r.fish || []).join(', ') || r.title || KINDS[r.kind].short)}</b> · ${esc(fmtDate(r.date))}${age ? ` <span class="age ${isFresh(r) ? 'fresh' : ''}">${age}</span>` : ''}${r.season ? ` · ${r.season === 'ice' ? '❄ лёд' : '🌊 вода'}` : ''} <span class="badge ${esc(r.cls)}" title="${esc(CLASS_TEXT[r.cls])}">${esc(r.cls)}</span></div>
     ${r.title && (r.fish || []).length ? `<div class="small">${esc(r.title)}</div>` : ''}
     ${r.comment ? `<div>${esc(r.comment)}</div>` : ''}
     ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
@@ -978,6 +978,7 @@ function rulesHtml() {
 
 /* ---------- Моё › Точки, Без сети, Ещё ---------- */
 function mePointsHtml() {
+  const keep = safariKeepHtml();
   const f = state.pointsFilter || 'all';
   const me = typeof geo !== 'undefined' ? geo.me : null;
   const favs = state.M.map((m, idx) => ({ m, idx })).filter(({ m }) => state.fav.has(pointKey(m.lat, m.lon)));
@@ -987,7 +988,7 @@ function mePointsHtml() {
     const t = TAGS[p.tag] || TAGS.other;
     return listRow({ icon: '', title: `<span class="tag-dot" style="background:${t.color}"></span> ${esc(p.name)}`, sub: `${t.label} · ${p.t ? `${fmtDay(p.t)} ${fmtTime(p.t)}` : ''}${me ? ` · ${fmtDist(distM(me, p))} от вас` : ''}`, attrs: `data-act="mine-open" data-id="${esc(p.id)}"`, right: ic('chevron-right') });
   };
-  return `
+  return `${keep}
     ${state.car ? listRow({ icon: 'directions-car', title: 'Машина', sub: `отмечена ${fmtDay(state.car.t)} ${fmtTime(state.car.t)}${me ? ` · ${fmtDist(distM(me, state.car))} от вас` : ''}`, attrs: 'data-act="car-card"', right: ic('chevron-right') }) : ''}
     <div class="chips" style="margin:4px 0 8px">${chips.map(([k, t]) => `<button type="button" class="chip ${f === k ? 'on' : ''}" data-points-filter="${k}">${esc(t)}</button>`).join('')}</div>
     ${f === 'all' || f === 'fav' ? `${f === 'all' && favs.length ? '<h3>Сохранённые точки</h3>' : ''}${favs.map(({ m, idx }) => listRow({ icon: 'star-fill', title: esc(pointTitle(m)), sub: `${esc(state.R[m.r[0]].sector || '')}${me ? ` · ${fmtDist(distM(me, m))} от вас` : ''}`, attrs: `data-open-marker="${idx}"` })).join('')}${f === 'fav' && !favs.length ? '<p class="muted">Нажмите «Сохранить» в карточке точки — она появится здесь.</p>' : ''}` : ''}
@@ -1834,7 +1835,7 @@ function handleAction(act, el) {
     case 'zone-open': { const z = (state.ctx.season_zones || []).find((x) => x.id === d.zoneId); if (z) openZoneCard(z); break; }
     case 'region-download': runPacks(['core', 'charts'], { refresh: !!packInfo('core')?.complete }); refreshPage('me'); break;
     case 'pack-run': runPacks([d.pack], { refresh: !!packInfo(d.pack)?.complete }); refreshPage('me'); break;
-    case 'pack-stop': offline.cancel = true; break;
+    case 'pack-stop': offline.cancel = true; offline.stops?.forEach((s) => s.abort()); break;
     case 'pack-delete': confirmSheet({ title: 'Удалить сохранённые карты?', text: 'Приложение, точки и треки останутся. Карты района снова будут грузиться из интернета — на воде без сети их не будет.', ok: 'Удалить', onOk: deletePacks }); break;
     case 'wx-refresh': el.textContent = 'Обновляю…'; loadWeather(true); break;
     case 'place-show': showPlace(+d.zone); break;

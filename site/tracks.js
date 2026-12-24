@@ -51,8 +51,19 @@ const trackStore = {
     return list;
   },
   unspare(id) { const l = this.spare(); if (l.some((x) => x.id === id)) store.set('ladoga-tracks-fb', l.filter((x) => x.id !== id)); },
+  // Two windows of the program: the other one may have gone further with the same track, or have finished it — 12 points
+  // were written over 26 (25.12.2026). The longer one stays, and this window takes it over.
   async put(t) {
-    try { await this.tryRun('readwrite', (s) => s.put(t)); this.fb = false; this.unspare(t.id); return true; } catch { this.fb = true; }
+    const size = (x) => (x.segs || []).reduce((n, sg) => n + sg.length, 0);
+    try {
+      await this.tryRun('readwrite', (s) => {
+        const q = s.get(t.id);
+        q.onsuccess = () => {
+          const was = q.result;
+          if (was && size(was) > size(t)) { const m = { ...was, name: was.name || t.name }; s.put(m); Object.assign(t, m); } else s.put(t);
+        };
+        return q;
+      }); this.fb = false; this.unspare(t.id); return true; } catch { this.fb = true; }
     return store.set('ladoga-tracks-fb', [...this.spare().filter((x) => x.id !== t.id), t]);
   },
   async del(id) {
@@ -107,7 +118,12 @@ async function saveCurTrack(force = false) {
   trk.dirty = 0; trk.lastSave = Date.now();
   try { await trackStore.put(t); } catch { /* storage full or blocked */ }
 }
-window.addEventListener('pagehide', () => saveCurTrack(true));
+// The page is going: the database may not finish in time (15 points lost at a reload), the spare place is written at once.
+window.addEventListener('pagehide', () => {
+  const t = trk.cur;
+  if (t && trk.dirty) { t.dur = trackDur(t); store.set('ladoga-tracks-fb', [...trackStore.spare().filter((x) => x.id !== t.id), t]); }
+  saveCurTrack(true);
+});
 function startRec({ auto = false } = {}) {
   if (trk.cur) { if (!auto) openRecSheet(); return; }
   // On the ice the guard comes on by itself with a track, and tells a walk from a floe by the steps: an iPhone gives them
@@ -434,10 +450,16 @@ function trackThumb(t) {
   const d = t.segs.filter((sg) => sg.length > 1).map((sg) => `M${sg.filter((_, i) => i % step === 0 || i === sg.length - 1).map(xy).join('L')}`).join('');
   return `<svg class="track-thumb" viewBox="0 0 56 56"><path d="${d}"/></svg>`;
 }
+// Safari without the installation: an iPhone wipes a site that has not been opened for a week.
+function safariKeepHtml() {
+  const p = platformInfo();
+  return p.iOS && !p.installed ? `<div class="card small warn-card">В Safari метки и треки хранятся недолго: iPhone может стереть их, если неделю не открывать карту. Установите программу на экран «Домой» и ведите записи в ней.
+    <div class="btns" style="margin-bottom:0"><button type="button" class="btn small" data-act="install">Установить</button></div></div>` : '';
+}
 function tracksPageHtml() {
   const t = trk.cur;
   const done = trk.list.filter((x) => x !== t);
-  return `
+  return `${safariKeepHtml()}
     ${t ? `<div class="card ${t.state === 'rec' ? 'danger-card' : 'warn-card'}">
       <b>${t.state === 'rec' ? '● Идёт запись' : 'Запись на паузе'}</b>
       <div class="rec-stats">${statsHtml(t)}</div>
@@ -711,6 +733,7 @@ const depthSets = {
       const q = fn(tx.objectStore('sets'));
       tx.oncomplete = () => res(q?.result);
       tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
     });
   },
   async load() { try { this.list = (await this.run('readonly', (s) => s.getAll())) || []; } catch { this.list = []; } this.list.sort((a, b) => b.t - a.t); },

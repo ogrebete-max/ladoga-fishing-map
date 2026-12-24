@@ -111,7 +111,7 @@ function updateSaver() {
   let main = '', sub = '';
   if (nav.on) {
     main = me ? (nav.hold ? `Снос ${Math.round(nav.d || 0)} м` : fmtDist(nav.retrace ? nav.retrace.left : nav.d ?? distM(me, nav.target))) : '—';
-    sub = me ? `на ${Math.round(nav.brg ?? bearing(me, nav.target))}° ${rumb(nav.brg ?? 0)} · ${speedValue(geo.sog)} ${speedUnit()}` : 'Жду GPS';
+    sub = me ? `на ${deg0(nav.brg ?? bearing(me, nav.target))}° ${rumb(nav.brg ?? 0)} · ${speedValue(geo.sog)} ${speedUnit()}` : 'Жду GPS';
     if (me && Date.now() - me.t > 15000) sub = `Нет GPS ${fmtClock(Date.now() - me.t)} — место старое`;
   } else if (t) {
     main = fmtClock(trackDur(t));
@@ -579,7 +579,7 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
     on: true, target: { lat: +target.lat, lon: +target.lon, title: target.title || 'Точка' }, start: null, d: null, arrived: false, hold: false,
     zSpeed: 17, zoomCand: null, autoZoomPaused: false, firstPlace: true, lastTouch: 0, followBefore: null,
     offSince: 0, offCourse: null, hazard: null, banner: '', depth: null, depthT: 0, left: null, retrace: null, inReeds: false, reedsIn: 0, reedsOut: 0, blind: false, blindSince: 0, gpsLost: false,
-    trail: [], said: {}, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
+    trail: [], said: {}, holdAsk: false, holdStep: 0, drift: false, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
   });
   loadReeds();
   loadDepthGrid(); // not read at the start (a weak signal): once more, or there is no «мель впереди»
@@ -592,6 +592,8 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   setFollow(state.settings.orient === 'course' ? 'course' : 'north');
   if (!geo.me) map.setView([nav.target.lat, nav.target.lon], Math.max(map.getZoom(), 13), { animate: false });
   wakeUpdate();
+  // «Ведём к точке…» says how far it is: the marks above it are not said just before.
+  if (geo.me && !quiet) { const d0 = distM(geo.me, nav.target); SAY_MARKS.forEach((m) => { if (d0 <= m) nav.said[`d${m}`] = true; }); }
   navOnFix();
   updateNavFields(true);
   updateZoomAuto(); updateCompassBtn(); refreshMeIcon(); updateVoiceBtn();
@@ -849,16 +851,23 @@ function navOnFix() {
           say(`Трек пройден. Дальше ${next.title === 'Машина' ? 'к машине' : `к точке ${next.title}`} ${sayDist(distM(geo.me || next, next))} по прямой`, { force: true });
         }, 2500);
       }
+    } else if (nav.arrived && nav.holdAsk && nav.d > 2 * R && nav.d < 600) {
+      // «Держать точку» was asked for: told every 50 m, and the banner stays (one phrase at 68 m, silence at 127).
+      const step = Math.floor(nav.d / 50);
+      nav.drift = true;
+      if (fresh && step > (nav.holdStep || 0)) { nav.holdStep = step; navigator.vibrate?.([200, 100, 200]); say(`Сносит с точки: ${sayDist(nav.d)}`, { force: true }); }
     } else if (nav.arrived && nav.d > 2 * R) {
       nav.arrived = false; nav.hold = false; nav.left = nav.d; nav.leftT = Date.now();
       if (fresh) say(`Ушли с точки на ${sayDist(nav.d)}`, { force: true });
     }
+    if (nav.d <= 2 * R) { nav.drift = false; nav.holdStep = 0; }
     if (nav.arrived && !nav.hold && Date.now() - nav.arriveT > 20000) nav.hold = true;
     // Off course: moving, far from the point, heading more than 30° away for 10 s. On the way back by the track the
     // measure is the distance off the line instead (retraceStep).
     updateReeds(me);
     if (fresh) wayStep(me);
-    if (!nav.retrace && !nav.inReeds && courseValid() && nav.d > 200) {
+    // On the fairway the straight line to the target may cross a shoal: «Поверните левее» led onto it (Волхов, 25.12.2026).
+    if (!nav.retrace && !nav.inReeds && courseValid() && nav.d > 200 && !onFairway(me)) {
       const diff = angleDiff(geo.cog, nav.brg);
       if (Math.abs(diff) > 30) { if (!nav.offSince) nav.offSince = Date.now(); if (Date.now() - nav.offSince > 10000) nav.offCourse = diff; }
       else if (Math.abs(diff) < 15) { nav.offSince = 0; nav.offCourse = null; }
@@ -902,6 +911,7 @@ function navOnFix() {
 // Two minutes of travel ahead on screen, and the point in view on approach (§7.3).
 function autoZoom() {
   if (!state.settings.autoZoom || nav.autoZoomPaused || !geo.me) return null;
+  if (geo.me.est && !nav.firstPlace) return null; // reckoned: the speed is not known, the zoom stays as it was
   const me = geo.me, fr = mapFreeRect();
   const freeH = fr.bottom - fr.top, freeW = fr.right - fr.left;
   const rotated = geo.follow === 'course' || geo.follow === 'compass';
@@ -1172,7 +1182,7 @@ function updateNavFields(force = false) {
     }
     // On the way back: the next turn of the channel instead of the bearing (the bearing of a spot 20 m ahead says little).
     const tr = nav.retrace?.turn;
-    const where = tr && tr.d <= 300 ? `${turnWords(tr.angle)} через ${fmtDist(tr.d)}` : `на ${Math.round(brg)}° ${rumb(brg)}`;
+    const where = tr && tr.d <= 300 ? `${turnWords(tr.angle)} через ${fmtDist(tr.d)}` : `на ${deg0(brg)}° ${rumb(brg)}`;
     setText('#ntLine2', `${stale ? (me.est ? 'примерно · ' : 'с последнего места · ') : nav.retrace ? 'по треку · ' : ''}${where}${eta ? ` · ${eta}` : ''}`);
   }
   // GPS quality: colour and words, not colour alone.
@@ -1184,7 +1194,7 @@ function updateNavFields(force = false) {
   const unit = $('#nfSpeed')?.nextElementSibling; if (unit && unit.textContent !== speedUnit()) unit.textContent = speedUnit();
   $('#nfSpeed').parentElement.classList.toggle('stale', stale);
   const hd = headingNow();
-  setText('#nfCourse', hd ? `${Math.round(hd.h)}°` : '—');
+  setText('#nfCourse', hd ? `${deg0(hd.h)}°` : '—');
   // «ВСВ · GPS»: short enough for the low row of the navigator (28.09.2026: «ВСВ · по…»)
   setText('#nfCourseSrc', hd ? `${rumb(hd.h)} · ${hd.src === 'gps' ? 'GPS' : 'компас'}` : (geo.sog != null && geo.sog * 3.6 < 3 ? 'стоим' : 'нет курса'));
   if (now - nav.depthT > 3000 || force) {
@@ -1240,6 +1250,8 @@ function navBanner() {
     b = { cls: 'warn', key: `rtgap${g.seg}`, html: `${ic('warning')} ${g.d < 15 ? 'Здесь' : `Через ${fmtDist(g.d)}`} трек не записан: ${fmtDist(g.len)} по прямой — смотрите по карте` };
   } else if (nav.place && !nav.arrived) {
     b = { cls: '', key: `pl${nav.place.key}`, html: `${ic('warning')} ${esc(nav.place.text)}` };
+  } else if (nav.arrived && nav.drift) {
+    b = { cls: 'warn', key: `drift${Math.round(nav.d / 10)}`, html: `${ic('warning')} Сносит с точки: ${fmtDist(nav.d)}` };
   } else if (nav.arrived) {
     b = { cls: 'ok', key: `arr${nav.hold}${guard.on ? guardText() : ''}`, html: `<span>${ic('check-circle')} ${nav.hold ? 'Слежу за точкой' : 'Вы на месте'} · ${esc(nav.target.title)}${guard.on ? ` · сторож: ${guardText()}` : ''}</span><span class="nbb"><button type="button" data-act="nav-end-ask">Завершить</button><button type="button" data-act="nav-mark">Метка</button>${nav.hold ? '' : '<button type="button" data-act="nav-hold">Держать точку</button>'}</span>` };
   } else if (nav.left != null && Date.now() - nav.leftT < 10000) {
@@ -1323,7 +1335,7 @@ function handleNavAction(act, el) {
     case 'far-straight': { const t = topLayer()?.target; if (t) startNav(t, { ask: false }); break; }
     case 'nav-end': endNav(); break;
     case 'nav-end-ask': confirmEndNav(false); break;
-    case 'nav-hold': nav.hold = true; navBanner(); navOnFix(); break;
+    case 'nav-hold': nav.hold = true; nav.holdAsk = true; navBanner(); navOnFix(); break;
     case 'nav-mark': quickMark(); break;
     case 'nav-whole': closeTop(); wholeRoute(); break;
     case 'saver': showSaver(); break;
@@ -1489,7 +1501,8 @@ function say(text, { force = false, test = false } = {}) {
     if (v) u.voice = v;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
-    if (!test) logEvent('voice', { text });
+    // The name of a point is the person's own words: not into the log, which goes to the server.
+    if (!test) logEvent('voice', { text: nav.target?.title ? text.split(nav.target.title).join('…') : text });
   } catch { /* no speech on this phone */ }
 }
 // The voice on the navigation screen: one tap, and it is seen at once whether it speaks (owner, 26.09.2026: «не нашёл
@@ -1596,8 +1609,10 @@ function navVoice() {
       return;
     }
   }
-  if (nav.hazard && nav.hazard.d < 500 && said.hz !== nav.hazard.name) {
-    said.hz = nav.hazard.name;
+  // By the place, not by the name: of the four «Остаток пирса» by Кобона only the first one was told.
+  const hzKey = nav.hazard && `hz${nav.hazard.lat},${nav.hazard.lon}`;
+  if (hzKey && nav.hazard.d < 500 && !(Date.now() - said[hzKey] < 300000)) {
+    said[hzKey] = Date.now();
     const h = nav.hazard;
     const least = parseFloat(String(h.depth || '').replace(',', '.'));
     const what = String(h.title || h.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
@@ -1646,6 +1661,8 @@ function navVoice() {
    The place is the last fix (a few seconds old at most); without GPS it is taken from the first fix that comes. */
 function manOverboard() {
   unlockAudio();
+  // Pressed again while the place is awaited: the first tap is where the person fell.
+  if (geo.mobWait && Date.now() - geo.mobWait < 180000) { toast('Уже жду место от GPS. Смотрите на человека, не теряйте его из виду', 6000); return; }
   const at0 = mobPlaceNow();
   if (at0) { mobMark(at0.p, at0.rough); return; }
   geo.mobWait = Date.now(); geo.mobCog = lost.cog;
@@ -1653,8 +1670,8 @@ function manOverboard() {
   toast('Человек за бортом: жду точное место от GPS. Смотрите на человека, не теряйте его из виду', 6000);
   // No good fix in 20 s: the best there is, and it is said that it is rough.
   // (a place of a minute before the tap at most: an older one would send the boat to where it was long ago).
-  const at = geo.mobWait;
-  setTimeout(() => { if (geo.mobWait === at && geo.me && at - geo.me.t < 60000) { geo.mobWait = 0; mobMark(geo.me, true); } }, 20000);
+  const at = geo.mobWait, was = geo.me; // the place at the tap, not where the boat has got to in these 20 s
+  setTimeout(() => { if (geo.mobWait === at && was && at - was.t < 60000) { geo.mobWait = 0; mobMark(was, true); } }, 20000);
   // Three minutes without GPS: the place is not known, and it is said — nothing silent, nothing invented.
   setTimeout(() => {
     if (geo.mobWait !== at) return;
@@ -1714,7 +1731,7 @@ function mobBannerHtml() {
 function mobBannerTick() {
   const el = $('#mobWhere'), w = mobWhere();
   if (!el) return;
-  const text = !w ? 'ищу спутники' : `${w.old || nav.mob.rough ? '≈ ' : ''}${fmtDist(w.d)} ${w.old || w.diff == null ? `на ${Math.round(w.brg)}° ${rumb(w.brg)}` : sayWhere(w.diff)}${w.old ? ' · нет GPS' : ''}`;
+  const text = !w ? 'ищу спутники' : `${w.old || nav.mob.rough ? '≈ ' : ''}${fmtDist(w.d)} ${w.old || w.diff == null ? `на ${deg0(w.brg)}° ${rumb(w.brg)}` : sayWhere(w.diff)}${w.old ? ' · нет GPS' : ''}`;
   if (el.textContent !== text) el.textContent = text;
 }
 function mobVoice() {

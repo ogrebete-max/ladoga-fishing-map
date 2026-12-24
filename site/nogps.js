@@ -23,11 +23,13 @@ const jumpOn = () => !!lost.jump && lost.jump.n >= 3 && Date.now() - lost.jump.t
 // row with other co-ordinates are no copies, and the rule is off till the next start.
 function oldFix(pos) {
   const s = lost.sure, ts = pos.timestamp, c = pos.coords;
-  if (DEMO.on || !s || !s.ts || !ts || lost.tsBad) return false;
-  if (ts > s.ts) { lost.oldN = 0; return false; }
-  if (ts === s.ts && c.latitude === s.lat && c.longitude === s.lon) return true;
-  lost.oldN = (lost.oldN || 0) + 1;
-  if (lost.oldN < 4) return true;
+  if (DEMO.on || !s || !s.ts || !ts) return false;
+  if (ts === s.ts && c.latitude === s.lat && c.longitude === s.lon) return true; // the same once more: always
+  if (lost.tsBad) return false;
+  if (ts > s.ts) { lost.oldN = 0; lost.oldTs = 0; return false; }
+  if (ts > (lost.oldTs || 0)) lost.oldN = (lost.oldN || 0) + 1; // the time runs: a clock put back, not one copy again and again
+  lost.oldTs = ts;
+  if ((lost.oldN || 0) < 4) return true;
   lost.tsBad = true;
   return false;
 }
@@ -196,7 +198,8 @@ const spreadOf = (d) => Math.round(d.r0 + 0.25 * d.known + d.unknown);
 function showReckoned() {
   const d = lost.dr;
   geo.me = { ...lost.sure, lat: d.lat, lon: d.lon, acc: spreadOf(d), est: d.foot ? 'foot' : 'boat' };
-  if (nav.on) navOnFix(); else drawMe();
+  drawMe(); // in navigation too: the boat stood where the satellites were lost while its line went on
+  if (nav.on) navOnFix();
   if (typeof sosRefresh === 'function') sosRefresh();
 }
 

@@ -141,7 +141,7 @@ function searchPlaces(q) {
   });
   // Named places with the word at the beginning first, then by distance.
   const order = { about: 0, fish: 0, catch: 0, zone: 1, place: 1, mine: 1, track: 1, marker: 2 };
-  const rank = (x) => (slip && x.type === 'marker' ? x.hit : x.hit * 3 + order[x.type]);
+  const rank = (x) => (slip && x.type === 'marker' ? x.hit : x.hit * 3 + order[x.type] + (plain(x.name).length > 24 ? 0.5 : 0)); // «птинов»: the island before the shoal named after it
   return out.sort((a, b) => rank(a) - rank(b) || a.d - b.d).slice(0, 40);
 }
 // A fish: its card in «Клёв → Рыба».

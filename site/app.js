@@ -59,7 +59,7 @@ const store = {
     const text = JSON.stringify(value);
     try { localStorage.setItem(key, text); return true; } catch { /* full, or a private mode */ }
     try {
-      for (const k of Object.keys(localStorage)) if (k !== key && (k === 'ladoga-live' || k.startsWith('ladoga-wx-'))) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k !== key && (k === 'ladoga-live' || k === 'ladoga-log' || k.startsWith('ladoga-wx-'))) localStorage.removeItem(k);
       localStorage.setItem(key, text);
       return true;
     } catch { /* no */ }
@@ -168,11 +168,12 @@ function fmtDist(m) {
   if (m < 1000) return `${Math.round(m)} м`;
   return `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} км`;
 }
+const deg0 = (x) => ((Math.round(x) % 360) + 360) % 360; // 0…359: never «360°»
 // The same for the screen: the letter stays with its figures («E» was left at the end of the line on a narrow phone).
 const dmHtml = (lat, lon) => fmtDM(lat, lon).replace(/([NSEW]) /g, '$1&nbsp;');
 function fmtDM(lat, lon) {
   const part = (v, pos, neg) => {
-    const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60;
+    const all = Math.round(Math.abs(v) * 60000) / 1000, d = Math.floor(all / 60), m = all - d * 60; // never «32°60.000′»
     return `${v >= 0 ? pos : neg} ${d}°${m.toFixed(3).padStart(6, '0')}′`;
   };
   return `${part(lat, 'N', 'S')} ${part(lon, 'E', 'W')}`;
@@ -662,7 +663,12 @@ function markerIcon(m, rs) {
   return L.divIcon({ className: 'hit', html: `<div class="${cls}" style="${style}">${n > 1 ? n : ''}</div>`, iconSize: [44, 44], iconAnchor: [22, 22] });
 }
 
+let renderT = 0;
 function render() {
+  // Never under a finger: the mark it holds is taken away, the map stops hearing the finger, stands still and leaps with
+  // the next move (the reports came in while the map was being dragged — found 25.12.2026).
+  clearTimeout(renderT);
+  if (typeof geo !== 'undefined' && geo.pressed) { renderT = setTimeout(render, 250); return; }
   state.pass = state.R.map(passes);
   const markers = [];
   const pois = [];
@@ -2012,10 +2018,10 @@ function mergeFresh(data) {
   const items = [...data.reports, ...(data.incidents || []).map((x) => ({ ...x, kind: 'ice_incident', life: 'event',
     until: x.until || (x.date && x.date.length >= 10 ? new Date(Date.parse(x.date) + FRESH_EVENT_DAYS * 86400000).toISOString().slice(0, 10) : undefined) }))];
   for (const x of items) {
-    if (!Number.isFinite(+x.lat) || !Number.isFinite(+x.lon) || !KINDS[x.kind]) continue;
+    if (!Number.isFinite(+x.lat) || !Number.isFinite(+x.lon) || !Object.prototype.hasOwnProperty.call(KINDS, x.kind)) continue;
     const u = (x.url || '').replace(/\/$/, '').toLowerCase();
     if ((u && known.has(u)) || (x.sid && known.has(`${x.src}|${x.sid}`))) continue;
-    if (u) known.add(u);
+    // (u is not added: a catch and a launching place of one post were taken for a repeat, and the catch was lost.)
     const r = { cls: 'C', fish: [], ...x, lat: +x.lat, lon: +x.lon, fresh: true };
     if (r.comment) r.comment = r.comment.replace(/[;,]? в отчёте упомянуты также:\s*\.?\s*$/, '.'); // the collector's empty list (before 25.12.2026)
     const i = state.R.push(r) - 1;
@@ -2261,7 +2267,7 @@ const offline = { running: null, cancel: false, progress: null };
 async function runPacks(ids, { refresh = false } = {}) {
   if (!('caches' in window)) { toast('Этот браузер не умеет хранить карту без сети'); return; }
   if (offline.running) { toast('Уже идёт загрузка'); return; }
-  offline.running = ids.join('+'); offline.cancel = false; offline.why = '';
+  offline.running = ids.join('+'); offline.cancel = false; offline.why = ''; offline.stops = new Set();
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
   const lists = [];
   for (const id of ids) {
@@ -2274,26 +2280,33 @@ async function runPacks(ids, { refresh = false } = {}) {
   const tell = () => { if (typeof onPackProgress === 'function') onPackProgress(); };
   tell();
   for (const { pack, urls } of lists) {
-    let i = 0, done = 0, failed = 0, inRow = 0;
+    let i = 0, done = 0, failed = 0, inRow = 0, farRow = 0; // in a row: from our server; from the satellite's
     const worker = async () => {
       while (i < urls.length && !offline.cancel) {
-        const url = urls[i++];
+        const url = urls[i++], same = url.startsWith(location.origin);
+        // A server that has fallen silent, and «Пауза»: the file is let go (it hung at 5 % for ever).
+        const stop = new AbortController(); offline.stops.add(stop);
+        let limit = setTimeout(() => stop.abort(), 30000);
         try {
-          const same = url.startsWith(location.origin);
           if (!(refresh && same) && await cache.match(url)) { done += 1; pr.done += 1; continue; } // resume: what is saved stays saved
-          const res = await fetch(url, same ? { cache: 'no-cache' } : { mode: 'cors' });
+          // The satellite's server is out of reach: its pictures are left for the next time, our charts go on.
+          if (!same && farRow >= 40) { failed += 1; pr.failed += 1; continue; }
+          const res = await fetch(url, same ? { cache: 'no-cache', signal: stop.signal } : { mode: 'cors', signal: stop.signal });
+          clearTimeout(limit); limit = setTimeout(() => stop.abort(), 120000);
           if (!res.ok) { failed += 1; pr.failed += 1; continue; }
           const blob = await res.clone().blob();
           pr.bytes += blob.size;
           await cache.put(url, res);
-          done += 1; pr.done += 1; inRow = 0;
+          done += 1; pr.done += 1; if (same) inRow = 0; else farRow = 0;
         } catch (err) {
-          failed += 1; pr.failed += 1; inRow += 1;
+          failed += 1; pr.failed += 1;
+          const n = err?.name === 'AbortError' ? 4 : 1;
+          if (same) inRow += n; else farRow += n;
           // The phone is full, or the network has gone for good: stop and say so. It used to run through all the
           // thousands of files, failing on each, and then ask to press again (25.12.2026).
           if (err?.name === 'QuotaExceededError') { offline.why = 'full'; offline.cancel = true; }
-          else if (inRow >= 40 || (inRow >= 6 && navigator.onLine === false)) { offline.why = offline.why || 'net'; offline.cancel = true; }
-        }
+          else if (inRow >= 40 || (inRow + farRow >= 6 && navigator.onLine === false)) { offline.why = offline.why || 'net'; offline.cancel = true; }
+        } finally { clearTimeout(limit); offline.stops.delete(stop); }
         if ((pr.done + pr.failed) % 20 === 0) tell();
       }
     };

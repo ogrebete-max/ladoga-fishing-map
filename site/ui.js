@@ -372,6 +372,9 @@ function updateMoreToggle() {
     const c = $('#card');
     document.body.style.setProperty('--card-h', `${c.hidden ? 0 : c.offsetHeight}px`);
   }).observe($('#card'));
+  // «Север» stands under the chips, however many rows of them there are (it lay on «Отметить машину»).
+  const row = $('.mu-top');
+  new ResizeObserver(() => document.body.style.setProperty('--mut-b', row.offsetHeight ? `${row.offsetTop + row.offsetHeight}px` : '0px')).observe(row);
 })();
 
 /* ---------- sheets over everything ---------- */
@@ -427,7 +430,16 @@ document.addEventListener('fullscreenchange', () => {
 function goHome() {
   setFollowFree();
   if (map.getBearing() !== 0 && !nav.on) map.setBearing(0);
-  map.fitBounds(state.fullArea || homeBounds(), fitPadding(state.fullArea ? 15 : 14));
+  // The whole width of a phone: the room kept for the buttons pushed the west of the area off the screen (25.12.2026).
+  const pad = fitPadding(state.fullArea ? 15 : 14);
+  let area = state.fullArea || homeBounds();
+  if (isCompact()) {
+    pad.paddingTopLeft[0] = 6; pad.paddingBottomRight[0] = 6;
+    // Wider than the screen even at the smallest zoom: from the western shore on (the east of it is land).
+    const wide = (map.getSize().x - 12) * 360 / (256 * 2 ** map.getMinZoom());
+    if (area.getEast() - area.getWest() > wide) area = L.latLngBounds([area.getSouth(), area.getWest()], [area.getNorth(), area.getWest() + wide * 0.99]);
+  }
+  map.fitBounds(area, pad);
 }
 
 /* ---------- status chips, filter badge, hint and notices ---------- */
@@ -488,6 +500,7 @@ function updateHint() {
   if (!el) return;
   const free = !ui.stack.length;
   const n = ui.notices[0];
+  document.body.classList.toggle('notice-on', free && !!n); // the messages go to the top: they hid «Сохранить трек»
   // (Not in the simple view: its big button says what to do, and the hint names «⌂», which it has put away.)
   if (!n && free && !store.get('ladoga-hint-v2', false) && !(typeof isSimple === 'function' && isSimple())) {
     // Once, and without a card to dismiss: the owner found the big card in the way (24.09.2026).
@@ -706,7 +719,7 @@ document.addEventListener('keydown', (e) => {
 function lookNews() {
   if (state.settings.look || !oldUser || store.get('ladoga-look-told', false)) { store.set('ladoga-look-told', true); return; }
   setTimeout(() => {
-    if (nav.on || topLayer()) return; // next time
+    if (nav.on || topLayer() || ui.notices.length) return; // next time
     store.set('ladoga-look-told', true);
     toast('Новое оформление — «Лоция». Есть «Рубка» и прежнее: Моё → Настройки', { ms: 12000, action: 'Выбрать', onAction: () => showPage('me', 'more') });
   }, 6000);
@@ -779,6 +792,30 @@ async function boot() {
 }
 boot();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+function programUpdates() {
+  let reg = null, asked = Date.now();
+  const go = () => navigator.serviceWorker.register('sw.js').then((r) => { reg = r; }).catch(() => {});
+  if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
+  // Kept open for days (an iPhone only puts it aside): asks for a new release on coming back, once an hour.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !reg || Date.now() - asked < 3600000) return;
+    asked = Date.now(); reg.update().catch(() => {});
+  });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.ladoga && e.data.ladoga !== APP_VERSION) newRelease(); });
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:') programUpdates();
+// A newer release has been put into the phone while this one is open. Just started and nothing touched — read again at
+// once; otherwise it is offered, and never in the middle of a way, a track or the guard. Not taken — it comes by itself
+// with the next start.
+function newRelease() {
+  if (ui.newRel) return;
+  const busy = () => nav.on || trk.cur || guard.on || DEMO.on;
+  if (performance.now() < 15000 && !ui.stack.length && !ui.notices.length && !geo.userTouchT && !busy()) { location.reload(); return; }
+  ui.newRel = true;
+  logEvent('new_release');
+  const offer = () => {
+    if (busy()) { setTimeout(offer, 60000); return; }
+    showNotice({ text: 'Вышло обновление программы.', actions: [['Обновить', () => location.reload(), true], ['Позже', () => {}]] });
+  };
+  offer();
 }

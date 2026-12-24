@@ -8,6 +8,18 @@
    a kilometre. Settings → «Отправлять журнал» turns the sending off (the phone keeps its own copy).
    Loaded before every other script: logEvent() may be called from anywhere, even before the map exists. */
 
+// The page of one release with the scripts of another (until v48 the service worker could mix them on a waking signal):
+// the map was dead and SOS empty. The page is asked for again, and read again once it is of this release.
+const CODE_VERSION = '86'; // written by scripts/build_index.py
+if (typeof APP_VERSION !== 'undefined' && APP_VERSION !== CODE_VERSION) (async () => {
+  try { const n = +sessionStorage.getItem('ladoga-remix') || 0; if (n >= 3) return; sessionStorage.setItem('ladoga-remix', n + 1); } catch { return; }
+  for (let i = 0; i < 10; i++) {
+    const t = await fetch('./', { cache: 'no-cache' }).then((r) => r.text()).catch(() => '');
+    if (t.includes(`APP_VERSION = '${CODE_VERSION}'`)) { location.reload(); return; }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+})();
+
 const LOG_MAX = 1500;
 const LOG_KEY = 'ladoga-log';
 const LOG_URL = 'api/log';

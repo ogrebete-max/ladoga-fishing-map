@@ -1,7 +1,12 @@
-// Offline support: the app shell and data come from the cache when the lake has no signal; map tiles that
-// were viewed once are kept for later (up to TILE_MAX). On a weak signal — a request that hangs rather than
-// fails — the saved copy answers after NET_WAIT and the network one still refreshes the cache behind it.
+// Offline support. The program itself (SHELL) is always served from the copy of its own release, whole: a release is
+// put into the phone in one piece, and only then takes the place of the one before. Until v48 every file was asked from
+// the network with its own 3,5 s: the signal woke up in between, an old page got new scripts, and the map was dead with
+// an empty SOS sheet (found 25.12.2026). The fresh data come from the network, no longer than NET_WAIT when a copy is
+// saved; map tiles that were viewed once are kept for later (up to TILE_MAX).
+// VERSION must be raised with every release (scripts/qa/release_version.py checks it before the deployment): without
+// that nobody gets the changed files. APP — the page of this release, written by scripts/build_index.py.
 const VERSION = 'ladoga-v48';
+const APP = '86';
 const SHELL = ['./', 'index.html', 'log.js', 'look.js', 'app.js', 'wave.js', 'content.js', 'search.js', 'tracks.js', 'retrace.js', 'geo.js', 'way.js', 'nogps.js', 'guard.js', 'ice.js', 'ui.js', 'simple.js', 'styles.css', 'looks.css', 'fonts/ptsanscaption-700-cyr.woff2', 'fonts/ptsanscaption-700-lat.woff2', 'fonts/ptserif-700i-cyr.woff2', 'fonts/ptserif-700i-lat.woff2', 'fonts/robotocondensed-700-cyr.woff2', 'fonts/robotocondensed-700-lat.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
@@ -24,16 +29,25 @@ async function ownMatch(request, options) {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const c = await caches.open(VERSION);
+    await c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' }))); // all or nothing
+    const page = await (await c.match('index.html')).text();
+    if (!page.includes(`APP_VERSION = '${APP}'`)) throw new Error('the page of another release'); // published halfway: next time
+    await self.skipWaiting();
+  })());
 });
-// The depth grids (7 MB, not in SHELL) come over from the release before: without them the shoal warnings stopped after
-// every update until the next signal. The network copy replaces them as soon as there is one.
-async function keepDepth() {
+// What is not in SHELL comes over from the release before: the depth grids (without them the shoal warnings stopped
+// after every update until the next signal), the reports with the bans on going out onto the ice, the waves by the shore,
+// the depth lines. Updated at home, opened on the lake: all of it must be there. The network replaces it when it can.
+async function keepData() {
   const to = await caches.open(VERSION);
-  for (const name of (await caches.keys()).filter((k) => /^ladoga-v\d+$/.test(k) && k !== VERSION)) {
+  const old = (await caches.keys()).filter((k) => /^ladoga-v\d+$/.test(k) && k !== VERSION).sort((a, b) => b.slice(8) - a.slice(8));
+  for (const name of old) {
     const from = await caches.open(name);
     for (const req of await from.keys()) {
-      if (/\/data\/(depth\/|depth_grid\.json)/.test(req.url) && !(await to.match(req))) await to.put(req, await from.match(req));
+      const path = new URL(req.url).pathname;
+      if (/\.json$/.test(path) && !isShell(path) && !(await to.match(req))) await to.put(req, await from.match(req));
     }
   }
 }
@@ -41,20 +55,32 @@ self.addEventListener('activate', (event) => {
   // The region packs (ladoga-pack-*) and the saved satellite picture (ladoga-sat-*) are the user's downloads:
   // never delete them on an update. Only ladoga-… caches are deleted: without that the offline maps of «Ау»,
   // on the same address, were erased on every install and update.
-  event.waitUntil(keepDepth().catch(() => {}).then(() => caches.keys()).then((keys) => Promise.all(keys.filter((k) => isOwn(k)
+  event.waitUntil(keepData().catch(() => {}).then(() => caches.keys()).then((keys) => Promise.all(keys.filter((k) => isOwn(k)
     && k !== VERSION && k !== TILE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(() => self.clients.claim())
+    // The pages open now are of the release before: they offer to be read again (ui.js).
+    .then(() => self.clients.matchAll({ type: 'window' })).then((pages) => pages.forEach((p) => p.postMessage({ ladoga: APP }))));
 });
 
-// The network first, so a new release shows at once — but no longer than NET_WAIT when a copy is saved.
+const HERE = new URL('./', self.location).pathname;
+const SHELL_PATHS = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
+const isShell = (path) => SHELL_PATHS.has(path);
+// The program: from the copy of this release, whatever the «?v=» in the address. No copy (the phone has cleaned its
+// storage) — as everything else.
+async function shell(event) {
+  const hit = await (await caches.open(VERSION)).match(event.request, { ignoreSearch: true });
+  return hit || networkFirst(event);
+}
+
+// The network first — but no longer than NET_WAIT when a copy is saved. The time runs to the end of the file, not to its
+// first byte: on a crawling signal the file began in time and never came.
 function networkFirst(event) {
   const { request } = event;
-  let stored = Promise.resolve();
-  const net = fetch(request).then((response) => {
-    if (response.ok) { const copy = response.clone(); stored = caches.open(VERSION).then((c) => c.put(request, copy)); }
+  const net = fetch(request).then(async (response) => {
+    if (response.ok) { const copy = response.clone(); try { await (await caches.open(VERSION)).put(request, copy); } catch { /* the phone is full */ } }
     return response;
   });
-  event.waitUntil(net.then(() => stored, () => {}).catch(() => {}));
+  event.waitUntil(net.catch(() => {}));
   const saved = () => ownMatch(request).then((hit) => hit || ownMatch(request, { ignoreSearch: true }));
   const late = new Promise((resolve) => { setTimeout(() => resolve(null), NET_WAIT); });
   return Promise.race([net, late]).then(
@@ -85,6 +111,22 @@ async function tile(request) {
   return response;
 }
 
+// Our own chart tiles: a downloaded pack first; then what has been looked at before, at once, and a newer one is asked
+// for behind it — the charts seen yesterday were missing on the lake today (25.12.2026).
+async function ownTile(request) {
+  const packs = (await caches.keys()).filter((k) => isOwn(k) && k !== TILE_CACHE);
+  for (const cacheName of packs) {
+    const hit = await caches.match(request, { cacheName });
+    if (hit) return { hit };
+  }
+  const cache = await caches.open(TILE_CACHE), seen = await cache.match(request);
+  const net = fetch(request).then((response) => {
+    if (response.ok) { const copy = response.clone(); cache.put(request, copy).catch(() => {}); if (Math.random() < 0.02) trimTiles(cache); }
+    return response;
+  });
+  return seen ? { hit: seen, later: net.catch(() => {}) } : { hit: await net };
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -98,8 +140,14 @@ self.addEventListener('fetch', (event) => {
     // being updated after the charts were rebuilt).
     if (/\/(tiles|overlays)\//.test(url.pathname) && !/\.json$/.test(url.pathname)) {
       if (request.cache === 'no-cache' || request.cache === 'reload') event.respondWith(fetch(request));
-      else event.respondWith(ownMatch(request).then((hit) => hit || fetch(request)));
-    } else event.respondWith(networkFirst(event));
+      else {
+        const got = ownTile(request);
+        event.respondWith(got.then((x) => x.hit, () => Response.error()));
+        event.waitUntil(got.then((x) => x.later, () => {}));
+      }
+    } else if (request.destination === '' && (url.pathname === HERE || url.pathname === `${HERE}index.html`)) {
+      event.respondWith(fetch(request)); // log.js looks whether a newer page is out: never from, never into the cache
+    } else event.respondWith(isShell(url.pathname) ? shell(event) : networkFirst(event));
   } else if (TILE_HOSTS.test(url.hostname) || /\/\d+\/\d+\/\d+(\.png|\.jpg|\.jpeg)?$/i.test(url.pathname)) {
     event.respondWith(tile(request).catch(() => Response.error()));
   }

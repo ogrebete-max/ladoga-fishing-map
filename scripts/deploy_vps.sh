@@ -33,6 +33,8 @@ git -C "$ROOT" fetch --quiet origin "$BRANCH"
 # «Ау» (/les/) and «СПб Топливо» share this address and its browser storage: a worker that deletes or reads another
 # program's caches is never published (CLAUDE.md).
 python "$ROOT/scripts/qa/storage_isolation.py" || die "the storage check failed: not publishing"
+# The program is served from the copy in the phone: changed files under an old VERSION would reach nobody.
+python "$ROOT/scripts/qa/release_version.py" "https://$IP/ladoga/" || die "raise VERSION in site/sw.js first: not publishing"
 echo "publishing $(git -C "$ROOT" rev-parse --short HEAD) as release $STAMP"
 
 "${SSH[@]}" "root@$IP" "bash -s -- $STAMP $REPO $BRANCH" <<'REMOTE'

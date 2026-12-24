@@ -1,6 +1,6 @@
 """Small things found by the people who went over the whole program on 25.12.2026.
 
-  python scripts/qa/small.py --part 1..3 [--engine webkit] [--shots DIR]
+  python scripts/qa/small.py --part 1..6 [--engine webkit] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -151,9 +151,77 @@ def part3(b, pw):
     ctx.close()
 
 
+def part4(b, pw):
+    print("4. The map under a finger; «Мой район» whole; «Север» beside the chips")
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("closeAll(); setFollow('free'); map.setView([60.2, 32.2], 10, { animate: false })")
+    settle(page)
+    # The reports come in while the finger holds a mark: the mark must stay till it is let go.
+    got = page.evaluate("""async () => {
+      const el = document.querySelector('.leaflet-marker-pane .leaflet-marker-icon'), r = el.getBoundingClientRect(), box = map.getContainer();
+      const o = { bubbles: true, clientX: r.x + 5, clientY: r.y + 5, pointerId: 5, pointerType: 'touch', isPrimary: true };
+      el.dispatchEvent(new PointerEvent('pointerdown', o));
+      const n = state.M.length;
+      mergeFresh({ reports: [{ lat: 60.4, lon: 32.4, kind: 'fishing', date: '2027-07-09', title: 'Новый', fish: ['окунь'], src: 't', sid: 'x1', url: 'https://example.org/a' },
+        { lat: 60.41, lon: 32.45, kind: 'launch', date: '2027-07-09', title: 'Спуск из того же поста', fish: [], src: 't', sid: 'x2', url: 'https://example.org/a' }] });
+      return [el.isConnected, state.M.length - n];
+    }""")
+    page.clock.run_for(600)
+    held = page.evaluate("!!document.querySelector('.leaflet-marker-pane .leaflet-marker-icon') && geo.pressed")
+    check(got == [True, 2] and held, "the mark under the finger stays, both records of one post are taken", got)
+    page.evaluate("window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5 }))")
+    page.clock.run_for(600)
+    check(page.evaluate("state.shown.markers > 0 && state.pass.length === state.R.length"), "let go: drawn", page.evaluate("[state.pass.length, state.R.length]"))
+    page.evaluate("goHome()")
+    settle(page, 1500)
+    got = page.evaluate("(() => { const h = homeBounds(), s = map.getSize(), a = map.latLngToContainerPoint(h.getNorthWest()), c = map.latLngToContainerPoint(h.getSouthEast()); return [Math.round(a.x), Math.round(c.x), s.x, map.getZoom()]; })()")
+    ends = page.evaluate("[['Шлиссельбург', 59.944, 31.033], ['Осиновец', 60.118, 31.08], ['устье Свири', 60.514, 32.8]].map(([n, a, o]) => { const p = map.latLngToContainerPoint([a, o]); return [n, Math.round(p.x)]; })")
+    check(all(4 <= x <= got[2] - 4 for _, x in ends), "«Мой район» shows both shores", [ends, got])
+    shot(page, "home")
+    page.evaluate("window.__fix(60.2, 32.2, 6, 0, null); map.setBearing(40)")
+    settle(page, 1500)
+    got = page.evaluate("""(() => { const c = document.querySelector('.fab.compass:not(.route)'), r = c.getBoundingClientRect();
+      return [r.height, [...document.querySelectorAll('.mu-top .schip')].filter((x) => { const q = x.getBoundingClientRect(); return q.height && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map((x) => x.innerText)]; })()""")
+    check(got[0] > 40 and not got[1], "the button «Север» covers no chip", got)
+    shot(page, "north")
+    ctx.close()
+
+
+def part5(b, pw):
+    print("5. In navigation: the satellites lost on the way")
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("closeAll(); startNav({ lat: 60.45, lon: 32.2, title: 'Дом Ивана 89210000000' }, { ask: false })")
+    at = go(page, (60.250, 32.200), 0, 7.5, 25)
+    zoom = page.evaluate("map.getZoom()")
+    page.clock.run_for(60000)
+    page.wait_for_timeout(150)
+    got = page.evaluate("[!!geo.me.est, Math.round(distM(geo.me, meMarker.getLatLng().lat ? { lat: meMarker.getLatLng().lat, lon: meMarker.getLatLng().lng } : geo.me)), Math.round(distM(geo.me, { lat: 60.250, lon: 32.2 })), map.getZoom()]")
+    check(got[0] and got[1] <= 15, "a minute without satellites: the boat is drawn where the line begins", got)
+    check(got[3] == zoom, "and the map keeps its zoom", [zoom, got[3]])
+    log = page.evaluate("JSON.stringify(logState.buf.filter((e) => e.e === 'voice'))")
+    check("Ивана" not in log and "Ведём к точке" in log, "the person's own name of the point does not go into the log", log[:300])
+    ctx.close()
+
+
+def part6(b, pw):
+    print("6. «Держать точку»: carried off")
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("closeAll(); startNav({ lat: 60.3, lon: 32.2, title: 'Яма' }, { ask: false })")
+    at = go(page, (60.2992, 32.200), 0, 4, 22)
+    page.evaluate("navAct ? navAct('nav-hold') : 0") if page.evaluate("typeof navAct === 'function'") else page.evaluate("nav.hold = true; nav.holdAsk = true")
+    page.evaluate("window.__said = []")
+    go(page, at, 90, 3.5, 40)
+    said = page.evaluate("window.__said")
+    n = [t for t in said if "Сносит с точки" in t]
+    check(len(n) >= 2, "«Держать точку»: told again as the boat is carried further", said)
+    check("Сносит с точки" in page.evaluate("document.querySelector('#navBanner').innerText"), "and it stands in the banner", page.evaluate("document.querySelector('#navBanner').innerText"))
+    shot(page, "hold")
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6)):
         if args.part in (0, n):
             f(b, pw)
     b.close()
