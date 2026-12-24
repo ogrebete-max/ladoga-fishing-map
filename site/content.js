@@ -472,20 +472,62 @@ function todayHtml() {
   return `${head}${conditionsHtml()}${weatherBlock()}${water}${rest}${cards}`;
 }
 // «Свежие отчёты»: what anglers reported this week (the map has them with a green ring), and when the server looked.
+// «Что пишут рыбаки»: posts about our waters without an exact place (they cannot stand on the map) and new videos.
+function feedLine(x) {
+  const bits = [x.place && x.place !== x.water ? `${x.water}, ${x.place}` : x.water, (x.fish || []).join(', ').toLowerCase(), x.catch, x.method,
+    x.ice?.cm ? `лёд ${x.ice.cm} см` : '', ...(x.says || []), ...(x.ice?.flags || []), x.about_ice && !x.ice && !x.says ? 'пишут про лёд' : ''].filter(Boolean);
+  const text = x.video ? x.title : bits.join(' · ');
+  return `<div class="small" style="margin:7px 0">${safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text)}<br><span class="muted">${esc(ageText(x.date) || fmtDate(x.date))} · ${esc(x.video ? `видео, ${String(x.src).replace(/^YouTube: /, '')}` : x.src)}</span></div>`;
+}
+function feedHtml() {
+  const since = Date.now() - 14 * 86400000;
+  const list = (state.fresh?.feed || []).filter((x) => x.date && x.url && Date.parse(x.date) >= since);
+  if (!list.length) return '';
+  const ice = isIceMonth(new Date().getMonth() + 1);
+  const posts = list.filter((x) => !x.video), videos = list.filter((x) => x.video);
+  // On the ice months the posts that tell about the ice go first within the same three days.
+  if (ice) { const age = (x) => Math.floor((Date.now() - Date.parse(x.date)) / (3 * 86400000)); posts.sort((a, b) => age(a) - age(b) || !!(b.ice || b.says) - !!(a.ice || a.says) || (a.date < b.date ? 1 : -1)); }
+  return `<h3>Что пишут рыбаки</h3>
+    <p class="small muted">Посты и видео без точного места — их нет на карте. Это чужие слова: лёд у вашего места проверяйте сами.</p>
+    ${posts.slice(0, 6).map(feedLine).join('')}${videos.slice(0, 3).map(feedLine).join('')}
+    ${posts.length > 6 ? `<details><summary class="small">Ещё ${posts.length - 6} за две недели</summary>${posts.slice(6, 40).map(feedLine).join('')}</details>` : ''}`;
+}
+// Bans on going out onto the ice: every settlement gives its own order, the server reads their pages every day. The
+// last order of a place counts; one that lifts the ban takes it off. No order found is not a permission.
+function iceBans(now = new Date()) {
+  const y = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1, from = `${y}-10-01`;
+  if (now.getMonth() >= 5 && now.getMonth() <= 8) return [];
+  const last = {};
+  for (const n of state.fresh?.notices || []) {
+    if (n.topic !== 'ice' || !n.place || !n.date || n.date < from || !/запре|ограничен|отмен|снят/i.test(n.title) || !/л[её]д|ледов/i.test(n.title)) continue;
+    if (!last[n.place] || n.date > last[n.place].date) last[n.place] = n;
+  }
+  // «О признании утратившим силу… запрета» lifts it; «О запрете… и отмене прошлогоднего…» does not.
+  return Object.values(last).filter((n) => !/^(?:(?!запре).)*(?:отмен|снят|утрати)/i.test(n.title)).sort((a, b) => a.place.localeCompare(b.place, 'ru'));
+}
+function iceBansHtml() {
+  const list = iceBans();
+  if (!list.length) return '';
+  return `<div class="card small danger-card"><b>Выход на лёд запрещён</b> — действующие распоряжения этой зимы:
+    ${list.map((n) => `<div class="ban-line">• ${safeUrl(n.url) ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.place)}</a>` : esc(n.place)} <span class="muted">от ${esc(fmtDate(n.date))}</span></div>`).join('')}
+    <div class="muted" style="margin-top:6px">Условия (например, толщина льда) — в самом документе. Если вашего посёлка здесь нет, это не значит, что запрета нет.</div></div>`;
+}
 function freshHtml() {
   const list = freshReports(7);
   const f = state.fresh;
   const checked = f?.checked ? Object.values(f.checked).filter(Boolean).sort().pop() : null;
   const when = checked ? `проверено ${fmtDay(Date.parse(checked))}${f.next_check ? `, следующая проверка ${fmtDay(Date.parse(f.next_check))}` : ''}` : '';
   const news = (f?.notices || []).filter((n) => n.date && Date.now() - Date.parse(n.date) < 10 * 86400000).slice(0, 3);
-  if (!list.length && !news.length) return when ? `<p class="small muted">Свежих отчётов с Ладоги за неделю нет · ${esc(when)}</p>` : '';
+  const feed = feedHtml();
+  if (!list.length && !news.length && !feed) return when ? `<p class="small muted">Свежих отчётов с Ладоги за неделю нет · ${esc(when)}</p>` : '';
   return `${list.length ? `<h3>Свежие отчёты рыбаков</h3>
     ${list.slice(0, 5).map((r) => {
       const idx = state.M.findIndex((m) => m.r.some((i) => state.R[i] === r));
       return listRow({ icon: 'set-meal', title: esc(`${(r.fish || []).join(', ') || 'рыбалка'} — ${r.place || r.title || r.sector || ''}`), sub: esc([ageText(r.date) || fmtDate(r.date), r.depth ? `глубина ${r.depth}` : '', r.method || '', r.src].filter(Boolean).join(' · ')), attrs: idx >= 0 ? `data-open-marker="${idx}"` : '' });
     }).join('')}
     <p class="small muted">${list.length > 5 ? `Ещё ${list.length - 5} на карте — с зелёным кольцом. ` : ''}${esc(when)}</p>` : ''}
-    ${news.map((n) => `<div class="card small">${ic('gavel')} <b>${esc(n.src || 'Официально')}:</b> ${esc(n.title)} <span class="muted">${esc(fmtDate(n.date))}</span>${safeUrl(n.url) ? ` · <a href="${esc(n.url)}" target="_blank" rel="noopener">открыть</a>` : ''}</div>`).join('')}`;
+    ${news.map((n) => `<div class="card small">${ic('gavel')} <b>${esc(n.src || 'Официально')}:</b> ${esc(n.title)} <span class="muted">${esc(fmtDate(n.date))}</span>${safeUrl(n.url) ? ` · <a href="${esc(n.url)}" target="_blank" rel="noopener">открыть</a>` : ''}</div>`).join('')}
+    ${feed}`;
 }
 /* ---------- Вода и лёд: the level against the charts, the water temperature, ice risks, official reports ---------- */
 // Signs of danger on the ice from the saved forecast (the last three days and the next one). They only ever add
@@ -550,6 +592,7 @@ function waterIceHtml(ice) {
   const out = [];
   out.push(`<h3 id="water">${ice ? 'Лёд и вода' : 'Вода'}</h3>`);
   if (ice) {
+    out.push(iceBansHtml());
     out.push(iceRisksHtml());
     out.push(iceReportsHtml());
     out.push(`<button type="button" class="btn small" data-act="${guard.on ? 'guard-sheet' : 'guard-on'}">${ic('warning')}${guard.on ? 'Сторож места включён' : 'Сторож льдины: предупредить, если место относит'}</button>`);
@@ -890,6 +933,7 @@ function rulesHtml() {
     ${motors.length ? `${motors.map((c) => `<div class="card small"><b>${esc((c.species.match(/\(([^)]+)\)/) || [])[1] || '')}</b>: ${esc(c.dates)}<br><span class="muted">${esc(c.area || '')}</span></div>`).join('')}<p class="small muted">Запрет на моторы касается рыболовства с моторных лодок в эти сроки; «до ледостава» и «с распаления льда» — по факту на водоёме.</p>` : ''}
     ${(state.ctx.practical?.boat_rules || []).filter((b) => !/^Навигация 20\d\d/.test(b.title) || b.title.includes(navigationState().since?.slice(0, 4))).map((b) => `<details class="card small"><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     <h3 id="r-ice">Лёд</h3>
+    ${iceBansHtml()}
     ${(state.ctx.practical?.ice_rules_general || []).map((b) => `<details class="card small"><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     ${ice.map((b) => `<details class="card small"><summary>${esc(b.title || b.type || '')}</summary><p>${esc(b.description || b.summary || '')}</p>${safeUrl(b.source_url) ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
     ${(state.ctx.ice_zones || []).length ? `<p class="small">${state.ctx.ice_zones.length} ${plural(state.ctx.ice_zones.length, 'место', 'места', 'мест')}, где за 2005–2026 проваливались под лёд и отрывало льдины (сводки МЧС, спасателей, рыбаков), — на карте слоем «Опасный лёд»: <button type="button" class="btn small ghost" data-act="icez-show">${ic('map')}показать на карте</button></p>` : ''}

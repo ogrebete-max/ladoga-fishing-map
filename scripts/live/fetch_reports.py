@@ -53,6 +53,7 @@ USER_AGENT = "ladoga-fishing-map/1.0 (+https://195.133.61.136/ladoga/)"
 MSK = rx.MSK
 
 # ---- cadence: the timer fires every day, the script decides what is due ----
+ICE_CHECK_DAYS = 1            # December–April: the ice changes in a day or two
 SEASON_CHECK_DAYS = 3         # forum and Telegram in season …
 OFFSEASON_CHECK_DAYS = 5      # … and out of it (the owner: «раз в 3–5 дней, сезон — не сезон»)
 SEASON_MONTHS = (12, 1, 2, 3, 4, 6, 7, 8)   # the ice (1 Dec – 30 Apr) and the summer (1 Jun – 31 Aug)
@@ -71,13 +72,14 @@ PKR_MAX_PAGES = 3             # per water and run: at most ~6 messages per water
 # fisher.spb.ru catalog: all southern waters of «Ладожское озеро» (the northern ones are skipped by the extractor)
 # and the lower rivers: Волхов (only below Старая Ладога is kept), Свирь, Сясь, Нева (only its source).
 PKR_WATERS = [(5, w) for w in sorted(rx.CATALOG_DEFAULT)] + [(2, 134), (2, 143), (2, 145), (2, 191), (7, 28)]
-TG_CHANNELS = list(rx.TG_SOURCES)  # originals first, the aggregator (novosti_s_vodoemov) last
+TG_CHANNELS = [c for c in rx.TG_SOURCES if c not in rx.TG_SILENT]  # originals first, the aggregator (novosti_s_vodoemov) last
 TG_MAX_PAGES = 12             # t.me/s shows ~20 posts per page; the busiest channel posts ~40 a day
 TG_FIRST_MAX_PAGES = 30       # the first run goes back to --since
 DEFAULT_SINCE = "2026-08-25"  # the static dataset has fisher.spb.ru up to 28.08.2026 and Telegram up to 22.09.2026
 
 # ---- store ----
-KEEP_NOTICES = 60
+KEEP_NOTICES = 90
+KEEP_FEED, FEED_DAYS = 60, 21  # «Что пишут рыбаки»: the posts without an exact place, and the videos
 NOTICE_MAX_AGE_DAYS = 120     # a dated notice older than this is not added (a target may set "max_age_days")
 TEXT_INDEX_DAYS = 60
 TEXT_SIM = 0.6                # a repost: this share of words in common …
@@ -426,6 +428,8 @@ class Store:
         self.reports = [r for r in prev.get("reports") or [] if isinstance(r, dict) and r.get("id")]
         self.incidents = [r for r in prev.get("incidents") or [] if isinstance(r, dict) and r.get("id")]
         self.notices = [r for r in prev.get("notices") or [] if isinstance(r, dict) and r.get("id")]
+        self.feed = [r for r in prev.get("feed") or [] if isinstance(r, dict) and r.get("id")]
+        self.feed_keys = list(state.get("feed_keys") or [])
         self.ids = {r["id"] for r in self.reports + self.incidents}
         self.known = known
         self.today = today
@@ -548,6 +552,21 @@ class Store:
             return "same_facts"
         return None
 
+    def add_feed(self, rec, key=""):
+        """A line of the feed: once by its id, once by the first words of the post (the channels copy each other)."""
+        if not rec or any(x["id"] == rec["id"] for x in self.feed) or (key and key in self.feed_keys):
+            return 0
+        if key:
+            self.feed_keys = (self.feed_keys + [key])[-600:]
+        self.feed.append(rec)
+        return 1
+
+    def tidy_feed(self):
+        cut = (self.today - dt.timedelta(days=FEED_DAYS)).isoformat()
+        last = (self.today + dt.timedelta(days=1)).isoformat()
+        self.feed = sorted((x for x in self.feed if cut <= str(x.get("date") or "") <= last),
+                           key=lambda x: (x["date"], x["id"]), reverse=True)[:KEEP_FEED]
+
     def merge_relay(self, relay):
         """Records of the Telegram copy (tg.json of the GitHub Action): no texts, the other rules apply."""
         n = 0
@@ -558,6 +577,10 @@ class Store:
                 continue
             rec = relay_clean(rec)
             n += self.add_post([rec], "tg")
+        for x in relay.get("feed") or []:
+            x = relay_clean(x) if isinstance(x, dict) else {}
+            if x.get("id") and x.get("url") and re.fullmatch(r"20\d\d-\d\d-\d\d", str(x.get("date"))):
+                self.add_feed(x)
         have = {x["id"] for x in self.notices}
         for x in relay.get("notices") or []:  # bans on the ice told by the channels
             x = relay_clean(x) if isinstance(x, dict) else {}
@@ -623,6 +646,8 @@ def season_mode(now):
 
 
 def check_days(now):
+    if now.month in (12, 1, 2, 3, 4):
+        return ICE_CHECK_DAYS
     return SEASON_CHECK_DAYS if season_mode(now) == "season" else OFFSEASON_CHECK_DAYS
 
 
@@ -754,7 +779,7 @@ def tg_fetch_page(ctx, channel, before=None):
 def collect_tg(ctx):
     st = ctx.state.setdefault("tg", {})
     chans = st.setdefault("channels", {})
-    pages = found = new_posts = 0
+    pages = found = new_posts = fed = 0
     problems, failed = [], False
     for ch in TG_CHANNELS:
         if ctx.time_left() < 15:
@@ -808,6 +833,7 @@ def collect_tg(ctx):
                 ctx.store.notices.append({"id": f"tg:{ch}/{m['id']}", "date": m["date"].isoformat(), "title": trim(ban, 220),
                                           "url": link, "src": rx.TG_SOURCES[ch], "topic": "ice", "added": ctx.now.date().isoformat()})
             if ch in rx.TG_INCIDENT_CHANNELS:
+                fed += ctx.store.add_feed(rx.feed_item(m, ch, "no_place"), rx.feed_key(m["text"]))
                 rec, why = rx.incident_extract("", m["text"], m["date"], rx.TG_SOURCES[ch], f"https://t.me/{ch}/{m['id']}",
                                                f"tg:{ch}/{m['id']}", f"tg:{ch}/{m['id']}")
                 if rec:
@@ -818,11 +844,21 @@ def collect_tg(ctx):
                 found += ctx.store.add_post(recs, "tg", text=m["text"], orig=rx.orig_link(m.get("hrefs")))
             else:
                 ctx.store._count("tg", why)
+                fed += ctx.store.add_feed(rx.feed_item(m, ch, why), rx.feed_key(m["text"]))
         if new_top is not None and not (stopped and not reached):  # after a failure the next run reads again
             cs["top"] = new_top
         failed = failed or stopped
+    for cid in rx.YT_CHANNELS:  # the videos: a channel that does not answer is no failure of the monitor
+        if ctx.time_left() < 12:
+            break
+        try:
+            r = ctx.http.get(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}", timeout=20, retries=1)
+            for x in rx.youtube_items(r.body, cid):
+                fed += ctx.store.add_feed(x)
+        except (FetchError, ValueError) + ET_ERRORS as e:
+            ctx.log(f"{'youtube':<16} {rx.YT_CHANNELS[cid]} not read: {trim(str(e), 100)}")
     res = {"status": "ok" if not problems else "partial", "retry": failed,
-           "summary": f"{len(TG_CHANNELS)} channels, {pages} pages, {new_posts} new posts, new records {found}"}
+           "summary": f"{len(TG_CHANNELS)} channels, {pages} pages, {new_posts} new posts, new records {found}, feed +{fed}"}
     if problems:
         res["error"] = "; ".join(problems[:4])
     return res
@@ -875,13 +911,39 @@ def notice_items(target, resp):
     return out
 
 
+def year_url(ctx, t):
+    """Some sites start a new page of orders every January: the address is taken from the list of the years. While the
+    page of the new year is not there yet, the known address stays."""
+    if not t.get("year_index"):
+        return t["url"]
+    try:
+        body = rx.decode(ctx.http.get(t["year_index"], timeout=25, retries=1).body)
+    except (FetchError, ValueError) as e:
+        ctx.log(f"{'notices':<16} {t['id']}: the list of years not read: {trim(str(e), 100)}")
+        return t["url"]
+    m = re.search(t["year_link"].replace("{year}", str(ctx.now.year)), body)
+    return urllib.parse.urljoin(t["year_index"], m.group(1)) if m else t["url"]
+
+
+def cap_notices(notices):
+    """The newest KEEP_NOTICES, and besides them every order of a settlement about the ice: it is in force until spring,
+    however many news come after it."""
+    notices = sorted(notices, key=lambda n: (n.get("date") or n.get("added") or "", n["id"]), reverse=True)
+    return notices[:KEEP_NOTICES] + [n for n in notices[KEEP_NOTICES:] if n.get("topic") == "ice" and n.get("place")][:40]
+
+
 def collect_notices(ctx, targets):
     st = ctx.state.setdefault("notices", {})
     have = {n["id"] for n in ctx.store.notices}
     lines, errors, checked = [], {}, 0
+    for n in ctx.store.notices:  # an order kept from an earlier run may tell of navigation too
+        if n.get("topic") == "navigation" and n.get("date"):
+            nav_note(ctx.state, rx.navigation_event(n["title"], dt.date.fromisoformat(n["date"])), n["url"], n.get("src"))
     for t in targets:
         tid = t["id"]
         ts = st.setdefault(tid, {})
+        if t.get("season") and ctx.now.month not in t["season"]:
+            continue  # bans on the ice: October–May
         days = t.get("every_days") or NOTICES_DEFAULT_DAYS
         ok, why = due(ts, ctx.now, days, ctx.force)
         if not ok:
@@ -891,7 +953,7 @@ def collect_notices(ctx, targets):
             continue
         ts["try"] = ctx.now.timestamp()
         try:
-            resp = ctx.http.get(t["url"], timeout=25, retries=2, conditional=True)
+            resp = ctx.http.get(year_url(ctx, t), timeout=25, retries=2, conditional=True)
             items = [] if resp.status == 304 else notice_items(t, resp)
             inc = re.compile(t["include"], re.I) if t.get("include") else None
             exc = re.compile(t["exclude"], re.I) if t.get("exclude") else None
@@ -918,15 +980,14 @@ def collect_notices(ctx, targets):
             if d and d < oldest:
                 continue
             n = {"id": nid, "date": d.isoformat() if d else None, "title": trim(it["title"], 220), "url": it["url"],
-                 "src": t.get("name") or tid, "topic": t.get("topic") or "", "added": ctx.now.date().isoformat()}
+                 "src": t.get("name") or tid, "topic": t.get("topic") or "", "place": t.get("place") or "", "added": ctx.now.date().isoformat()}
             ctx.store.notices.append({k: v for k, v in n.items() if v})
             have.add(nid)
             new += 1
         ts["ok"] = ctx.now.timestamp()
         ts.pop("error", None)
         lines.append(f"{tid} {len(items)} items" + (f" (+{new})" if new else "") + (" not modified" if resp.status == 304 else ""))
-    ctx.store.notices = sorted(ctx.store.notices, key=lambda n: (n.get("date") or n.get("added") or "", n["id"]),
-                               reverse=True)[:KEEP_NOTICES]
+    ctx.store.notices = cap_notices(ctx.store.notices)
     return checked, lines, errors
 
 
@@ -1049,6 +1110,7 @@ def run(out_dir, name="reports", now=None, http=None, force=False, only=None, bu
                 + (f"; problems: {', '.join(errs)}" if errs else ""))
 
     store.prune(keep_days)
+    store.tidy_feed()
     forum_key = "pkr" if "pkr" in only else "tg"
     out = {
         "v": SCHEMA,
@@ -1061,12 +1123,14 @@ def run(out_dir, name="reports", now=None, http=None, force=False, only=None, bu
         "reports": newest_first(store.reports),
         "incidents": newest_first(store.incidents),
         "notices": store.notices,
+        "feed": store.feed,
         "navigation": state.get("navigation") or {},
     }
     data = dumps(out)
     write_atomic(out_path, data)
     state["v"] = SCHEMA
     state["index"], state["orig"] = store.state_index()
+    state["feed_keys"] = store.feed_keys
     try:
         write_atomic(state_path, dumps(state))
     except OSError as e:

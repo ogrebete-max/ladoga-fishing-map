@@ -371,7 +371,7 @@ ICE_FLAGS = [
     ("промоины", re.compile(r"промоин|полынь|полыни|полынью|майн[аыу]|открыт\w+\s+вод", re.I)),
     ("вода на льду", re.compile(r"вод\w*\s+(?:на|по|поверх)\s+льд|наледь|налед|с\s+выходом\s+воды|вода\s+выступ|снежн\w+\s+каш", re.I)),
     ("торосы", re.compile(r"торос", re.I)),
-    ("отрыв / подвижка", re.compile(r"отрыв|оторв|откол|подвижк|дрейф\w*\s+льд|льдин\w*\s+(?:унес|отнес|дрейф)|отжим", re.I)),
+    ("отрыв / подвижка", re.compile(r"отрыв(?!а[лтея])|оторвало|оторван|оторвавш|откол|подвижк|дрейф\w*\s+льд|льдин\w*\s+(?:унес|отнес|дрейф)|отжим", re.I)),
 ]
 
 
@@ -432,7 +432,7 @@ def parse_date_any(s, default_year=None):
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m:
         return mkdate(m.group(1), m.group(2), m.group(3))
-    m = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)", s)
+    m = re.search(r"(?<!\d)(\d{1,2})[.-](\d{1,2})[.-](\d{4}|\d{2})(?!\d)", s)
     if m:
         return mkdate(m.group(3), m.group(2), m.group(1))
     m = re.search(r"(?<!\d)(\d{1,2})\s+" + MONTH_RE + r"(?:\s+(\d{4}))?", s, re.I)
@@ -719,8 +719,11 @@ TG_SOURCES = {  # channel → canonical source name as in site/data/points.json
     "lovipokaneustanech": "Telegram: DiKaYa RyBaLkA 47Region (@lovipokaneustanech)",
     "rvfisher47": "Telegram: ОКУНЕННЫЙ ДВИЖ (@rvfisher47)",
     "acclenobl": "Telegram: Аварийно-спасательная служба ЛО (t.me/acclenobl)",
+    "sudakspb": "Telegram: @sudakspb",
+    "gumchslo": "Telegram: МЧС Ленобласти (t.me/gumchslo)",
     "novosti_s_vodoemov": "Telegram: Новости с водоемов (ПКР)",  # aggregator: last, deduplicated against the others
 }
+TG_SILENT = {"novosti_s_vodoemov"}  # nothing since 27.03.2026: not read any more (24.12.2026)
 TG_INCIDENT_CHANNELS = {"acclenobl"}
 TG_AGGREGATORS = {"novosti_s_vodoemov"}
 NOT_REPORT_TG = re.compile(r"продам|продаю|продаётся|продается|скидк|акци[яи]|тариф|бронир|записыва|свободн\w+\s+мест|есть\s+\d\s+мест|"
@@ -915,6 +918,92 @@ def tg_extract(msg, channel):
         r["_text"] = text
         res.append(r)
     return res, "ok"
+
+
+# ----------------------------------------------------------------- the feed: news without an exact place
+
+FEED_WATERS = [("Ладога", re.compile(r"ладо[гж]", re.I)), ("Волхов", re.compile(r"волхов(?!стро)", re.I)),
+               ("Свирь", re.compile(r"(?<![а-яё])свир(?:ь|и|ью|ица|ице|ицу|ицы)(?![а-яё])", re.I)),
+               ("Сясь", re.compile(r"(?<![а-яё])сяс(?:ь|и|ью)(?![а-яё])", re.I))]
+FEED_REASONS = {"no_place", "not_catch_report", "not_report"}
+FEED_ICE = re.compile(r"(?<![а-яё])л[её]д(?:ок|ка|ку)?(?![а-яё])|(?<![а-яё])льд|ледов|аэролодк|промоин|полынь|припай", re.I)
+FEED_AD = re.compile(r"продам|продаю|продаётся|продается|скидк|акци[яи]|тариф|бронир|записыва|свободн\w+\s+мест|розыгрыш|вакансия|аренд|"
+                     r"погиб|утонул|утону|пожар|дтп", re.I)
+KILOMETRE = re.compile(r"(?<!\d)(\d{1,2})\s*-?\s*(?:й|ый|ой|ом|м|го|ого)\s+(?:км|километр)|(?:на|с|до|от)\s+(\d{1,2})\s*-?\s*(?:й|ый|ой|ом|м|го|ого)(?![а-яё])|километр", re.I)
+
+
+# Only what adds caution: «лёд крепнет» is not repeated (16.12.2026 «крепнет», 17.12 the rain ate it).
+ICE_SAYS = [("выход опасен", re.compile(r"выход\w*\s+на\s+л[её]д\s+(?:\w+\s+)?опас", re.I)),
+            ("без аэролодки не выйти", re.compile(r"(?:без|только|кроме)[^.!?\n]{0,15}аэролодк|аэролодк[^.!?\n]{0,15}без не[её]", re.I)),
+            ("лёд не держит", re.compile(r"л[её]д[^.!?\n]{0,25}(?<![а-яё])не\s+держит|не\s+(?:выйти|смогли\s+выйти)\s+на\s+л[её]д|на\s+л[её]д\s+не\s+(?:выйти|вышли)|"
+                                         r"нормального\s+льда\s+нет", re.I)),
+            ("лёд тает", re.compile(r"л[её]д(?![а-яё])[^.!?\n]{0,15}(?<![а-яё])(?:та[ея]т|раскис|разнесло)|съеда\w+[^.!?\n]{0,15}л[её]д", re.I)),
+            ("лёд плохой", re.compile(r"л[её]д\s+(?:\w+\s+)?(?:плохой|слабый)|плохой\s+л[её]д", re.I))]
+
+
+def ice_says(text):
+    return [name for name, r in ICE_SAYS if r.search(text or "")][:2]
+
+
+def feed_item(msg, channel, why):
+    """A post about our waters that says no exact place, so it cannot stand on the map: a line of facts for «Что пишут
+    рыбаки» — the water, the fish, the ice, the tackle, the link. No text of the post. None when it says nothing."""
+    text = msg.get("text") or ""
+    if why not in FEED_REASONS or not text.strip() or FEED_AD.search(text) or OUTSIDE.search(text):
+        return None
+    hits = anchors_in(text)
+    if (EXCLUDE.search(text) or NW_EXCLUDE.search(text)) and not hits:
+        return None
+    if re.search(r"волхов", text, re.I) and UPPER_VOLKHOV_TG.search(text) and not [h for h in hits if h in LOWER_VOLKHOV]:
+        return None
+    water = next((n for n, r in FEED_WATERS if r.search(text)), None)
+    if not water and not (channel in ("lovipokaneustanech", "gid_rybalka_na_ladoge") and KILOMETRE.search(text)):
+        return None
+    d, _ = report_date(text, msg["date"], source="tg")
+    frozen = d.month in (11, 12, 1, 2, 3, 4)
+    talks_ice = frozen and bool(FEED_ICE.search(text))
+    ice = ice_facts(text) if talks_ice else None
+    fish, catch = fish_in(text), catch_in(text)
+    if channel in ("acclenobl", "gumchslo") and not (talks_ice and water):
+        return None
+    if not fish and not catch and not talks_ice:
+        return None
+    rec = {"id": f"tg:{channel}/{msg['id']}", "date": d.isoformat(), "water": water or "Ладога", "fish": fish,
+           "place": BY_KEY[hits[0]][3] if hits else "", "catch": catch, "depth": depth_in(text),
+           "method": ", ".join(methods_in(text)[:3]), "ice": ice, "about_ice": True if talks_ice else None,
+           "says": ice_says(text) if talks_ice else None,
+           "src": TG_SOURCES.get(channel, f"Telegram: @{channel}"), "url": f"https://t.me/{channel}/{msg['id']}"}
+    return {k: v for k, v in rec.items() if v}
+
+
+def feed_key(text):
+    """The same post in two channels, or twice in one: its first words without the date, the header and the marks."""
+    words = [w for w in re.findall(r"[а-яё]{4,}", (text or "").lower())
+             if w not in ("автор", "фидер", "спиннинг", "зимняя", "удочка", "ладожское", "озеро", "отчёты", "рыбалка", "южный", "берег")]
+    return hashlib.sha1(" ".join(words[:14]).encode()).hexdigest()[:12] if len(words) >= 4 else ""
+
+
+YT_CHANNELS = {"UCwfK3xsibRqj7i2Vp0fKyLw": "FedDerAll", "UC5L5_BCn6F8cvFOzf3ytndg": "Рыбалка и Парус с Вадимом",
+               "UC3DT784TMpWunmJ294jdm1w": "Dmitri Butvilovski", "UCSNRHh4XAdcTiZIIwuMNO9A": "Лещовый канал",
+               "UC5sJd4RZfoYyPeKaLFCnPTw": "СЕВЕРО-ЗАПАД"}
+YT_ABOUT = re.compile(r"ладо[гж]|волхов|(?<![а-яё])свир|крениц|дубно|кобон|глубок(?:ая|ой|ую)|птинов|назия|леднево", re.I)
+
+
+def youtube_items(xml_bytes, channel_id):
+    """The open feed of a channel (15 last videos) → feed records about our waters; the date is the day of the video."""
+    if b"<!DOCTYPE" in xml_bytes[:2000] or b"<!ENTITY" in xml_bytes:
+        raise ValueError("feed with DOCTYPE/ENTITY refused")
+    ns = {"a": "http://www.w3.org/2005/Atom", "y": "http://www.youtube.com/xml/schemas/2015", "m": "http://search.yahoo.com/mrss/"}
+    out = []
+    for e in ET.fromstring(xml_bytes).findall("a:entry", ns):
+        vid, title = e.findtext("y:videoId", "", ns), norm_ws(e.findtext("a:title", "", ns))
+        about = title + " " + (e.findtext("m:group/m:description", "", ns) or "")[:600]
+        d = parse_date_any(e.findtext("a:published", "", ns))
+        if not re.fullmatch(r"[\w-]{6,20}", vid) or not d or not YT_ABOUT.search(about) or OUTSIDE.search(about) or EXCLUDE.search(about):
+            continue
+        out.append({"id": f"yt:{vid}", "date": d.isoformat(), "video": True, "title": title[:120],
+                    "src": f"YouTube: {YT_CHANNELS.get(channel_id, '')}", "url": f"https://www.youtube.com/watch?v={vid}"})
+    return out
 
 
 # --------------------------------------------------------------------------------------------- incidents

@@ -54,7 +54,8 @@ function dayVerdict() {
     const bad = !!danger || risks.some((r) => r.level === 'danger') || mchs.some((w) => w.emergency);
     d.level = bad ? 2 : 1;
     d.word = bad ? 'Лёд: опасно' : 'Лёд: осторожно';
-    d.short = danger?.short || (risks.length ? `${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности` : 'смотрите лёд сами');
+    d.iceBans = typeof iceBans === 'function' ? iceBans() : [];
+    d.short = danger?.short || (d.iceBans.length ? 'есть запреты выхода' : risks.length ? `${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности` : 'смотрите лёд сами');
     return d;
   }
   const nav = navigationState(new Date(now));
@@ -105,6 +106,7 @@ function daySheetHtml() {
   // (On the ice the offshore wind is one of the ice risks below too: once.)
   for (const w of [d.danger, d.warn].filter((w) => w && !(d.risks || []).some((r) => r.text === w.text))) rows.push(`<div class="card small wx-${w.level}">${ic('warning')} ${esc(w.text)}</div>`);
   if (d.ice) {
+    if (d.iceBans?.length) rows.push(iceBansHtml());
     rows.push(d.risks.length ? d.risks.map((r) => `<div class="card small wx-${r.level === 'danger' ? 'danger' : 'warn'}">${esc(r.text)}</div>`).join('')
       : '<p class="small">По прогнозу явных признаков опасности нет. Это не гарантия: смотрите лёд сами, пешнёй — перед каждым шагом на незнакомом месте.</p>');
   }

@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -501,7 +502,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(len(http3.hits("fisher.spb.ru")), len(fr.PKR_WATERS))
 
     def test_season_cadence(self):
-        self.assertEqual((fr.season_mode(at(2026, 12, 10)), fr.check_days(at(2026, 12, 10))), ("season", 3))
+        self.assertEqual((fr.season_mode(at(2026, 12, 10)), fr.check_days(at(2026, 12, 10))), ("season", 1))  # the ice: every day
         self.assertEqual((fr.season_mode(at(2026, 7, 10)), fr.check_days(at(2026, 7, 10))), ("season", 3))
         self.assertEqual((fr.season_mode(at(2026, 5, 10)), fr.check_days(at(2026, 5, 10))), ("offseason", 5))
         st = {"ok": at(2026, 12, 10, 7, 10).timestamp()}
@@ -546,6 +547,7 @@ class Pipeline(unittest.TestCase):
                 "https://t.me/s/acclenobl": fx("tg_acclenobl.html"),
                 "https://t.me/s/feeder_spb": feeder, "https://t.me/s/novosti_s_vodoemov": novosti}
 
+    @mock.patch.object(fr, "TG_CHANNELS", list(rx.TG_SOURCES))  # with the aggregator, silent since March 2026
     def test_telegram_copy_and_relay(self):
         gh = os.path.join(self.dir, "gh")
         tg_out, http = self.run_once(at(2026, 9, 24, 6, 40), d=gh, name="tg", http=FakeHttp(self.tg_routes()),
@@ -648,11 +650,11 @@ class Pipeline(unittest.TestCase):
 
     def test_notices_are_capped(self):
         store = fr.Store({"notices": [{"id": f"x:{i}", "date": f"2026-0{1 + i % 9}-1{i % 10}", "title": "t", "url": f"u{i}"}
-                                      for i in range(80)]}, {}, fr.Known(), D("2026-09-24"))
+                                      for i in range(110)]}, {}, fr.Known(), D("2026-09-24"))
         ctx = fr.Ctx(at(2026, 9, 24), {}, FakeHttp({}), store, False, 1e12, D("2026-08-25"), self.log.append)
         fr.collect_notices(ctx, [])
         self.assertEqual(len(store.notices), fr.KEEP_NOTICES)
-        self.assertEqual(store.notices[0]["date"], "2026-09-18")
+        self.assertEqual(store.notices[0]["date"], "2026-09-19")
 
     def test_keep_days_and_lock(self):
         store = fr.Store({"reports": [fishing_rec(id="a", date="2026-01-01", added="2026-05-01"),
@@ -715,6 +717,49 @@ class SelfUpdate(unittest.TestCase):
         self.assertTrue(fr.rx.ice_ban("В Волховском районе запретили выезд на лёд на весь сезон"))
         self.assertIsNone(fr.rx.ice_ban("В Волховском районе запрет выхода на лёд снят"))
         self.assertIsNone(fr.rx.ice_ban("Ладога, вышли на лёд в 8 утра, окунь 5 кг"))
+
+    def test_feed(self):
+        """A post without an exact place is a line of facts, not a point; advertisements and other waters are not."""
+        post = lambda text, i=1: {"id": i, "date": D("2026-12-19"), "text": text, "hrefs": [], "maps": []}
+        f = rx.feed_item(post("🗓 18.12.26\n🌊 Ладожское озеро\nЛёд тает на глазах, 7-8 см, окунь брал на мормышку"), "fishingspb1", "no_place")
+        self.assertEqual((f["water"], f["fish"], f["date"], f["says"]), ("Ладога", ["Окунь"], "2026-12-18", ["лёд тает"]))
+        # the words about the ice only warn: «крепнет» is not repeated; a lure torn off is not an ice floe torn off
+        says = lambda t: (rx.feed_item(post("Ладога, " + t + ", окунь"), "fishingspb1", "no_place") or {})
+        self.assertNotIn("says", says("лёд крепнет"))
+        self.assertNotIn("ice", says("щука блёсны отрывала, лёд растёт"))
+        self.assertEqual(says("Теперь уже лёд не держит")["says"], ["лёд не держит"])
+        self.assertEqual(says("Выход на лёд опасен")["says"], ["выход опасен"])
+        self.assertEqual(says("на аэролодке, без неё на лёд не выйти было")["says"], ["без аэролодки не выйти", "лёд не держит"])
+        self.assertNotIn("text", f)
+        self.assertNotIn("lat", f)
+        for bad in ("Ладога, продам лодку, щука на фото", "Финский залив, лёд 5 см, окунь", "Ладога прекрасна", "Волхов в Киришах, лещ на фидер"):
+            self.assertIsNone(rx.feed_item(post(bad), "fishingspb1", "no_place"), bad)
+        a, b = "Ладога зимой хороша, поймали щуку жерлицами возле берега, ветер сильный", "20.12.26 Ладога зимой хороша, поймали щуку жерлицами возле берега, ветер сильный!"
+        self.assertEqual(rx.feed_key(a), rx.feed_key(b))
+
+    def test_year_page_and_standing_bans(self):
+        """The page of orders changes its address every January; a ban of November is kept however many news come later."""
+        t = {"id": "v", "url": "https://a.example/npa/1-npa-2026-goda", "year_index": "https://a.example/npa",
+             "year_link": r'href="(/npa/\d+-npa-{year}-goda)"'}
+        page = '<a href="/npa/1-npa-2026-goda">2026</a><a href="/npa/2-npa-2027-goda">2027</a>'
+        for when, body, want in ((at(2027, 1, 12), page, "/npa/2-npa-2027-goda"), (at(2027, 1, 2), page[:40], "/npa/1-npa-2026-goda"),
+                                 (at(2026, 12, 24), page, "/npa/1-npa-2026-goda")):
+            ctx = fr.Ctx(when, {}, FakeHttp({"https://a.example/npa": body.encode()}), fr.Store({}, {}, fr.Known(), when.date()),
+                         False, 1e12, when.date(), lambda *_: None)
+            self.assertEqual(fr.year_url(ctx, t), "https://a.example" + want)
+        ban = {"id": "b", "date": "2026-11-24", "title": "О запрете", "topic": "ice", "place": "Паша"}
+        news = [{"id": f"n{i}", "date": "2027-02-01", "title": "t"} for i in range(200)]
+        kept = fr.cap_notices([ban] + news)
+        self.assertEqual((len(kept), kept[-1]), (fr.KEEP_NOTICES + 1, ban))
+
+    def test_feed_relay_is_clean(self):
+        store = fr.Store({}, {}, fr.Known(), D("2026-12-24"))
+        store.merge_relay({"feed": [{"id": "tg:a/1", "date": "2026-12-20", "url": "https://t.me/a/1", "water": "<b>Ладога"},
+                                    {"id": "tg:a/2", "date": "2026-12-20", "url": "javascript:alert(1)"},
+                                    {"id": "tg:a/3", "date": "2026-11-01", "url": "https://t.me/a/3"}]})
+        store.tidy_feed()
+        self.assertEqual([x["id"] for x in store.feed], ["tg:a/1"])
+        self.assertNotIn("<", store.feed[0]["water"])
 
     def test_health(self):
         import health
