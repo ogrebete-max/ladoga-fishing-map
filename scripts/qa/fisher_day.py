@@ -7,7 +7,7 @@ and a fake GPS:
      90 s not recorded in the middle of it (the phone locked), then open water to the point; the track records
      itself;
   4. fishes: drifts and circles round the point, puts two marks (поклёвка, улов);
-  5. goes back: «Ещё» → «Назад по своему треку», steering only by the arrow (from where his GPS puts him), with a
+  5. goes back: «Ещё» → «Назад по треку», steering only by the arrow (from where his GPS puts him), with a
      push of 25 m off the line half-way; the reeds must never be entered — the boat's true distance from the middle of
      the channel is measured all the way;
   6. at the launch: «К машине»; the track is saved.
@@ -294,7 +294,7 @@ with sync_playwright() as pw:
     # ---- 5. back by the track
     page.click("#navMore"); page.clock.run_for(800)
     row = page.locator('#modalBody [data-act="retrace"]')
-    check("в «Ещё» есть «Назад по своему треку»", row.count() == 1)
+    check("в «Ещё» есть «Назад по треку»", row.count() == 1)
     row.first.click(); page.clock.run_for(1500)
     rt = page.evaluate("nav.retrace ? { len: nav.retrace.path.len, gap: nav.retrace.path.gapLen, n: nav.retrace.path.pts.length, title: nav.target.title } : null")
     check("возврат по треку начался", bool(rt), json.dumps(rt))

@@ -1,0 +1,244 @@
+"""Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
+No sound, no network but this PC.
+
+  python scripts/qa/find.py [--part 1..4] [--shots DIR]
+"""
+import argparse
+import datetime as dt
+import functools
+import http.server
+import pathlib
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright
+import quiet  # noqa: F401 — no sound from tests
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+ap = argparse.ArgumentParser()
+ap.add_argument("--site", default=str(pathlib.Path(__file__).resolve().parents[2] / "site"))
+ap.add_argument("--part", type=int, default=0)
+ap.add_argument("--shots", default="")
+args = ap.parse_args()
+
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:
+            pass
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=args.site))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{srv.server_port}/"
+bad = []
+
+
+def check(ok, what, got=""):
+    print(f"  {'ok   ' if ok else 'WRONG'} {what}" + (f"  → {got}" if got != "" and not ok else ""))
+    if not ok:
+        bad.append(what)
+
+
+def page_on(b, pw, day, device="Pixel 7", view="full"):
+    ctx = b.new_context(**(pw.devices[device] if device else {"viewport": {"width": 1366, "height": 800}}),
+                        locale="ru-RU", timezone_id="Europe/Moscow", service_workers="block")
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: check(False, f"page error {e}"))
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE) else r.abort())
+    page.clock.install(time=dt.datetime.fromisoformat(f"{day}T10:00:00+03:00"))
+    page.goto(BASE, wait_until="domcontentloaded")
+    page.wait_for_function("typeof state !== 'undefined' && state.M && state.M.length > 0 && typeof searchPlaces === 'function'", timeout=60000)
+    page.clock.run_for(3000)
+    page.evaluate("""() => { gps.src = () => ({ watchPosition: () => 7, getCurrentPosition() {}, clearWatch() {} }); geo.watchId = 7;
+      window.__fix = (la, lo, acc = 8) => onFix({ coords: { latitude: la, longitude: lo, accuracy: acc, speed: 0, heading: null }, timestamp: Date.now() }); }""")
+    if view != "full":
+        page.evaluate("(v) => { state.settings.view = v; saveSettings?.(); document.body.dataset.view = v; }", view)
+    return ctx, page
+
+
+def shot(page, name):
+    if args.shots:
+        pathlib.Path(args.shots).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(pathlib.Path(args.shots) / f"{name}.png"))
+
+
+def settle(page, ms=700):
+    page.clock.run_for(ms)
+    page.wait_for_timeout(120)
+    page.clock.run_for(200)
+
+
+LAT, LON = 60.105, 32.316
+WRITINGS = [
+    "60.105, 32.316", "60.105 32.316", "60,105 32,316", "60,105, 32,316", "32.316, 60.105",
+    "60°06.300′ N 32°18.960′ E", "N60 06.300 E032 18.960", "N 60°06,300' E 32°18,960'", "60°06'18\" с.ш. 32°18'57.6\" в.д.",
+    "с.ш. 60°06'18\" в.д. 32°18'57.6\"", "60 06 18 32 18 57.6", "Широта: 60.105 Долгота: 32.316", "geo:60.105,32.316",
+    "https://yandex.ru/maps/?ll=32.316%2C60.105&z=14", "https://www.google.com/maps/@60.105,32.316,14z",
+    "https://maps.google.com/?q=60.105,32.316", "60.105000° 32.316000°",
+]
+NOT_COORDS = ["кобона", "60", "слип 5", "новая ладога", "60.1", "2.5 3.5 1", "+7 921 123-45-67"]
+
+
+def part1(b, pw):
+    print("1. coordinates and words")
+    ctx, page = page_on(b, pw, "2027-07-10")
+    for w in WRITINGS:
+        c = page.evaluate("(t) => parseCoords(t)", w)
+        ok = bool(c) and abs(c["lat"] - LAT) < 0.00002 and abs(c["lon"] - LON) < 0.00002
+        check(ok, f"coordinates «{w}»", c)
+    for w in NOT_COORDS:
+        check(page.evaluate("(t) => parseCoords(t)", w) is None, f"not coordinates: «{w}»")
+    for f in ("fmtDM", "fmtDec"):
+        c = page.evaluate(f"() => parseCoords({f}(60.10512, 32.31634))")
+        check(bool(c) and abs(c["lat"] - 60.10512) < 0.00003 and abs(c["lon"] - 32.31634) < 0.00003, f"what the app itself writes is read back ({f})", c)
+
+    find = "(q) => searchPlaces(q).map((x) => ({ type: x.type, name: x.name, note: x.note, d: x.d }))"
+    r = page.evaluate(find, "кабона")
+    check(r and "обон" in r[0]["name"], "«кабона» finds Кобона", r[:2])
+    page.evaluate("window.__fix(60.1205, 32.3080)")
+    for q in ("слип", "спуск", "спуск на воду"):
+        r = page.evaluate(find, q)
+        near = page.evaluate("""() => { let d = 1e9; for (const m of state.M) if (m.kind === 'launch') d = Math.min(d, distM(geo.me, m)); return d; }""")
+        check(len(r) > 5 and r[0]["d"] < near + 5000, f"«{q}»: a near launch is first", (round(near), r[:3]))
+    r = page.evaluate(find, "слип новая ладога")
+    check(bool(r) and all(x["d"] < 60000 for x in r[:3]), "«слип новая ладога» finds launches there", r[:3])
+    r = page.evaluate(find, "щука")
+    check(r and r[0]["type"] == "fish", "«щука» → the page of the fish first", r[:2])
+    check(not page.evaluate(find, "ъъъъъ"), "nonsense finds nothing")
+
+    # by hand: the bar → typing → Enter → a new point there
+    page.locator("#searchBtn").click()
+    settle(page)
+    inp = page.locator("#searchInput")
+    check(inp.is_visible(), "the search opens")
+    shot(page, "search_empty")
+    inp.fill("60°06.300′ N 32°18.960′ E")
+    settle(page)
+    shot(page, "search_coord")
+    inp.press("Enter")
+    settle(page)
+    check("Новая точка" in page.locator("#modalTitle").inner_text(), "Enter on coordinates → «Новая точка»", page.locator("#modalTitle").inner_text())
+    check("60°06.300" in page.locator("#modalBody").inner_text().replace(",", "."), "with those very coordinates", page.locator("#modalBody").inner_text()[:80])
+    page.locator("#npName").fill("Проверка")
+    page.locator("#npName").press("Enter")
+    settle(page)
+    m = page.evaluate("state.mine.map((p) => [p.name, p.lat, p.lon])")
+    check(len(m) == 1 and m[0][0] == "Проверка" and abs(m[0][1] - LAT) < 1e-4, "Enter in the name saves the point", m)
+    shot(page, "point_saved")
+
+    page.evaluate("openSearch()")
+    settle(page)
+    page.locator("#searchInput").fill("щука")
+    settle(page)
+    page.locator("#searchInput").press("Enter")
+    settle(page, 1500)
+    settle(page)
+    check(page.locator("#pageBody [data-species]").count() > 5, "a fish opens the page of fish")
+    shot(page, "fish_page")
+    ctx.close()
+
+
+# «изобата» inside a quotation of the Rules or of the pilot book stays as it is there.
+OLD = ["Избранн", "избранн", "по своему треку", "Подложка", "Простой режим", "Изобат", "Сторож льдины", "Спуск / гавань", "Весь путь", "Слои и фильтр"]
+
+
+def part2(b, pw, day="2027-07-10"):
+    print(f"names and pages, {day}")
+    if True:
+        ctx, page = page_on(b, pw, day)
+        page.evaluate("window.__fix(60.1205, 32.3080)")
+        for pg, sub in (("today", ""), ("guide", "places"), ("guide", "season"), ("guide", "fish"), ("guide", "tackle"), ("rules", ""), ("me", "points"), ("me", "tracks"), ("me", "offline"), ("me", "more")):
+            page.evaluate("([p, s]) => showPage(p, s || undefined)", [pg, sub])
+            settle(page)
+            t = page.locator("#pageBody").evaluate("(e) => e.textContent")
+            hit = [w for w in OLD if w in t]
+            check(not hit and len(t) > 100, f"{day} {pg}/{sub}: no old names", hit or len(t))
+            h = page.locator("#pageBody").evaluate("(e) => Math.round(e.scrollHeight / e.clientHeight * 10) / 10")
+            print(f"        {h} screens")
+            shot(page, f"{day[5:7]}_{pg}_{sub}")
+            if pg == "rules":
+                page.locator('[data-anchor="r-boat"]').click()
+                settle(page)
+                check(page.evaluate("document.getElementById('r-boat').open"), "«Лодка» unfolds by its button")
+            if sub == "more":
+                check(page.locator("#pageBody details.fold").count() == 4, "settings in four groups")
+                page.locator("#pageBody details.fold > summary").nth(1).click()
+                page.evaluate("refreshPage('me')")
+                check(page.locator("#pageBody details.fold").nth(1).evaluate("(e) => e.open"), "what was unfolded stays so when redrawn")
+                shot(page, f"{day[5:7]}_more_open")
+        page.evaluate("openLayersSheet()")
+        settle(page)
+        t = page.locator("#modal").evaluate("(e) => e.textContent")
+        check(not [w for w in OLD if w in t] and page.locator("#modalTitle").inner_text() == "Слои", "layers: «Слои», no old names", [w for w in OLD if w in t])
+        page.locator('[data-sheet-tab="filter"]').click()
+        settle(page)
+        check(page.locator("#modalTitle").inner_text() == "Фильтр", "its other tab: «Фильтр»", page.locator("#modalTitle").inner_text())
+        ctx.close()
+
+
+def part4(b, pw):
+    part2(b, pw, "2027-02-10")
+
+
+def part3(b, pw):
+    print("3. the map: «Метка», the record, «Ещё»")
+    for view in ("full", "simple"):
+        for device in ("Pixel 7", None):
+            ctx, page = page_on(b, pw, "2027-07-10", device, view)
+            tag = f"{view}/{device or 'PC'}"
+            page.locator("#btnMark").click()
+            settle(page)
+            check("Новая точка" in page.locator("#modalTitle").inner_text(), f"{tag}: «Метка» without GPS → a point in the middle")
+            page.evaluate("closeTop()")
+            settle(page)
+            page.evaluate("window.__fix(60.1205, 32.3080)")
+            page.locator("#btnMark").click()
+            settle(page)
+            check(page.locator("#modalTitle").inner_text().startswith("Метка"), f"{tag}: «Метка» with GPS → saved where I am", page.locator("#modalTitle").inner_text())
+            page.evaluate("closeTop()")
+            settle(page)
+            page.evaluate("startRec()")
+            settle(page)
+            for i in range(12):
+                page.evaluate("(i) => window.__fix(60.1205 + i * 0.0004, 32.3080)", i)
+                page.clock.fast_forward(4000)
+            settle(page)
+            shot(page, f"map_{view}_{'phone' if device else 'pc'}")
+            over = page.evaluate("""() => { const r = (e) => e.getBoundingClientRect(); const q = [...document.querySelectorAll('.map-ui button')].filter((e) => e.offsetParent && r(e).width);
+              const bad = []; for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) { const a = r(q[i]), b = r(q[j]); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) bad.push([q[i].id || q[i].className, q[j].id || q[j].className]); } return bad; }""")
+            check(not over, f"{tag}: no button lies on another", over)
+            page.locator("#btnTrack").click()
+            settle(page)
+            shot(page, f"rec_{view}_{'phone' if device else 'pc'}")
+            t = page.locator("#modalBody").inner_text()
+            check("Назад по треку" in t and t.index("Назад по треку") < t.index("Тёмный экран"), f"{tag}: the way back is right under the three buttons")
+            page.evaluate("closeTop()")
+            settle(page)
+            page.evaluate("startNav({ lat: 60.16, lon: 32.30, title: 'Проверка' }, { quiet: true, ask: false })")
+            settle(page)
+            page.locator("#navMore").click()
+            settle(page)
+            t = page.locator("#modal").inner_text()
+            check(page.locator("#modalTitle").inner_text() == "Ещё" and "Весь путь" not in t and "Слои карты" not in t, f"{tag}: «Ещё» without repeats")
+            shot(page, f"more_{view}_{'phone' if device else 'pc'}")
+            page.evaluate("closeTop()")
+            settle(page)
+            for i in ("btnDark", "btnLayers", "zoomRoute"):
+                check(page.locator(f"#{i}").is_visible(), f"{tag}: the button #{i} is on the screen instead")
+            ctx.close()
+
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4)):
+        if args.part in (0, n):
+            f(b, pw)
+    b.close()
+print("ALL RIGHT" if not bad else f"{len(bad)} WRONG")
+sys.exit(1 if bad else 0)

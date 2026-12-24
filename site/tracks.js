@@ -118,7 +118,7 @@ function startRec({ auto = false } = {}) {
   geoStart({});
   wakeUpdate();
   // Started by «Вести»: said once, short — the navigator speaks already.
-  toast(auto ? 'Пишу трек — по нему можно вернуться назад («Ещё» → «Назад по своему треку»). Не блокируйте телефон кнопкой' : 'Пишу трек. Держите приложение открытым — в фоне браузер трек не пишет', 6000);
+  toast(auto ? 'Пишу трек — по нему можно вернуться назад («Ещё» → «Назад по треку»). Не блокируйте телефон кнопкой' : 'Пишу трек. Держите приложение открытым — в фоне браузер трек не пишет', 6000);
   logEvent('rec_start', { auto });
   // The car is offered by the «🚗 Отметить машину» chip over the map while GPS is on; a big card here as well was a
   // third message at once over the buttons (26.09.2026).
@@ -299,6 +299,13 @@ function updateTrackUi() {
     $$('.rec-gps').forEach((el) => { if (el.innerHTML !== g) el.innerHTML = g; });
   }
 }
+// «Метка» on the map: where I am, in one tap — before it a point without a track needed a long press nobody knew of.
+function onMarkButton() {
+  if (geo.me && !geo.me.est && Date.now() - geo.me.t < 60000 && geo.me.acc <= 100) { quickMark(); return; }
+  const c = map.getCenter();
+  openNewPoint(c.lat, c.lng);
+  toast('GPS сейчас не даёт места: точка — в середине карты', 5000);
+}
 function onTrackButton() {
   if (!trk.cur) startRec(); else openRecSheet();
 }
@@ -317,10 +324,10 @@ function openRecSheet(opts = {}) {
         <button type="button" data-act="rec-mark">${ic('flag')}Метка</button>
         <button type="button" data-act="rec-stop" style="color:var(--danger)">${ic('stop')}Закончить</button>
       </div>
+      <div class="btns">${t.segs.flat().length > 1 ? `<button type="button" class="btn" data-act="retrace">${ic('restart-alt')}Назад по треку</button>` : ''}
+        ${state.car ? `<button type="button" class="btn ghost" data-act="car-go">${ic('directions-car')}К машине${geo.me ? ` · ${fmtDist(distM(geo.me, state.car))}` : ''}</button>` : '<button type="button" class="btn ghost" data-act="car-here">Отметить машину здесь</button>'}</div>
       <button type="button" class="btn ghost" data-act="saver" style="width:100%">${ic('dark-mode')}Тёмный экран — запись продолжится</button>
-      <div class="btns">${state.car ? `<button type="button" class="btn ghost" data-act="car-go">🚗 К машине${geo.me ? ` · ${fmtDist(distM(geo.me, state.car))}` : ''}</button>` : '<button type="button" class="btn ghost" data-act="car-here">🚗 Отметить машину здесь</button>'}
-        ${t.segs.flat().length > 1 ? '<button type="button" class="btn ghost" data-act="retrace">Назад по треку</button>' : ''}</div>
-      <p class="small muted">Сайт пишет трек, только пока открыт: не блокируйте телефон кнопкой и не сворачивайте приложение. Чтобы беречь заряд — «Тёмный экран» (кнопка с луной): чёрный экран почти не тратит батарею; вернуть карту — нажмите и держите секунду. Все треки — в «Моё › Треки».</p>`,
+      <details class="small"><summary>Чтобы трек не прерывался</summary><p class="small muted" style="margin:0">Сайт пишет трек, только пока открыт: не блокируйте телефон кнопкой и не сворачивайте приложение. Чтобы беречь заряд — «Тёмный экран» (кнопка с луной): чёрный экран почти не тратит батарею; вернуть карту — нажмите и держите секунду. Все треки — в «Моё › Треки».</p></details>`,
   }, opts);
 }
 function openSaveSheet(opts = {}) {
@@ -370,7 +377,7 @@ function openTrackMenu(id) {
     title: t.name || 'Трек',
     body: () => `
       ${listRow({ icon: 'route', title: 'По треку к концу', sub: 'той же дорогой ещё раз: по протокам к месту', attrs: `data-act="track-go-end" data-id="${esc(id)}"` })}
-      ${listRow({ icon: 'restart-alt', title: 'По треку назад, к началу', sub: 'та же дорога обратно', attrs: `data-act="track-go-start" data-id="${esc(id)}"` })}
+      ${listRow({ icon: 'restart-alt', title: 'Назад по треку', sub: 'та же дорога обратно', attrs: `data-act="track-go-start" data-id="${esc(id)}"` })}
       ${listRow({ icon: 'navigation', title: 'К началу по прямой', sub: 'только по открытой воде: через тростник прямой дороги нет', attrs: `data-act="track-nav-start" data-id="${esc(id)}"` })}
       ${listRow({ icon: 'map', title: 'Показать на карте', attrs: `data-act="track-show" data-id="${esc(id)}"` })}
       ${listRow({ icon: 'share', title: 'Поделиться GPX', sub: 'в Navionics, OsmAnd, мессенджер', attrs: `data-act="track-share" data-id="${esc(id)}"` })}
@@ -416,10 +423,10 @@ function tracksPageHtml() {
         <button type="button" class="btn danger" data-act="rec-stop">${ic('stop')}Закончить</button>
       </div>
     </div>` : `<button type="button" class="btn" data-act="rec-start" style="width:100%;min-height:56px">${ic('fiber-manual-record')}Начать запись трека</button>`}
-    <details class="card"><summary><b>Как вернуться по своему треку</b></summary>
+    <details class="card"><summary><b>Как вернуться по треку</b></summary>
       <ol class="small" style="padding-left:18px;margin:8px 0 0">
         <li>Нажали «Вести» — трек пишется сам. Можно и кнопкой «Трек» на карте.</li>
-        <li>Назад: в навигации «Ещё» → «Назад по своему треку». Сохранённый трек — «По треку» в его карточке: от начала ведёт к концу, от конца — обратно.</li>
+        <li>Назад: в навигации «Ещё» → «Назад по треку». Сохранённый трек — «По треку» в его карточке: от начала ведёт к концу, от конца — обратно.</li>
         <li>Лиловая линия — дорога. Стрелка показывает поворот протоки, а не прямую через тростник; повороты подсказываются заранее, голосом тоже.</li>
         <li>Сошли с линии дальше 10 м — «Вы правее трека… возьмите левее». Пунктир — кусок, который не записался.</li>
         <li>Не блокируйте телефон кнопкой: трек перестанет писаться. Заряд берегите «Тёмным экраном» (кнопка с луной).</li>
@@ -590,6 +597,7 @@ function handleTrackAction(act, el) {
     case 'np-nav': { const l = topLayer(); if (l) startNav({ lat: l.lat, lon: l.lon, title: 'Точка на карте' }); break; }
     case 'rename-save': confirmWith($('#renameInput')?.value || ''); break;
     case 'gpx-import': pickGpx(); break;
+    case 'coord-point': openSearch('60.105, 32.316 — в любом виде'); break;
     case 'gpx-backup': backupGpx(); break;
     default: return false;
   }

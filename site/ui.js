@@ -201,7 +201,7 @@ function syncChrome() {
 /* ---------- section pages ---------- */
 const PAGES = {
   today: { title: 'Сегодня', html: () => todayHtml() },
-  guide: { title: 'Клёв', tabs: [['places', 'Места'], ['season', 'Сезон'], ['fish', 'Рыба'], ['tackle', 'Снасти']], html: (s) => ({ places: placesHtml, season: seasonHtml, fish: fishHtml, tackle: tackleHtml }[s] || placesHtml)() },
+  guide: { title: 'Клёв', tabs: [['places', 'Районы'], ['season', 'Сезон'], ['fish', 'Рыба'], ['tackle', 'Снасти']], html: (s) => ({ places: placesHtml, season: seasonHtml, fish: fishHtml, tackle: tackleHtml }[s] || placesHtml)() },
   rules: { title: 'Правила', html: () => rulesHtml() },
   me: { title: 'Моё', tabs: [['tracks', 'Треки'], ['points', 'Точки'], ['offline', 'Без сети'], ['more', 'Настройки']], html: (s) => ({ tracks: tracksPageHtml, points: mePointsHtml, offline: offlineHtml, more: moreHtml }[s] || tracksPageHtml)() },
 };
@@ -247,7 +247,9 @@ function refreshPage(page) {
   if (s?.kind !== 'page' || (page && s.page !== page)) return;
   const b = $('#pageBody'), top = b.scrollTop;
   const focusId = document.activeElement?.id;
+  const name = (d) => d.querySelector('summary')?.textContent, was = new Map([...b.querySelectorAll('details')].map((d) => [name(d), d.open]));
   b.innerHTML = pageHtml(s);
+  b.querySelectorAll('details').forEach((d) => { if (was.has(name(d))) d.open = was.get(name(d)); }); // what was unfolded stays so
   b.scrollTop = top;
   if (focusId) document.getElementById(focusId)?.focus?.({ preventScroll: true });
   if (s.page === 'me' && s.sub === 'offline') storageLine();
@@ -532,6 +534,7 @@ $('#zoomOut').addEventListener('click', () => userZoom(-1));
 $('#btnHome').addEventListener('click', goHome);
 $('#btnLocate').addEventListener('click', onLocateClick);
 $('#btnTrack').addEventListener('click', onTrackButton);
+$('#btnMark').addEventListener('click', onMarkButton);
 $('#btnCompass').addEventListener('click', onCompassClick);
 $('#navEnd').addEventListener('click', () => confirmEndNav(false));
 $('#navTrack').addEventListener('click', onTrackButton);
@@ -618,8 +621,14 @@ document.addEventListener('gesturestart', (e) => { if (!map.getContainer().conta
 /* ---------- keyboard (by physical key: works in the Russian layout too) ---------- */
 document.addEventListener('keydown', (e) => {
   const field = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  // Enter: the first thing found; «Сохранить» of a sheet with one line to fill in.
+  if (e.code === 'Enter' && field?.matches('input[type="search"], input[type="text"]') && field.closest('#modal')) {
+    const go = field.id === 'searchInput' ? $('#searchResults [data-search]') : $('#modalFoot .btn:not(.ghost):not(.danger)');
+    if (go && field.value) { e.preventDefault(); go.click(); }
+    return;
+  }
   if (e.code === 'Escape') {
-    if (field) { if (field.value) { field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); } else field.blur(); return; }
+    if (field && field.type === 'search') { if (field.value) { field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); } else field.blur(); return; }
     const top = topLayer();
     if (!top) return;
     if (top.kind === 'nav') confirmEndNav(false); else closeTop();

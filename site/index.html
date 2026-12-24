@@ -91,8 +91,8 @@
   <div class="map-ui" id="mapUi">
     <div class="mu-top">
       <div class="searchbox" role="search">
-        <button type="button" class="search-btn" id="searchBtn" title="Поиск (/)"><svg class="i"><use href="#i-search"/></svg><span>Поиск: место, слип, банка…</span></button>
-        <button type="button" class="filter-btn" id="filterBtn" title="Слои и фильтр (M)" aria-label="Слои и фильтр"><svg class="i"><use href="#i-tune"/></svg><b class="count" id="filterCount" hidden></b></button>
+        <button type="button" class="search-btn" id="searchBtn" title="Поиск (/)"><svg class="i"><use href="#i-search"/></svg><span>Поиск: место, спуск, рыба…</span></button>
+        <button type="button" class="filter-btn" id="filterBtn" title="Фильтр: рыба, месяцы, что показывать" aria-label="Фильтр"><svg class="i"><use href="#i-tune"/></svg><b class="count" id="filterCount" hidden></b></button>
       </div>
       <div class="month-banner" id="monthBanner" hidden>
         <div class="mb-row">
@@ -107,7 +107,7 @@
       <div class="chips-row" id="statusChips"></div>
     </div>
     <div class="mu-right">
-      <button type="button" class="fab" id="btnLayers" title="Слои и фильтр (M)" aria-label="Слои и фильтр"><svg class="i"><use href="#i-layers"/></svg></button>
+      <button type="button" class="fab" id="btnLayers" title="Слои карты (M)" aria-label="Слои карты"><svg class="i"><use href="#i-layers"/></svg></button>
       <button type="button" class="fab" id="btnFull" title="Весь экран (F)" aria-label="Карта на весь экран"><svg class="i"><use href="#i-fullscreen"/></svg></button>
       <button type="button" class="fab dark" id="btnDark" hidden title="Тёмный экран: запись и навигация идут, заряд почти не тратится" aria-label="Тёмный экран"><svg class="i"><use href="#i-dark-mode"/></svg></button>
       <button type="button" class="fab sos" id="btnSos" title="Экстренная помощь" aria-label="SOS — экстренная помощь">SOS</button>
@@ -122,7 +122,7 @@
       <button type="button" class="fab locate" id="btnLocate" data-state="nofix" title="Где я (L)" aria-label="Где я"><svg class="i"><use href="#i-my-location"/></svg></button>
     </div>
     <div class="mu-bl">
-      <button type="button" class="pill track-pill" id="btnTrack" aria-label="Записать трек"><span class="rec-dot"></span><span id="trackPillText">Трек</span></button>
+      <div class="mu-row"><button type="button" class="pill track-pill" id="btnTrack" aria-label="Записать трек"><span class="rec-dot"></span><span id="trackPillText">Трек</span></button><button type="button" class="pill mark-pill" id="btnMark" title="Метка: отметить место, где я" aria-label="Метка: отметить место, где я"><svg class="i"><use href="#i-flag"/></svg><span>Метка</span></button></div>
       <button type="button" class="go-btn" id="btnGo" hidden></button>
     </div>
     <button type="button" class="fab compass" id="btnCompass" hidden aria-label="Север вверх"><svg class="i"><use href="#i-navigation"/></svg><span id="compassLabel">Север</span></button>
@@ -216,6 +216,7 @@
   <script src="app.js?v=85"></script>
   <script src="wave.js?v=85"></script>
   <script src="content.js?v=85"></script>
+  <script src="search.js?v=85"></script>
   <script src="tracks.js?v=85"></script>
   <script src="retrace.js?v=85"></script>
   <script src="geo.js?v=85"></script>

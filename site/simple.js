@@ -164,8 +164,8 @@ function whereHtml() {
     ${launches.length ? `<h3>Спуск на воду рядом</h3>${launches.map((x) => whereRow({ title: esc(pointTitle(x.m)), sub: fmtDist(x.d), act: 'where-point-nav', attrs: `data-idx="${x.idx}"` })).join('')}` : ''}
     <p class="small muted">Или нажмите на любую точку на карте — в её карточке тоже есть «Вести». Путь записывается сам, по нему вернётесь тем же путём.</p>`;
 }
-function openWhereSheet() {
-  openModal({ key: 'where', title: whereWord(), cls: 'where-sheet', body: () => whereHtml() });
+function openWhereSheet(opts = {}) {
+  openModal({ key: 'where', title: whereWord(), cls: 'where-sheet', body: () => whereHtml() }, opts);
 }
 
 /* ---------- the big button: the next step of the day ---------- */
@@ -241,7 +241,7 @@ function setSimpleMap(v) {
 function simpleAction(act, el) {
   const d = el.dataset;
   switch (act) {
-    case 'where-open': openWhereSheet(); return true;
+    case 'where-open': openWhereSheet({ replace: topLayer()?.kind === 'modal' }); return true;
     case 'where-gps': closeTop(); locate(); return true;
     case 'where-point-nav': { const m = state.M[+d.idx]; if (m) startNav({ lat: m.lat, lon: m.lon, title: pointTitle(m) }); return true; }
     case 'where-place-show': showPlace(+d.zone, { replace: true }); return true; // in the place of the sheet: closing it takes a moment and took the card too

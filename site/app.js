@@ -25,7 +25,7 @@ const KINDS = {
   structure: { label: 'Банки, свалы, ямы (структура)', short: 'Структура' },
   hazard: { label: 'Мели, камни, опасности', short: 'Опасность' },
   landmark: { label: 'Ориентиры: маяки, мысы, острова', short: 'Ориентир' },
-  launch: { label: 'Спуски лодок, гавани, базы', short: 'Спуск / гавань' },
+  launch: { label: 'Спуски на воду и гавани', short: 'Спуск на воду' },
   ice_incident: { label: 'Свежие происшествия на льду и воде', short: 'Происшествие' },
   service: { label: 'Базы, магазины, заправки, больницы, спасатели', short: 'Сервис' },
 };
@@ -666,7 +666,7 @@ function activeFilters() {
   if (f.sources.size) chips.push(['sources', `${f.sources.size} ${plural(f.sources.size, 'источник', 'источника', 'источников')}`]);
   if (f.core) chips.push(['core', '≤55 км']);
   if (f.yearMin) chips.push(['yearMin', `с ${f.yearMin} г.`]);
-  if (f.fav) chips.push(['fav', 'избранное']);
+  if (f.fav) chips.push(['fav', 'сохранённые']);
   if (f.depthOnly) chips.push(['depthOnly', 'с глубиной']);
   if (f.archive) chips.push(['archive', 'с архивом']);
   const dk = defaultFilters().kinds;
@@ -960,7 +960,7 @@ async function ensureIsobaths() {
         return { color: m <= 4 ? '#74c0fc' : m <= 10 ? '#339af0' : m <= 20 ? '#1c7ed6' : '#1864ab', weight: m % 10 === 0 ? 2.2 : 1.3, opacity: 0.85, dashArray: m <= 4 ? '3 4' : null, interactive: false };
       },
     }).addTo(layers.isobaths);
-  } catch { state.isobathsLoaded = false; toast('Не удалось загрузить изобаты'); }
+  } catch { state.isobathsLoaded = false; toast('Не удалось загрузить линии глубин'); }
 }
 
 /* ---------- the depth model from the chart soundings: colour shading, isolines every metre ---------- */

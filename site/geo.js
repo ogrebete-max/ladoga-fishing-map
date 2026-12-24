@@ -1168,7 +1168,7 @@ function updateNavFields(force = false) {
   const depText = !dep ? '—' : dep.value != null ? fmtM(Math.max(0, dep.value + lv)) : `${fmtM(Math.max(0, dep.min + lv), 0)}–${fmtM(Math.max(0, dep.max + lv), 0)}`;
   setText('#nfDepth', depText);
   const depUnit = $('#nfDepth')?.nextElementSibling;
-  const du = !dep ? 'нет карты' : `м ${levelByHand() ? `· уровень вручную ${levelPill(lv)}` : 'сейчас'} · карта ${dep.value != null ? fmtM(dep.value) : `${dep.min}–${dep.max}`}`;
+  const du = !dep ? 'нет карты' : `м ${levelByHand() ? '· вручную' : 'сейчас'}`;
   if (depUnit && depUnit.textContent !== du) depUnit.textContent = du;
   $('#nfDepthBox').classList.toggle('shallow', !!dep && !onFootNow() && (dep.value ?? dep.max) + lv <= (+state.settings.shallow || 1.5));
   updateNavArrow();
@@ -1326,17 +1326,14 @@ function handleNavAction(act, el) {
 function openNavMore() {
   const cur = geo.follow === 'free' ? (nav.followBefore || 'north') : geo.follow;
   openModal({
-    key: 'nav-more', title: 'Навигация',
+    key: 'nav-more', title: 'Ещё',
     body: () => `
-      ${retraceTrack() && !nav.retrace ? listRow({ icon: 'restart-alt', title: 'Назад по своему треку', sub: 'той же дорогой, что пришли: по протокам, в туман и в пургу', attrs: 'data-act="retrace"' }) : ''}
+      ${retraceTrack() && !nav.retrace ? listRow({ icon: 'restart-alt', title: 'Назад по треку', sub: 'той же дорогой, что пришли: по протокам, в туман и в пургу', attrs: 'data-act="retrace"' }) : ''}
       ${state.car && nav.target?.title !== 'Машина' ? listRow({ icon: 'directions-car', title: 'К машине', sub: carTrack() ? 'по треку, последние метры по прямой' : geo.me ? `${fmtDist(distM(geo.me, state.car))} по прямой` : 'отмеченная машина', attrs: 'data-act="car-go"' }) : ''}
       ${iceRescueTime() ? listRow({ icon: 'warning', title: '<span style="color:var(--danger)">Провалился под лёд</span>', sub: 'позвонить 112, координаты, что делать', attrs: 'data-act="ice-fall"' }) : ''}
       ${listRow({ icon: 'warning', title: '<span style="color:var(--danger)">Человек за бортом</span>', sub: 'отметить место и сразу вести к нему', attrs: 'data-act="mob"' })}
-      ${listRow({ icon: 'route', title: 'Весь путь', sub: 'я и точка на одном экране', attrs: 'data-act="nav-whole"' })}
-      ${listRow({ icon: 'dark-mode', title: 'Тёмный экран', sub: 'навигация, трек и голос идут, заряд почти не тратится; вернуть карту — нажмите и держите секунду. Не блокируйте телефон кнопкой: тогда iPhone останавливает приложение', attrs: 'data-act="saver"' })}
-      ${listRow({ icon: 'layers', title: 'Слои карты', sub: 'спутник, карты глубин, протоки, схема', attrs: 'data-act="nav-layers"' })}
-      ${guard.on ? listRow({ icon: 'warning', title: 'Сторож места включён', sub: 'настроить или выключить', attrs: 'data-act="guard-sheet"' }) : listRow({ icon: 'warning', title: 'Сторож места', sub: 'скажу, если место относит: льдина, якорь', attrs: 'data-act="guard-on"' })}
-      ${listRow({ icon: 'warning', title: 'Сообщить о проблеме', sub: 'что работает не так — с журналом за 40 минут', attrs: 'data-act="report-problem"' })}
+      ${guard.on ? listRow({ icon: 'anchor', title: 'Сторож места включён', sub: 'настроить или выключить', attrs: 'data-act="guard-sheet"' }) : listRow({ icon: 'anchor', title: 'Сторож места', sub: 'скажу, если место относит: льдина, якорь', attrs: 'data-act="guard-on"' })}
+      ${listRow({ icon: 'edit', title: 'Сообщить о проблеме', sub: 'что работает не так — с журналом за 40 минут', attrs: 'data-act="report-problem"' })}
       <details style="margin-top:8px"><summary><b>Настройки навигатора</b></summary>
       <h3>Карта</h3>
       <div class="seg">${[['north', 'Север'], ['course', 'По курсу'], ['compass', 'По компасу']].map(([k, t]) => `<button type="button" data-act="nav-orient" data-val="${k}" class="${cur === k ? 'on' : ''}">${t}</button>`).join('')}</div>

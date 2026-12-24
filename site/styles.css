@@ -763,3 +763,19 @@ html[data-theme="night"] .btn.danger, html[data-theme="night"] .schip.danger, ht
 .fall-steps { margin: 6px 0 0; padding-left: 22px; } .fall-steps li { margin: 4px 0; }
 /* The alarm of «Сторож»: 112 across the whole sheet, the answer under it */
 .modal.guard-alarm .modal-foot { flex-direction: column; } .modal.guard-alarm .modal-foot .btn { width: 100%; }
+
+/* A folded part of a page (24.12.2026: the rules and the settings were 9 screens long). */
+details.fold { border-top: 1px solid var(--line); }
+details.fold:last-of-type { border-bottom: 1px solid var(--line); }
+details.fold > summary { min-height: 60px; margin: 0; color: var(--ink); }
+details.fold > summary::before, details.fish-row > summary::before { content: none; }
+details.fold > summary > span, details.fish-row > summary > span { flex: 1; min-width: 0; }
+details.fold > summary > span > .small { display: block; font-weight: 400; }
+details.fold > summary::after, details.fish-row > summary::after { content: '▾'; color: var(--muted); flex: none; }
+details.fold[open] > summary::after, details.fish-row[open] > summary::after { content: '▴'; }
+details.fold[open] { padding-bottom: 14px; }
+details.fish-row { padding-top: 4px; padding-bottom: 4px; }
+details.fish-row > summary { color: var(--ink); }
+.mu-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mark-pill svg.i { color: var(--accent); }
+#searchInput::-webkit-search-cancel-button { display: none; } /* our own ✕ is beside it */
