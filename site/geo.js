@@ -578,7 +578,6 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
     offSince: 0, offCourse: null, hazard: null, banner: '', depth: null, depthT: 0, left: null, retrace: null, inReeds: false, reedsIn: 0, reedsOut: 0, blind: false, blindSince: 0, gpsLost: false,
     trail: [], said: {}, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
   });
-  store.set('ladoga-nav', { ...nav.target, t: Date.now() });
   loadReeds();
   loadDepthGrid(); // not read at the start (a weak signal): once more, or there is no «мель впереди»
   if (levelByHand()) toast(`Уровень воды задан вручную: ${levelPill(levelNow())}. По нему считаются глубины и мели`, 7000);
@@ -599,7 +598,24 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   else if (!store.get('ladoga-nav-hint', false)) { store.set('ladoga-nav-hint', true); toast('Экран не будет гаснуть — навигатор расходует заряд, возьмите пауэрбанк', 6000); }
   if (!quiet) say(geo.me ? `Ведём к точке ${nav.target.title}. ${sayDist(distM(geo.me, nav.target))}` : `Ведём к точке ${nav.target.title}`, { force: true });
   nav.said.led = true;
+  navSave();
   logEvent('nav_start', { d: geo.me ? Math.round(distM(geo.me, nav.target)) : null, rec: !!trk.cur });
+}
+// What is needed to go on after the phone has closed the app (an iPhone does it by itself in the background): the
+// target, the way along the track, the man overboard, whether the track was being written. Renewed every minute.
+function navSave() {
+  if (!nav.on || DEMO.on) return;
+  const r = nav.retrace, m = nav.mob;
+  nav.savedT = Date.now();
+  store.set('ladoga-nav', { ...nav.target, t: nav.savedT, rec: trk.cur?.state === 'rec',
+    retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then } : undefined, mob: m ? { t: m.t, rough: m.rough, prev: m.prev } : undefined });
+}
+function navResume(s, rec) {
+  if (rec && trk.cur?.state === 'paused') resumeRec();
+  if (s.mob) { startNav(s, { quiet: true, mob: { ...s.mob, sayT: s.mob.t } }); return; }
+  const id = s.retrace?.id, t = id && (trk.cur?.id === id ? trk.cur : trk.list.find((x) => x.id === id));
+  if (t) startRetrace(t, { title: s.title, then: s.retrace.then || undefined, forward: s.retrace.forward });
+  if (!nav.on) startNav(s, { ask: false });
 }
 function stopNavState() {
   layers.nav.clearLayers(); layers.navHazards.clearLayers();
@@ -792,6 +808,7 @@ let hazardsDrawnAt = 0;
 function navOnFix() {
   if (!nav.on) return;
   const me = geo.me, t = nav.target;
+  if (Date.now() - (nav.savedT || 0) > 60000) navSave();
   if (me) {
     if (!nav.start) nav.start = { lat: me.lat, lon: me.lon };
     nav.d = distM(me, t);
@@ -967,7 +984,8 @@ function startRetrace(t, { title, then, forward = false } = {}) {
   if (!path || path.len < 20) { toast('В треке пока нет пройденного пути'); return; }
   const end = path.pts[path.pts.length - 1], name = t.name || fmtTime(t.start);
   startNav({ lat: end.lat, lon: end.lon, title: title || (forward ? `Конец трека: ${name}` : `Начало трека: ${name}`) }, { quiet: true });
-  nav.retrace = { path, trackId: t.id, loc: null, aim: null, via: null, turn: null, gap: null, left: path.len, off: 0, offTrack: null, wrong: false, drawnFrom: -1, then: then || null };
+  nav.retrace = { path, trackId: t.id, loc: null, aim: null, via: null, turn: null, gap: null, left: path.len, off: 0, offTrack: null, wrong: false, drawnFrom: -1, then: then || null, forward };
+  navSave();
   drawRetrace();
   const gapNote = path.gapLen > 30 ? `. ${fmtDist(path.gapLen)} не записано — там смотрите по карте` : '';
   toast(`${forward ? 'По треку до конца' : 'Назад по треку до начала'}: ${fmtDist(path.len)}${gapNote}`, 6000);
@@ -1310,7 +1328,7 @@ function handleNavAction(act, el) {
     case 'ice-fall': openIceFall(); break;
     case 'guard-sheet': closeTop(); openGuardSheet(); break;
     case 'guard-off': closeTop(); guardStop(); break;
-    case 'guard-reset': closeTop(); guard.w = new DriftWatch(guard.r); renderChips(); toast('Сторож: запоминаю новое место'); break;
+    case 'guard-reset': closeTop(); guard.was = null; guard.w = new DriftWatch(guard.r); guardSave(); renderChips(); toast('Сторож: запоминаю новое место'); break;
     case 'guard-ice': closeTop(); setTimeout(guardAlarm, 60); break;
     case 'demo': startDemo(); break;
     case 'nav-orient': {

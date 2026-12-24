@@ -168,8 +168,38 @@ function guardStart({ auto = false } = {}) {
   wakeUpdate(); renderChips();
   logEvent('guard_on', { r: guard.r, auto });
 }
+// The phone may close the app in the background. The place is kept, and the watch goes on from it: a floe that broke off
+// meanwhile is found by the first good fixes, not taken for the new place (25.12.2026).
+function guardSave() {
+  guard.savedT = Date.now();
+  const a = guard.w.anchor;
+  store.set('ladoga-guard', guard.on ? { t: guard.savedT, r: guard.r, a: a ? { lat: a.lat, lon: a.lon } : guard.was?.a || null } : null);
+}
+function guardResume() {
+  const s = store.get('ladoga-guard', null);
+  if (!s) return;
+  if (Date.now() - (s.t || 0) > 3 * 3600000 || !store.get('ladoga-geo-on', false)) { store.set('ladoga-guard', null); return; }
+  if (!geoStart({})) return;
+  Object.assign(guard, { on: true, t0: Date.now(), seenT: 0, blind: false, r: +s.r || 50, was: s.a ? s : null });
+  guard.w = new DriftWatch(guard.r);
+  toast('Программа закрывалась. «Сторож места» снова включён', { ms: 9000, action: 'Выключить', onAction: guardStop });
+  wakeUpdate(); renderChips();
+  logEvent('guard_resume', { min: Math.round((Date.now() - s.t) / 60000) });
+}
+// The first place after a restart, against the one kept.
+function guardWas(me) {
+  const a = guard.was.a, d = metres(a, guard.w.anchor).d, min = Math.max(1, Math.round((Date.now() - guard.was.t) / 60000));
+  guard.was = null;
+  if (d <= guard.r + me.acc) { Object.assign(guard.w.anchor, a); guard.w.mean = null; return; }
+  // Faster than any floe: they drove. This is the new place, or the shore — then there is nothing to watch.
+  if (d > min * 90 + 100) { if (depthAt(me)) toast('Сторож: запоминаю новое место'); else guardStop(); return; }
+  Object.assign(guard.w.anchor, a); guard.w.mean = null; guard.w.d = d; guard.w.asked = true;
+  guardAsk(`Программа была закрыта ${min} мин. За это время место сдвинулось на`);
+  logEvent('guard_was', { d: Math.round(d), min });
+}
 function guardStop() {
-  guard.on = false; guard.blind = false; guard.autoOff = true;
+  guard.on = false; guard.blind = false; guard.autoOff = true; guard.was = null;
+  guardSave();
   wakeUpdate(); renderChips();
   logEvent('guard_off');
   toast('Сторож выключен', { ms: 8000, action: 'Включить снова', onAction: () => guardStart() });
@@ -181,6 +211,8 @@ function guardOnFix(me) {
   if (!guard.on || me.acc > 35) return;
   guard.seenT = Date.now();
   const ev = guard.w.fix({ lat: me.lat, lon: me.lon, acc: me.acc, kmh: geo.sog == null ? null : geo.sog * 3.6, t: me.t }, lost.steps, guardSensor(), !isIceMonth(new Date().getMonth() + 1));
+  if (ev === 'anchor' && guard.was) guardWas(me);
+  if (ev === 'anchor' || ev === 'moved' || ev === 'settled' || Date.now() - (guard.savedT || 0) > 60000) guardSave();
   if (ev === 'alarm') guardAlarm();
   else if (ev === 'ask') guardAsk();
   else if (ev === 'shaky') { say('GPS скачет, возможно помехи. Сторож может ошибиться: поглядывайте на берег', { force: true }); toast('GPS скачет — «Сторож» может ошибиться, поглядывайте на берег', 9000); }
@@ -224,13 +256,13 @@ function guardAlarm() {
   });
 }
 // Slow steps could have made this way: a question, no siren.
-function guardAsk() {
+function guardAsk(since = '') {
   const d = guard.w.d;
   hideSaver(); beep('arrive'); navigator.vibrate?.([150, 100, 150]);
-  say(`Место сдвинулось на ${sayDist(d)}. Это вы перешли? Если вы стояли, лёд движется`, { force: true });
+  say(`${since || 'Место сдвинулось на'} ${sayDist(d)}. Это вы перешли? Если вы стояли, лёд движется`, { force: true });
   openModal({
     key: 'guard-ask', title: 'Это вы перешли?',
-    body: () => `<p style="margin-top:0">Место сдвинулось на <b>${fmtDist(d)}</b>. По шагам похоже, что вы перешли сами, но точно сказать нельзя.</p><p>Если вы всё время были у лунки — движется лёд.</p>`,
+    body: () => `<p style="margin-top:0">${since || 'Место сдвинулось на'} <b>${fmtDist(d)}</b>. ${since ? '' : 'По шагам похоже, что вы перешли сами, но точно сказать нельзя.'}</p><p>Если вы всё время были у лунки — движется лёд.</p>`,
     foot: () => '<button type="button" class="btn" data-act="guard-reset">Да, я перешёл</button><button type="button" class="btn danger" data-act="guard-ice">Нет, я стоял</button>',
   });
 }

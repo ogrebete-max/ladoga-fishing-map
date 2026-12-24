@@ -166,7 +166,11 @@ def danger(b, pw, look, night):
     settle(page)
     page.evaluate("startNav({ lat: 60.13, lon: 31.60, title: 'Банка' }, { quiet: true, ask: false }); guardStart()")
     fixes(page, ice, 0, 0, 35)
-    fixes(page, ice, 45, 0.4, 230)
+    at = ice
+    for _ in range(12):  # the alarm comes about 225 s after the drift begins
+        at = fixes(page, at, 45, 0.4, 30)
+        if page.evaluate("topLayer()?.key") == "guard-alarm":
+            break
     check(page.evaluate("topLayer()?.key") == "guard-alarm", f"{tag}: the ice alarm is up", page.evaluate("topLayer()?.key"))
     look_at(page, tag, "ice_alarm")
     page.evaluate("closeTop()")

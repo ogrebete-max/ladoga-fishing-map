@@ -849,6 +849,7 @@ async function loadTracks() {
     const was = open.state;
     open.state = 'paused';
     showNotice({
+      cut: was === 'rec',
       text: was === 'rec' ? `Запись трека прервалась в ${fmtTime(open.end)} — приложение закрылось.` : `Трек на паузе с ${fmtTime(open.end)}.`,
       actions: [['Продолжить запись', () => resumeRec(), true], ['Сохранить трек', () => openSaveSheet()]],
     });

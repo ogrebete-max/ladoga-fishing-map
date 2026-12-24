@@ -1889,6 +1889,7 @@ async function loadLive() {
     if (live && typeof live === 'object') { state.live = live; store.set('ladoga-live', live); }
   } catch { /* offline, or the copy on GitHub Pages without a collector */ }
   if (typeof onDepthReady === 'function') onDepthReady();
+  if (shallowOn()) shallowRefresh(0); // the yellow of «Мелководье» follows the level of the day
   if (typeof refreshPage === 'function') refreshPage('today');
 }
 
@@ -1919,6 +1920,7 @@ function mergeFresh(data) {
     if ((u && known.has(u)) || (x.sid && known.has(`${x.src}|${x.sid}`))) continue;
     if (u) known.add(u);
     const r = { cls: 'C', fish: [], ...x, lat: +x.lat, lon: +x.lon, fresh: true };
+    if (r.comment) r.comment = r.comment.replace(/[;,]? в отчёте упомянуты также:\s*\.?\s*$/, '.'); // the collector's empty list (before 25.12.2026)
     const i = state.R.push(r) - 1;
     const m = state.M.find((mm) => family(mm.kind) === family(r.kind) && distM(mm, r) <= 30);
     if (m) { m.r.push(i); if (r.kind === 'fishing') m.kind = 'fishing'; } else state.M.push({ lat: r.lat, lon: r.lon, kind: r.kind, r: [i] });

@@ -715,10 +715,16 @@ async function boot() {
   // Navigation never restarts by itself: a card asks.
   const saved = store.get('ladoga-nav', null);
   if (saved?.lat && Date.now() - (saved.t || 0) < 6 * 3600000) {
-    showNotice({ text: `Продолжить навигацию к «${saved.title}»?`, actions: [['Продолжить', () => startNav(saved), true], ['Нет', () => store.set('ladoga-nav', null)]] });
+    // The track and the way were cut by the same closing: one question, not two in a row.
+    const i = saved.rec ? ui.notices.findIndex((n) => n.cut) : -1;
+    if (i >= 0) ui.notices.splice(i, 1);
+    const what = saved.mob ? saved.title : saved.retrace ? `Продолжить путь по треку: «${saved.title}»` : `Продолжить путь к «${saved.title}»`;
+    showNotice({ text: `Программа закрывалась. ${saved.mob ? `${what}. Вести к нему?` : `${what}${i >= 0 ? ' и запись трека' : ''}?`}`,
+      actions: [['Продолжить', () => navResume(saved, i >= 0), true], ['Нет', () => { store.set('ladoga-nav', null); if (i >= 0) toast('Трек на паузе: кнопка «Трек» — продолжить или сохранить', 6000); }]] });
   } else store.set('ladoga-nav', null);
   updateLocateBtn(); updateTrackUi(); updateCompassBtn(); onFilterChange();
   geoAutoStart();
+  guardResume();
   lookNews();
   syncChrome();
   refreshLayersSheet(); refreshPage(); // opened while the data was still loading

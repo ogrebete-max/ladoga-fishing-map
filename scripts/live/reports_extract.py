@@ -688,7 +688,7 @@ def pkr_extract(msg, category, water):
     others = [BY_KEY[h][3] for h in hits if h != key and h in BY_KEY]
     if km_note:
         note = km_note
-    elif why == "catalog":
+    elif why == "catalog" or (why.startswith("catalog") and not others):
         note = f"точка — метка места «{label}» в каталоге ПКР, в отчёте место точнее не указано"
     elif why.startswith("catalog"):  # monitor: say which other places the report names
         note = f"точка — метка места «{label}» в каталоге ПКР; в отчёте упомянуты также: {', '.join(others[:3])}"
