@@ -1,7 +1,7 @@
 """Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
 No sound, no network but this PC.
 
-  python scripts/qa/find.py [--part 1..7] [--shots DIR]
+  python scripts/qa/find.py [--part 1..8] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -311,9 +311,78 @@ def part7(b, pw):
     ctx.close()
 
 
+def part8(b, pw):
+    print("What the reviewers of 25.12.2026 met: one letter and Enter, карась, «Недавние», a name, a deletion, the handle")
+    ctx, page = page_on(b, pw, "2027-07-10", "iPhone 13")
+    view = "[map.getZoom(), map.getCenter().lat.toFixed(4), map.getCenter().lng.toFixed(4)].join()"
+    page.evaluate("map.setView([60.105, 32.318], 14, { animate: false })")
+    settle(page)
+    was = page.evaluate(view)
+    page.evaluate("openSearch()"); settle(page)
+    page.fill("#searchInput", "к"); page.locator("#searchInput").press("Enter"); settle(page)
+    check(page.evaluate(view) == was and page.evaluate("topLayer()?.kind") == "modal", "one letter and Enter: nothing happens", page.evaluate(view))
+    page.fill("#searchInput", "карась"); settle(page)
+    row = page.locator('#searchResults [data-search^="catch:"]').first
+    check(row.count() == 1, "«карась» is found by its catches")
+    if row.count():
+        row.click(); settle(page, 1500)
+        n = page.evaluate("[topLayer()?.kind || 'map', state.M.filter((m) => m.r.some((i) => state.pass[i]) && ['fishing', 'observation'].includes(m.kind)).length, [...state.f.fish].join()]")
+        check(n[0] == "map" and n[1] > 0 and n[2] == "Карась", "…and shown on the map", n)
+    page.evaluate("resetFilters(); closeAll()"); settle(page)
+    # a launch from the search: seen on the map, not under the circle of a cluster
+    page.evaluate("map.setView([60.3, 32.1], 8, { animate: false }); openSearch()"); settle(page)
+    page.fill("#searchInput", "Веселый Роджер"); settle(page)
+    page.locator('#searchResults [data-search^="marker:"]').first.click(); settle(page, 1500)
+    got = page.evaluate("(() => { const m = state.M[state.selected], q = map.latLngToContainerPoint([m.lat, m.lon]), c = document.getElementById('card').getBoundingClientRect(); return [map.getZoom(), Math.round(q.x), Math.round(q.y), Math.round(c.top)]; })()")
+    check(got[0] >= 15 and 0 < got[1] < 390 and 0 < got[2] < got[3], "a place from the search is on the screen over its card", got)
+    shot(page, "launch_card")
+    body = page.evaluate("(() => { const c = document.getElementById('card').getBoundingClientRect(), r = document.querySelector('#cardBody .essence').getBoundingClientRect(); return [Math.round(r.bottom), Math.round(c.bottom) + 40]; })()")
+    check(body[0] < body[1] - 40, "what is there is seen without opening the card", body)
+    # the handle: opens, folds, and does not throw the card away
+    box = page.evaluate("(() => { const r = document.querySelector('#cardHead .grip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+    sizes = []
+    for _ in range(4):
+        page.touchscreen.tap(box[0], box[1]); settle(page)
+        sizes.append(page.evaluate("document.getElementById('card').hidden ? 'gone' : document.getElementById('card').dataset.size"))
+        if sizes[-1] == "gone": break
+        box = page.evaluate("(() => { const r = document.querySelector('#cardHead .grip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+    check(sizes == ["full", "short", "full", "short"], "a tap on the handle: open, short, open, short", sizes)
+    # «Недавние» after an update of the data that moved the numbers
+    name = page.evaluate("document.getElementById('cardTitle').textContent")
+    page.evaluate("closeAll()"); settle(page)
+    page.evaluate("state.M.unshift({ ...state.M[5] }, { ...state.M[6] }, { ...state.M[7] })")
+    page.evaluate("openSearch()"); settle(page)
+    page.locator('#searchResults [data-search^="marker:"]').first.click(); settle(page, 1500)
+    check(page.evaluate("document.getElementById('cardTitle').textContent") == name, "«Недавние» opens the same place after an update", page.evaluate("document.getElementById('cardTitle').textContent"))
+    page.evaluate("state.M.splice(0, 3); closeAll()"); settle(page)
+    # my point: a new name at once everywhere; deleted from the list — the list stays
+    page.evaluate("window.__p = addMine({ lat: 60.11, lon: 32.3, name: 'Старое', depth: 6.2 }); addMine({ lat: 60.12, lon: 32.31, name: 'Вторая' }); showPage('me', 'points')"); settle(page)
+    page.evaluate("openMineCard(findMine(__p.id))"); settle(page)
+    page.evaluate("openMineMenu(findMine(__p.id))"); settle(page)
+    page.locator('#modal [data-act="mine-rename"]').click(); settle(page)
+    page.fill("#renameInput", "Новое имя"); page.locator('#modal [data-act="rename-save"]').click(); settle(page, 1200)
+    got = page.evaluate("[document.getElementById('cardTitle').textContent, topLayer()?.kind === 'modal' ? document.getElementById('modalTitle').textContent : 'Новое имя']")
+    check(got == ["Новое имя", "Новое имя"], "the new name in the card and in the menu", got)
+    if page.evaluate("topLayer()?.kind") != "modal":
+        page.evaluate("openMineMenu(findMine(__p.id))"); settle(page)
+    page.locator('#modal [data-act="mine-del"]').click(); settle(page, 1200)
+    got = page.evaluate("[topLayer()?.kind, state.mine.length, document.getElementById('toast').className]")
+    check(got[0] == "page" and got[1] == 1, "deleted: the list of points stays", got)
+    w = page.evaluate("document.getElementById('toast').getBoundingClientRect().width")
+    page.evaluate("toast('Файл сохранён: Моё, потом Точки, там же и карта, и всё остальное')"); settle(page)
+    w = page.evaluate("document.getElementById('toast').getBoundingClientRect().width")
+    check(w > 300, "a long message takes the width of the screen", w)
+    shot(page, "toast")
+    # the depth goes into the file and comes back
+    page.evaluate("state.mine.length = 0; addMine({ lat: 60.13, lon: 32.33, name: 'Свал', depth: 6.2, note: 'у буя' })")
+    got = page.evaluate("(() => { let f = ''; const d = shareFile; shareFile = (n, x) => { f = x; }; backupGpx(); shareFile = d; state.mine.length = 0; importGpxText(f, 'a.gpx'); const p = state.mine[0]; return p && [p.name, p.depth, p.note]; })()")
+    check(got == ["Свал", 6.2, "у буя"], "depth and note of my point survive the file", got)
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7), (8, part8)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

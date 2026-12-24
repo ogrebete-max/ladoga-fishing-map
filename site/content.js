@@ -12,7 +12,7 @@ const cardFromMe = (p) => {
   if (me) { const d = distM(me, p), b = bearing(me, p); parts.push(`<b>${fmtDist(d)}</b> от вас · ${Math.round(b)}° ${rumb(b)}`); }
   const dep = depthAt(p);
   if (dep) parts.push(`глубина ${esc(dep.text)} по карте${dep.value != null ? `, сейчас ≈ ${fmtM(Math.max(0, dep.value + levelNow()))}` : ''}`);
-  return parts.length ? parts.join(' · ') : '<span class="muted">Нажмите ◎ на карте — появятся расстояние и курс от вас.</span>';
+  return parts.length ? parts.join(' · ') : '<span class="muted">Нажмите ◎ — покажу, сколько до места.</span>';
 };
 // Distance, course and depth in the open card follow the boat.
 function updateCardLive() {
@@ -55,7 +55,7 @@ function pointAccuracyHtml(rs) {
   // The figure of the record itself: «±1 км» stood on all of them, from ±15 m to ±4,8 km (24.12.2026).
   if (best === 'C' && prec > 50) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${Number.isFinite(prec) ? near(prec) : '1 км'}:</b> известно по описанию, а не по GPS. На месте ищите по глубине и приметам.</p>`;
   if (best === 'A' && prec > 50 && Number.isFinite(prec)) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${near(prec)}.</b></p>`;
-  if (best === 'A') return '<p class="small muted" style="margin:6px 0 0">📍 Точные координаты рыбака (GPS).</p>';
+  if (best === 'A') return CATCH_KINDS.has(rs[0].r.kind) ? '<p class="small muted" style="margin:6px 0 0">📍 Точные координаты рыбака (GPS).</p>' : '';
   return '';
 }
 const WATER_KINDS = new Set(['fishing', 'observation', 'structure', 'hazard']);
@@ -72,7 +72,11 @@ function pointBodyHtml(idx) {
       <button type="button" class="tile-btn" data-act="share">${ic('share')}<span>Поделиться</span></button>
       <button type="button" class="tile-btn" data-act="point-more">${ic('more-horiz')}<span>Ещё</span></button>
     </div>
+    ${rs[0].r.comment ? `<p class="essence">${esc(rs[0].r.comment)}</p>` : ''}
     ${pointAccuracyHtml(rs)}
+    ${moreToggle()}
+    ${rs.length > 1 ? `<h3>${rs.length} ${plural(rs.length, 'запись', 'записи', 'записей')} в этом месте</h3>` : ''}
+    ${rs.map(({ r, ok }) => reportHtml(r, ok)).join('')}
     <div class="card">
       <div class="coord">${fmtDec(m.lat, m.lon)}</div>
       <div class="coord">${fmtDM(m.lat, m.lon)}</div>
@@ -81,9 +85,6 @@ function pointBodyHtml(idx) {
         <button type="button" class="btn small ghost" data-act="copy-dm">ГГ°ММ,ммм</button>
       </div>
     </div>
-    ${moreToggle()}
-    <h3>${rs.length} ${plural(rs.length, 'запись', 'записи', 'записей')} в этом месте</h3>
-    ${rs.map(({ r, ok }) => reportHtml(r, ok)).join('')}
     ${launch ? `<p class="small muted">Ближайший спуск / гавань «${esc(launch.title)}» — ${fmtDist(launch.d)} от точки по прямой.</p>` : ''}`;
 }
 function reportHtml(r, ok) {
@@ -201,7 +202,7 @@ function openMineCard(p, opts = {}) {
 const findMine = (id) => state.mine.find((x) => x.id === id) || (state.linkPoint?.id === id ? state.linkPoint : null);
 function openMineMenu(p) {
   openModal({
-    title: p.name,
+    item: `mine:${p.id}`, title: p.name,
     body: () => `
       ${listRow({ icon: 'edit', title: 'Переименовать', attrs: `data-act="mine-rename" data-id="${esc(p.id)}"` })}
       ${listRow({ icon: 'download', title: 'GPX', attrs: `data-act="gpx-here" data-lat="${p.lat}" data-lon="${p.lon}" data-name="${esc(p.name)}"` })}
@@ -1484,9 +1485,27 @@ function refreshLayersSheet() {
 function searchRow(r) {
   return listRow({ icon: r.icon || 'location-on', title: esc(r.name), sub: esc(r.note || ''), attrs: `data-search="${r.type}:${esc(String(r.i))}" data-name="${esc(r.name)}" data-note="${esc(r.note || '')}"` });
 }
+// The number of a place in the list changes with every update of the data: «База отдыха» of yesterday opened a sunken
+// barge (25.12.2026). A recent one is found again by its name and place; gone from the data — gone from the list.
+function recentNow(r) {
+  if (r.type !== 'marker') {
+    const list = r.type === 'zone' ? (state.ctx.season_zones || []).map((z) => z.name) : r.type === 'place' ? PLACES.concat(EXTRA_PLACES).map((p) => p[0]) : null;
+    if (r.type === 'track') return trk.list.some((t) => t.id === r.i) ? r : null;
+    if (r.type === 'mine') return findMine(r.i) ? { ...r, name: findMine(r.i).name } : null;
+    if (!list || list[+r.i] === r.name) return r;
+    const i = list.indexOf(r.name);
+    return i < 0 ? null : { ...r, i };
+  }
+  const named = (m) => (m.kind === 'launch' && typeof launchName === 'function' ? launchName(m) : state.R[m.r[0]].title || KINDS[m.kind].short) === r.name;
+  const now = state.M[+r.i];
+  if (now && named(now) && (!r.at || distM(now, { lat: r.at[0], lon: r.at[1] }) < 100)) return r;
+  const found = state.M.map((m, i) => ({ m, i })).filter((x) => named(x.m))
+    .map((x) => ({ ...x, d: r.at ? distM(x.m, { lat: r.at[0], lon: r.at[1] }) : 0 })).sort((a, b) => a.d - b.d);
+  return (r.at ? found[0]?.d < 1000 : found.length === 1) ? { ...r, i: found[0].i } : null;
+}
 function searchDefaultHtml() {
   const mo = new Date().getMonth() + 1;
-  const recent = store.get('ladoga-recent', []);
+  const recent = store.get('ladoga-recent', []).map(recentNow).filter(Boolean);
   const zones = (state.ctx.season_zones || []);
   return `
     ${listRow({ icon: 'near-me', title: whereWord(), sub: 'места, где сейчас клюёт, и спуски — ближние сверху', attrs: 'data-act="where-open"' })}
@@ -1508,24 +1527,37 @@ function onSearchInput(v) {
   const res = searchPlaces(v);
   $('#searchResults').innerHTML = v.trim().length < 2 ? searchDefaultHtml() : res.length ? res.map(searchRow).join('') : '<p class="muted">Ничего не нашлось. Попробуйте одно слово: посёлок, рыбу, «спуск». Координаты — так: 60.105, 32.316.</p>';
 }
+function showFishOnMap(name) {
+  state.f.fish = new Set([name]);
+  if (topLayer()?.kind === 'modal') closeTop(); // called from the search
+  if (!state.R.some((r) => CATCH_KINDS.has(r.kind) && (r.fish || []).includes(name) && passes(r))) { // hidden by the season or the month
+    state.f.months = new Set(); state.f.season = 'all'; state.f.yearMin = 0; state.f.archive = true;
+  }
+  render(); drawSeasonZones();
+  revealMap();
+  toast(`На карте: ${name}`);
+}
 function pickSearch(el) {
   const [type, id] = el.dataset.search.split(':');
   const name = el.dataset.name, note = el.dataset.note;
-  if (['zone', 'place', 'marker', 'mine', 'track', 'fish', 'coord'].includes(type)) {
+  if (['zone', 'place', 'marker', 'mine', 'track', 'fish', 'catch', 'coord'].includes(type)) {
     const recent = store.get('ladoga-recent', []).filter((r) => !(r.type === type && String(r.i) === id));
-    recent.unshift({ type, i: id, name, note, icon: el.querySelector('use')?.getAttribute('href')?.slice(3) });
+    const spot = type === 'marker' ? state.M[+id] : null;
+    recent.unshift({ type, i: id, name, note, ...(spot ? { at: [spot.lat, spot.lon] } : {}), icon: el.querySelector('use')?.getAttribute('href')?.slice(3) });
     store.set('ladoga-recent', recent.slice(0, 5));
   }
   setFollowFree();
   if (type === 'zone') showPlace(+id, { replace: true });
   else if (type === 'coord') { const [lat, lon] = id.split(',').map(Number); map.setView([lat, lon], Math.max(map.getZoom(), 14)); openNewPoint(lat, lon, { replace: true }); }
   else if (type === 'fish') openFishPage(id);
+  else if (type === 'catch') showFishOnMap(id);
   else if (type === 'about') openAbout();
   else if (type === 'marker') {
     const m = state.M[+id];
     if (!state.f.kinds.has(m.kind)) { state.f.kinds.add(m.kind); render(); }
+    if (map.getZoom() < 15) map.setView([m.lat, m.lon], 15, { animate: false }); // below it stays under the circle «68»
     openPoint(+id, { replace: true });
-  } else if (type === 'mine') { const p = findMine(id); if (p) openMineCard(p, { replace: true }); }
+  } else if (type === 'mine') { const p = findMine(id); if (p) { if (map.getZoom() < 13) map.setView([p.lat, p.lon], 13, { animate: false }); openMineCard(p, { replace: true }); } }
   else if (type === 'track') openTrackCard(id, { replace: true });
   else {
     closeTop();
@@ -1733,20 +1765,20 @@ function handleAction(act, el) {
     case 'share-here': sharePoint(+d.lat, +d.lon, d.name || 'Точка на Ладоге'); break;
     case 'gpx-here': download(`ladoga_${(+d.lat).toFixed(4)}_${(+d.lon).toFixed(4)}.gpx`, gpx([{ lat: +d.lat, lon: +d.lon, name: d.name || 'Ладога' }])); break;
     case 'gpx-filter': { const w = filteredWaypoints(); if (w.length) download('ladoga_filtered.gpx', gpx(w)); else toast('По отбору нет ни одного места'); break; }
-    case 'gpx-mine': download('ladoga_my_points.gpx', gpx(state.mine.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name, desc: p.note, t: p.t, type: TAGS[p.tag]?.label })))); break;
+    case 'gpx-mine': download('ladoga_my_points.gpx', gpx(state.mine.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name, desc: mineDesc(p), t: p.t, type: TAGS[p.tag]?.label })))); break;
     case 'new-point': openNewPoint(+d.lat, +d.lon, { replace: true }); break;
     case 'mine-open': { const p = findMine(d.id); if (p) openMineCard(p); break; }
     case 'mine-nav': { const p = findMine(d.id); if (p) startNav({ lat: p.lat, lon: p.lon, title: p.name }); break; }
     case 'mine-share': { const p = findMine(d.id); if (p) sharePoint(p.lat, p.lon, p.name); break; }
     case 'mine-menu': { const p = findMine(d.id); if (p) openMineMenu(p); break; }
     case 'mine-keep': { const p = findMine(d.id); if (p) { const saved = addMine({ lat: p.lat, lon: p.lon, name: 'Точка по ссылке' }); openMineCard(saved, { replace: true }); toast('Сохранено — Моё › Точки'); } break; }
-    case 'mine-rename': { const p = findMine(d.id); if (p) openRename(p.name, (name) => { p.name = name; saveMine(); drawMine(); refreshPage('me'); refreshCard(); }); break; }
+    case 'mine-rename': { const p = findMine(d.id); if (p) openRename(p.name, (name) => { p.name = name; retitle(`mine:${p.id}`, name); saveMine(); drawMine(); refreshPage('me'); refreshCard(); }); break; }
     case 'mine-del': {
       const p = findMine(d.id);
       if (!p) break;
       const i = state.mine.indexOf(p);
       state.mine.splice(i, 1); saveMine(); drawMine();
-      closeAll();
+      closeOverPage();
       refreshPage('me');
       toast('Точка удалена', { action: 'Отменить', ms: 10000, onAction: () => { state.mine.splice(i, 0, p); saveMine(); drawMine(); refreshPage('me'); } });
       break;
@@ -1831,10 +1863,7 @@ function handleAction(act, el) {
       if (el.classList.contains('chip') && state.f.fish.size === 1 && state.f.fish.has(d.name)) {
         state.f.fish = new Set(); render(); drawSeasonZones(); refreshPage(); toast('Фильтр по рыбе снят'); break;
       }
-      state.f.fish = new Set([d.name]);
-      render(); drawSeasonZones();
-      revealMap();
-      toast(`На карте: ${d.name}`);
+      showFishOnMap(d.name);
       break;
     }
     case 'this-month': state.f.months = new Set([new Date().getMonth() + 1]); render(); refreshLayersSheet(); break;

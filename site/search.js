@@ -115,6 +115,15 @@ function searchPlaces(q) {
     const hit = textHit(all, plain(s.name_ru));
     if (hit != null) out.push({ type: 'fish', i: s.name_ru, name: s.name_ru, note: 'когда, где и на что ловить', icon: 'set-meal', hit: hit - 1, d: 0 });
   });
+  // A fish that is caught here but has no page of its own (карась, линь, краснопёрка): its catches on the map.
+  const inGuide = new Set((typeof speciesList === 'function' ? speciesList() : []).map((s) => plain(s.name_ru).split(' ')[0]));
+  const caught = {};
+  state.R.forEach((r) => (r.fish || []).forEach((f) => { caught[f] = (caught[f] || 0) + 1; }));
+  Object.keys(caught).forEach((f) => {
+    if (inGuide.has(plain(f).split(' ')[0])) return;
+    const hit = textHit(all, plain(f));
+    if (hit != null) out.push({ type: 'catch', i: f, name: f, note: `${caught[f]} ${plural(caught[f], 'улов', 'улова', 'уловов')} — показать на карте`, icon: 'set-meal', hit: hit - 1, d: 0 });
+  });
   if (textHit(all, 'что умеет программа справка помощь инструкция') != null && all.join('').length > 4) out.push({ type: 'about', i: 0, name: 'Что умеет программа', note: 'все возможности', icon: 'star', hit: -1, d: 0 });
   (state.ctx.season_zones || []).forEach((z, i) => add(textHit(all, plain(z.name)), { type: 'zone', i, name: z.name, note: 'район', icon: 'location-on' }, zoneCenter(z)));
   PLACES.forEach((p, i) => add(textHit(all, plain(p[0])), { type: 'place', i, name: p[0], note: 'место', icon: 'map' }, { lat: p[1], lon: p[2] }));
@@ -129,7 +138,7 @@ function searchPlaces(q) {
       { type: 'marker', i: idx, name, note: KINDS[m.kind].short.toLowerCase(), icon: m.kind === 'launch' ? 'anchor' : m.kind === 'hazard' ? 'warning' : 'location-on' }, m);
   });
   // Named places with the word at the beginning first, then by distance.
-  const order = { about: 0, fish: 0, zone: 1, place: 1, mine: 1, track: 1, marker: 2 };
+  const order = { about: 0, fish: 0, catch: 0, zone: 1, place: 1, mine: 1, track: 1, marker: 2 };
   const rank = (x) => (slip && x.type === 'marker' ? x.hit : x.hit * 3 + order[x.type]);
   return out.sort((a, b) => rank(a) - rank(b) || a.d - b.d).slice(0, 40);
 }

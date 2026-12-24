@@ -11,7 +11,7 @@ html[data-look] .nav-case { display: inline; stroke: var(--halo); stroke-opacity
 html { --halo: #fff; } html[data-theme="night"] { --halo: #000; }
 html[data-look] [data-act="rec-stop"] { color: var(--ink) !important; }
 html[data-look] .nav-flag { color: var(--route); }
-html[data-look] .tile-btn { width: 68px; } html[data-look] .tile-btn span { font-size: 11.5px; letter-spacing: -.02em; } html[data-look] .card-actions .main { min-width: 104px; padding: 0 10px; } html[data-look] .card-actions { gap: 5px; }
+html[data-look] .tile-btn { width: 72px; padding-left: 0; padding-right: 0; } html[data-look] .tile-btn span { font-size: 11.5px; letter-spacing: -.02em; } html[data-look] .card-actions .main { min-width: 104px; padding: 0 10px; } html[data-look] .card-actions { gap: 5px; }
 html[data-look] .depth-level .lvl-val { color: var(--on-accent); }
 html[data-look] .nav-bottom.stale .nb-field.shallow b { color: #fff; }
 html[data-look] .schip svg.i { width: 19px; height: 19px; }

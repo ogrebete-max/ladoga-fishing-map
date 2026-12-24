@@ -263,6 +263,9 @@ body:not([data-layout="compact"]) .card-head .grip { display: none; }
 /* «Сохранено», «Мой район»: filled — only the amber word was not seen (2,6:1 on the same tile). */
 .tile-btn.on { background: var(--accent); color: var(--on-accent); border-radius: 12px; }
 body:not([data-layout="compact"]) .more-toggle { display: none !important; }
+/* What the place is, in two lines, before «Подробнее»: under it the short card showed only numbers (25.12.2026). */
+.essence { margin: 8px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fcard[data-size="full"] .essence, body:not([data-layout="compact"]) .essence { display: none; }
 .more-toggle { width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--accent); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; }
 .fromme { font-size: 15px; margin: 2px 0 6px; }
 
@@ -615,7 +618,7 @@ body[data-mode="nav"]:not([data-layout="compact"]) .demo-tag { left: calc(var(--
 .rec-gps .gps-dot { flex: none; }
 /* A hidden toast is also out of the Tab order (visibility), after its fade. */
 .toast { position: fixed; left: 50%; bottom: calc(var(--nav-total) + 16px); transform: translateX(-50%) translateY(20px); background: #0a0f14; color: #fff; padding: 10px 16px;
-  border-radius: 12px; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; pointer-events: none; max-width: min(92vw, 520px); font-size: 15px; display: flex; gap: 12px; align-items: center; }
+  border-radius: 12px; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; pointer-events: none; width: max-content; max-width: min(92vw, 520px); font-size: 15px; display: flex; gap: 12px; align-items: center; }
 /* A message never takes a tap meant for the button under it (26.09.2026: a tap on «Запись» hit «Пишу трек…» for 6 s):
    only its own action («Отменить», «Показать») is pressable. */
 .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%); pointer-events: none; transition: opacity .2s, transform .2s; }

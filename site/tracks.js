@@ -374,7 +374,7 @@ function openTrackMenu(id) {
   const t = trk.list.find((x) => x.id === id);
   if (!t) return;
   openModal({
-    title: t.name || 'Трек',
+    item: `track:${id}`, title: t.name || 'Трек',
     body: () => `
       ${listRow({ icon: 'route', title: 'По треку к концу', sub: 'той же дорогой ещё раз: по протокам к месту', attrs: `data-act="track-go-end" data-id="${esc(id)}"` })}
       ${listRow({ icon: 'restart-alt', title: 'Назад по треку', sub: 'та же дорога обратно', attrs: `data-act="track-go-start" data-id="${esc(id)}"` })}
@@ -566,8 +566,8 @@ function handleTrackAction(act, el) {
     case 'track-show': if (t) openTrackCard(t.id, { replace: true }); break;
     case 'track-menu': if (t) openTrackMenu(t.id); break;
     case 'track-share': if (t) shareFile(`ladoga_${fileStamp(t.start)}.gpx`, trackGpx(t)); break;
-    case 'track-rename': if (t) openRename(t.name || defaultTrackName(t), (name) => { t.name = name; trackStore.put(t); refreshPage('me'); refreshCard(); }, { replace: true }); break;
-    case 'track-del': if (t) { closeAll(); deleteTrack(t.id); } break;
+    case 'track-rename': if (t) openRename(t.name || defaultTrackName(t), (name) => { t.name = name; retitle(`track:${t.id}`, name); trackStore.put(t); refreshPage('me'); refreshCard(); }, { replace: true }); break;
+    case 'track-del': if (t) { closeOverPage(); deleteTrack(t.id); } break;
     case 'track-nav-start': if (t) { const s = t.segs.flat()[0]; if (s) startNav({ lat: s[0], lon: s[1], title: `Начало: ${t.name || 'трек'}` }); } break;
     case 'mark-name': {
       const p = state.mine.find((x) => x.id === topLayer()?.markId);
@@ -759,6 +759,7 @@ function importFile(file) {
   };
   reader.readAsText(file);
 }
+const OWN_DEPTH = /(?:^|; )глубина ([\d.,]+) м$/;
 const TAG_BY_TYPE = Object.fromEntries(Object.entries(TAGS).map(([k, t]) => [t.label.toLowerCase(), k]));
 function importGpxText(text, fileName) {
   const file = { name: fileName };
@@ -782,7 +783,8 @@ function importGpxText(text, fileName) {
         const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
         if (seen.has(key)) { had += 1; continue; }
         seen.add(key);
-        state.mine.push({ id: `m${Date.now()}${nPts}${Math.random().toString(36).slice(2, 5)}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: txt(w, 'name') || 'Точка из GPX', t: Date.parse(txt(w, 'time')) || Date.now(), tag: TAG_BY_TYPE[txt(w, 'type').toLowerCase()] || 'other', trackId: null, note: txt(w, 'desc') || txt(w, 'cmt'), depth: gpxDepth(w) });
+        const about = txt(w, 'desc') || txt(w, 'cmt');
+        state.mine.push({ id: `m${Date.now()}${nPts}${Math.random().toString(36).slice(2, 5)}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: txt(w, 'name') || 'Точка из GPX', t: Date.parse(txt(w, 'time')) || Date.now(), tag: TAG_BY_TYPE[txt(w, 'type').toLowerCase()] || 'other', trackId: null, note: about.replace(OWN_DEPTH, ''), depth: gpxDepth(w) ?? (OWN_DEPTH.test(about) ? parseDepth(about.match(OWN_DEPTH)[1]) : null) });
         nPts += 1;
       }
       for (const el of [...doc.getElementsByTagName('trk'), ...doc.getElementsByTagName('rte')]) {
@@ -822,10 +824,14 @@ function importGpxText(text, fileName) {
     } catch { toast('Не удалось прочитать файл — нужен GPX или CSV', 5000); }
   }
 }
+// What else is known of my point goes into its description: any sonar shows it, and this program reads the depth back.
+function mineDesc(p) {
+  return [p.note, p.ice ? `лёд ${p.ice.cm ?? '?'} см${p.ice.kind ? `, ${p.ice.kind}` : ''}${p.ice.water ? ', вода на льду' : ''}` : '', p.depth != null ? `глубина ${p.depth} м` : ''].filter(Boolean).join('; ');
+}
 // Everything of mine in one GPX: a backup, or to carry over to a sonar / another phone.
 function backupGpx() {
   const done = trk.list.filter((t) => t !== trk.cur);
-  const desc = (p) => [p.note, p.ice ? `лёд ${p.ice.cm ?? '?'} см${p.ice.kind ? `, ${p.ice.kind}` : ''}${p.ice.water ? ', вода на льду' : ''}` : '', p.depth != null ? `глубина ${p.depth} м` : ''].filter(Boolean).join('; ');
+  const desc = mineDesc;
   const wpts = state.mine.map((p) => `<wpt lat="${p.lat}" lon="${p.lon}">${p.t ? `<time>${new Date(p.t).toISOString()}</time>` : ''}<name>${xmlEsc(p.name)}</name>${desc(p) ? `<desc>${xmlEsc(desc(p))}</desc>` : ''}<type>${xmlEsc((TAGS[p.tag] || TAGS.other).label)}</type></wpt>`).join('\n');
   const trks = done.map((t) => `<trk><name>${xmlEsc(t.name || defaultTrackName(t))}</name>\n${t.segs.filter((sg) => sg.length).map((sg) => `<trkseg>\n${sg.map((p) => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] ? `<time>${new Date(p[2]).toISOString()}</time>` : ''}</trkpt>`).join('\n')}\n</trkseg>`).join('\n')}\n</trk>`).join('\n');
   shareFile(`ladoga_moe_${fileStamp()}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="ladoga-fishing-map" xmlns="http://www.topografix.com/GPX/1/1">\n${wpts}\n${trks}\n</gpx>\n`);

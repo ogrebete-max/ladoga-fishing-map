@@ -130,6 +130,14 @@ function closeAll() {
   ui.closingAll = true;
   closeLayers(n);
 }
+// The card and its menu go, the page under them stays: a point deleted from «Моё» used to throw one out to the map.
+function closeOverPage() {
+  let n = 0;
+  for (let i = ui.stack.length - 1; i >= 0 && !['nav', 'page'].includes(ui.stack[i].kind); i -= 1) n += 1;
+  if (n) closeLayers(n);
+}
+// A new name shows at once in the card and in the menu over it, not after they are opened again.
+function retitle(item, name) { ui.stack.forEach((l) => { if (l.key === item || l.item === item) l.title = name; }); }
 function dropTop() { popLayer(); syncChrome(); }
 function reattach(layer) { layer.attached = true; history.pushState({ l: attachedCount() }, '', baseUrl()); syncChrome(); }
 window.addEventListener('popstate', (e) => {
@@ -318,9 +326,10 @@ function updateMoreToggle() {
 // Drag the head: up — details, down — shorter, down again — closed.
 (() => {
   const head = $('#cardHead');
-  let drag = null;
+  let drag = null, dragged = false;
   head.addEventListener('pointerdown', (e) => {
     if (!isCompact() || e.target.closest('button')) return;
+    dragged = false;
     drag = { y0: e.clientY, t0: performance.now(), id: e.pointerId };
     head.setPointerCapture(e.pointerId);
   });
@@ -335,10 +344,17 @@ function updateMoreToggle() {
     drag = null;
     $('#card').style.transform = '';
     const full = $('#card').dataset.size === 'full';
-    if (dy < -40 || v < -0.3) setCardSize('full');
-    else if (dy > 40 || v > 0.3) { if (full) setCardSize('short'); else closeTop(); }
-    else if (Math.abs(dy) < 6) toggleCardSize();
+    // A flick is quick and at least 16 px long: a finger that trembled in a tap closed the card.
+    dragged = Math.abs(dy) >= 8;
+    if (dy < -40 || (dy < -16 && v < -0.3)) setCardSize('full');
+    else if (dy > 40 || (dy > 16 && v > 0.3)) { if (full) setCardSize('short'); else closeTop(); }
   };
+  // The tap itself on «click», not on the lifted finger: the card had shrunk by then, and the click that follows fell on
+  // the map under it and closed the card for good (25.12.2026).
+  head.addEventListener('click', (e) => {
+    if (!isCompact() || e.target.closest('button') || dragged) return;
+    toggleCardSize();
+  });
   head.addEventListener('pointerup', end);
   head.addEventListener('pointercancel', () => { drag = null; $('#card').style.transform = ''; });
   new ResizeObserver(() => {
@@ -625,7 +641,8 @@ document.addEventListener('keydown', (e) => {
   const field = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
   // Enter: the first thing found; «Сохранить» of a sheet with one line to fill in.
   if ((e.key === 'Enter' || e.code === 'Enter') && !e.isComposing && field?.matches('input[type="search"], input[type="text"]') && field.closest('#modal')) {
-    const go = field.id === 'searchInput' ? $('#searchResults [data-search]') : $('#modalFoot .btn:not(.ghost):not(.danger)');
+    // One letter finds nothing: the list then shows districts, and Enter took the first of them.
+    const go = field.id === 'searchInput' ? (field.value.trim().length > 1 ? $('#searchResults [data-search]') : null) : $('#modalFoot .btn:not(.ghost):not(.danger)');
     if (go && field.value) { e.preventDefault(); go.click(); }
     return;
   }
