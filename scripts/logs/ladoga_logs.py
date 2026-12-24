@@ -18,7 +18,10 @@ only to its state directory, one folder per app:
   GET  /ladoga/api/stats?key=…&days=7 | /applog/stats?key=…   → the page «Кто чем пользуется» (Russian)
   GET  …/health                                      → ok
 
-Files older than KEEP_DAYS are deleted. Python 3.8+ standard library only.
+Files older than KEEP_DAYS are deleted. The disk is shared with other programs (the licences of «Голосовой блокнот», the
+club of «СПб Топливо»), and the address is open to everyone, so there is a ceiling: on all the logs, on one app, on
+one sender in a day, and nothing is written while the disk is short of space (24.12.2026). Then the answer is 507:
+the apps keep their lines and send them later. Python 3.8+ standard library only.
 
     ladoga_logs.py --dir /var/lib/ladoga-logs [--port 8791]
 """
@@ -26,9 +29,11 @@ import argparse
 import collections
 import html
 import json
+import math
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -41,13 +46,20 @@ MAX_LOG_BYTES = 512 * 1024
 MAX_REPORT_BYTES = 1024 * 1024
 MAX_EVENTS = 600
 RATE_PER_MIN = 60
+MB = 1024 * 1024
+MAX_TOTAL = 400 * MB          # all the logs together (27 MB in the first three months)
+MAX_APP = 150 * MB            # one app: a flood into one does not stop the others
+MAX_CLIENT_DAY = 20 * MB      # one address in a day (kept in memory only)
+MIN_FREE = 800 * MB           # less than this free on the disk: nothing is written
+MAX_THREADS = 48
 ID_RE = re.compile(r"^[a-z0-9]{4,40}$")
-APP_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,19}$")
 MSK = timezone(timedelta(hours=3))
 _lock = threading.Lock()
 _hits = {}
 
 APP_NAMES = {"ladoga": "Ладога · рыболовная карта", "fuel": "СПб Топливо"}
+# Whose logs are taken. Any other name is 404: before, each made-up name got a folder on the disk.
+APPS = {"ladoga", "fuel", "voicenotes", "au"}
 # What a tap's «what» means, for the page (site/log.js records data-act / data-page / id of the element).
 LABELS = {
     "today": "раздел «Сегодня»", "map": "раздел «Карта»", "guide": "раздел «Справочник»", "me": "раздел «Я»", "rules": "правила",
@@ -135,10 +147,19 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def good_time(t):
+    """Milliseconds of a real day. One event with t = 1e30 broke the stats page of every app until it got old."""
+    return isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and 0 <= t < 4e12
+
+
+def no_constant(name):
+    raise ValueError(f"{name} is not JSON")
+
+
 def clean_events(events):
     out = []
     for ev in events[:MAX_EVENTS]:
-        if not isinstance(ev, dict) or not isinstance(ev.get("e"), str) or not isinstance(ev.get("t"), (int, float)):
+        if not isinstance(ev, dict) or not isinstance(ev.get("e"), str) or not good_time(ev.get("t")):
             continue
         item = {}
         for k, v in list(ev.items())[:24]:
@@ -160,7 +181,7 @@ def clean_batch(obj):
         return None
     return {"iid": iid, "sid": sid, "app": str(obj.get("app") or "")[:12], "ua": str(obj.get("ua") or "")[:200],
             "who": re.sub(r"[\x00-\x1f<>]", "", str(obj.get("who") or ""))[:40],
-            "sent": obj.get("sent") if isinstance(obj.get("sent"), (int, float)) else None,
+            "sent": obj.get("sent") if good_time(obj.get("sent")) else None,
             "events": clean_events(obj["events"])}
 
 
@@ -177,6 +198,45 @@ def rate_ok(key):
             for k in [k for k, v in _hits.items() if not v or now - v[-1] > 60]:
                 _hits.pop(k, None)
     return True
+
+
+class Room:
+    """How much the logs take: counted from the disk at the start and at every pruning, added up in between."""
+    def __init__(self, root):
+        self.root, self.apps, self.clients, self.day = root, {}, {}, ""
+        self.count()
+
+    def count(self):
+        apps = {}
+        for app in APPS:
+            n = 0
+            for base, _dirs, files in os.walk(os.path.join(self.root, app)):
+                for f in files:
+                    try:
+                        n += os.path.getsize(os.path.join(base, f))
+                    except OSError:
+                        pass
+            apps[app] = n
+        with _lock:
+            self.apps = apps
+
+    def take(self, app, client, n):
+        """Is there room for n more bytes? If so they are counted."""
+        try:
+            if shutil.disk_usage(self.root).free < MIN_FREE + n:
+                return False
+        except OSError:
+            return False
+        today = f"{utcnow():%Y-%m-%d}"
+        with _lock:
+            if self.day != today:
+                self.day, self.clients = today, {}
+            if (sum(self.apps.values()) + n > MAX_TOTAL or self.apps.get(app, 0) + n > MAX_APP
+                    or self.clients.get(client, 0) + n > MAX_CLIENT_DAY):
+                return False
+            self.apps[app] = self.apps.get(app, 0) + n
+            self.clients[client] = self.clients.get(client, 0) + n
+        return True
 
 
 def append_line(path, obj):
@@ -206,7 +266,7 @@ def route(path):
     if len(parts) >= 2 and parts[0] == "applog":
         if len(parts) == 2 and parts[1] in ("stats", "health"):
             return None, parts[1]
-        if len(parts) >= 3 and APP_RE.match(parts[1]):
+        if len(parts) >= 3 and parts[1] in APPS:
             return parts[1], parts[2]
     return None, None
 
@@ -259,7 +319,7 @@ def read_app(root, app, days):
 def fmt_t(ms):
     try:
         return datetime.fromtimestamp(ms / 1000, MSK).strftime("%d.%m %H:%M")
-    except (TypeError, ValueError, OSError):
+    except (TypeError, ValueError, OSError, OverflowError):
         return ""
 
 
@@ -312,7 +372,7 @@ def app_stats(batches):
 
 def render_stats(root, days):
     e = html.escape
-    apps = sorted(a for a in os.listdir(root) if os.path.isdir(os.path.join(root, a)) and APP_RE.match(a)) if os.path.isdir(root) else []
+    apps = sorted(a for a in os.listdir(root) if os.path.isdir(os.path.join(root, a)) and a in APPS) if os.path.isdir(root) else []
     out = [f"<h1>Кто чем пользуется</h1><p class=m>За {days} дн. · обновлено {utcnow().astimezone(MSK):%d.%m.%Y %H:%M} · "
            f"<a href='?key={{KEY}}&days=1'>сутки</a> · <a href='?key={{KEY}}&days=7'>неделя</a> · <a href='?key={{KEY}}&days=30'>месяц</a></p>"]
     if not apps:
@@ -374,6 +434,8 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ladoga-logs/2"
     root = "."
     key = ""
+    room = None
+    timeout = 20  # a request that never ends let its thread hang for good
 
     def log_message(self, fmt, *args):  # no access log: it would hold the addresses
         pass
@@ -430,8 +492,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(413 if size > limit else 400, cors=True)
             return
         try:
-            obj = json.loads(self.rfile.read(size).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+            obj = json.loads(self.rfile.read(size).decode("utf-8"), parse_constant=no_constant)
+        except (ValueError, UnicodeDecodeError, RecursionError):
             self._send(400, cors=True)
             return
         batch = clean_batch(obj)
@@ -441,6 +503,9 @@ class Handler(BaseHTTPRequestHandler):
         now = utcnow()
         batch["rt"] = now.isoformat(timespec="seconds")
         base = os.path.join(self.root, app)
+        if not self.room.take(app, client, size * (1 if kind == "log" else 2)):  # a report is written with indents
+            self._send(507, cors=True)
+            return
         if kind == "log":
             append_line(os.path.join(base, f"{now:%Y-%m-%d}.jsonl"), batch)
         else:
@@ -454,6 +519,28 @@ class Handler(BaseHTTPRequestHandler):
             append_line(os.path.join(base, "reports.jsonl"), {"rt": batch["rt"], "iid": batch["iid"], "who": batch["who"], "app": batch["app"],
                                                               "file": name, "text": batch["text"][:300]})
         self._send(204, cors=True)
+
+
+class Server(ThreadingHTTPServer):
+    """Not more than MAX_THREADS requests at a time: the next is closed, the app sends it again later."""
+    daemon_threads = True
+    slots = threading.BoundedSemaphore(MAX_THREADS)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def main():
@@ -472,14 +559,15 @@ def main():
         Handler.key = fh.read().strip()
     Handler.root = args.dir
     prune(args.dir)
+    Handler.room = Room(args.dir)
 
     def pruner():
         while True:
             time.sleep(6 * 3600)
             prune(args.dir)
+            Handler.room.count()
     threading.Thread(target=pruner, daemon=True).start()
-    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
-    httpd.daemon_threads = True
+    httpd = Server((args.host, args.port), Handler)
     print(f"ladoga-logs on {args.host}:{args.port}, writing to {args.dir}", flush=True)
     httpd.serve_forever()
 

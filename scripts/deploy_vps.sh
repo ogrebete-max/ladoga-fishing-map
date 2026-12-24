@@ -102,7 +102,18 @@ if [[ -f "$SRC/scripts/logs/ladoga-logs.service" ]]; then
   fi
   systemctl enable --quiet ladoga-logs.service
   if [[ "$(receiver)" != "$receiver_before" ]] || ! systemctl is-active --quiet ladoga-logs.service; then
+    # The new code first proves itself on another port: a broken one would stop the logs of «Голосовой блокнот» and
+    # «СПб Топливо» too. While it does not answer, the old one goes on working.
+    probe="$(mktemp -d)"; chown ladoga-live "$probe"
+    runuser -u ladoga-live -- env PYTHONDONTWRITEBYTECODE=1 timeout 20 python3 "$SRC/scripts/logs/ladoga_logs.py" --dir "$probe" --port 18791 >/dev/null 2>&1 &
+    good=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 1; [[ "$(curl -s -m 2 http://127.0.0.1:18791/applog/health || true)" == ok ]] && { good=1; break; }; done
+    wait || true
+    rm -rf "$probe"
+    [[ -n "$good" ]] || { echo "log receiver: THE NEW CODE DOES NOT START — not restarted, the old one goes on"; exit 1; }
     systemctl restart ladoga-logs.service
+    for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 1; [[ "$(curl -s -m 2 http://127.0.0.1:8791/applog/health || true)" == ok ]] && break; done
+    [[ "$(curl -s -m 2 http://127.0.0.1:8791/applog/health || true)" == ok ]] || { echo "log receiver: NO ANSWER after the restart"; exit 1; }
     echo "log receiver: restarted (new code), $(systemctl is-active ladoga-logs.service)"
   else
     echo "log receiver: unchanged, not restarted"

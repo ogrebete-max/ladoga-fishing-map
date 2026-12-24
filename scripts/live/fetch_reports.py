@@ -832,7 +832,7 @@ def collect_notices(ctx, targets):
             items = [] if resp.status == 304 else notice_items(t, resp)
             inc = re.compile(t["include"], re.I) if t.get("include") else None
             exc = re.compile(t["exclude"], re.I) if t.get("exclude") else None
-        except (FetchError, ValueError, re.error, KeyError, ET_ERRORS) as e:
+        except (FetchError, ValueError, re.error, KeyError) + ET_ERRORS as e:
             msg = trim(f"{type(e).__name__}: {e}" if not isinstance(e, FetchError) else str(e), 200)
             ts.update(error=msg)
             errors[tid] = msg
