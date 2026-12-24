@@ -211,6 +211,17 @@ with sync_playwright() as pw:
         page.evaluate("state.fresh = {}")
         got = page.evaluate(FC, {"wind": 2, "dir": 180})
         check(got["word"] == "Навигация закрыта", "a calm day of November is not «Можно выходить»", got["word"])
+        print("10. Bans on going out onto the ice")
+        ban = lambda place, date, title: {"topic": "ice", "place": place, "date": date, "title": title, "url": "https://a.example/1"}
+        some = [ban("Паша", "2026-11-24", "О временном запрете выхода граждан на ледовое покрытие"),
+                ban("Кобона", "2026-11-24", "О запрете выхода граждан на лёд и отмене постановления прошлого года"),
+                ban("Иссад", "2026-11-24", "О запрете выхода на лёд"),
+                ban("Иссад", "2027-03-01", "О признании утратившим силу постановления «О запрете выхода на лёд»"),
+                ban("Волхов", "2026-03-20", "О запрете выхода на лёд"), ban("Свирица", "2026-12-01", "О проверке льда на катке")]
+        q = "([list, day]) => { state.fresh = { notices: list }; return iceBans(new Date(day + 'T12:00')).map((n) => n.place); }"
+        for day, want in (("2027-03-05", ["Кобона", "Паша"]), ("2027-07-01", []), ("2027-11-10", [])):
+            got = page.evaluate(q, [some, day])
+            check(got == want, f"{day}: in force {want}", got)
         ctx.close()
     b.close()
 

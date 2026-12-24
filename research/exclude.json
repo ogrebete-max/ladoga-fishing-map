@@ -1,6 +1,7 @@
 {
-  "note": "Records to drop from the map even if a source lists them (url → reason).",
-  "urls": {
-    "https://ru.fishermap.org/location/20307/": "8,5 км от Ладоги вглубь суши (у р. Сарья) — не акватория"
-  }
+ "note": "Records to drop from the map even if a source lists them (url → reason).",
+ "urls": {
+  "https://ru.fishermap.org/location/20307/": "8,5 км от Ладоги вглубь суши (у р. Сарья) — не акватория",
+  "http://wikimapia.org/30736921/ru/": "База «Веселый Роджер» теперь «Порт Кобона», есть в points_2612.json с точным местом"
+ }
 }

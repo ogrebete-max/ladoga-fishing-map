@@ -752,6 +752,20 @@ class SelfUpdate(unittest.TestCase):
         kept = fr.cap_notices([ban] + news)
         self.assertEqual((len(kept), kept[-1]), (fr.KEEP_NOTICES + 1, ban))
 
+    def test_no_site_is_starved(self):
+        """Time for one site a run: the next run begins with the one that was left out, not with the first again."""
+        targets = [{"id": k, "url": f"https://{k}.example/rss", "type": "rss", "every_days": 0} for k in "ab"]
+        rss = b"<rss><channel></channel></rss>"
+        state, seen = {}, []
+        for run in range(4):
+            http = FakeHttp({t["url"]: rss for t in targets})
+            ctx = fr.Ctx(at(2026, 12, 20 + run), state, http, fr.Store({}, {}, fr.Known(), D("2026-12-24")), True, 1e12,
+                         D("2026-11-01"), lambda *_: None)
+            ctx.time_left = lambda http=http: 0 if http.urls else 100
+            fr.collect_notices(ctx, targets)
+            seen += http.urls
+        self.assertEqual([u[8] for u in seen], ["a", "b", "a", "b"])
+
     def test_feed_relay_is_clean(self):
         store = fr.Store({}, {}, fr.Known(), D("2026-12-24"))
         store.merge_relay({"feed": [{"id": "tg:a/1", "date": "2026-12-20", "url": "https://t.me/a/1", "water": "<b>Ладога"},

@@ -110,7 +110,7 @@
    "topic": "ice",
    "every_days": 1,
    "max_age_days": 240,
-   "place": "Волхов",
+   "place": "Волхов (город)",
    "season": [
     10,
     11,
@@ -136,7 +136,7 @@
    "topic": "ice",
    "every_days": 1,
    "max_age_days": 240,
-   "place": "Кобона (Суховское поселение)",
+   "place": "Кобона, Леднёво, Лаврово, Чёрное",
    "season": [
     10,
     11,

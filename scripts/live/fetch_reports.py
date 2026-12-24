@@ -939,7 +939,9 @@ def collect_notices(ctx, targets):
     for n in ctx.store.notices:  # an order kept from an earlier run may tell of navigation too
         if n.get("topic") == "navigation" and n.get("date"):
             nav_note(ctx.state, rx.navigation_event(n["title"], dt.date.fromisoformat(n["date"])), n["url"], n.get("src"))
-    for t in targets:
+    # The site read longest ago goes first: when the time runs out, the ones left over open the next run. In a fixed
+    # order the last sites of the list would never be read at all.
+    for t in sorted(targets, key=lambda t: (st.get(t["id"]) or {}).get("try", 0)):
         tid = t["id"]
         ts = st.setdefault(tid, {})
         if t.get("season") and ctx.now.month not in t["season"]:

@@ -720,6 +720,7 @@ TG_SOURCES = {  # channel → canonical source name as in site/data/points.json
     "rvfisher47": "Telegram: ОКУНЕННЫЙ ДВИЖ (@rvfisher47)",
     "acclenobl": "Telegram: Аварийно-спасательная служба ЛО (t.me/acclenobl)",
     "sudakspb": "Telegram: @sudakspb",
+    "ladoga_fisher_spb": "Telegram: Рыбалка на Ладоге с аэролодкой (@ladoga_fisher_spb)",
     "gumchslo": "Telegram: МЧС Ленобласти (t.me/gumchslo)",
     "novosti_s_vodoemov": "Telegram: Новости с водоемов (ПКР)",  # aggregator: last, deduplicated against the others
 }
