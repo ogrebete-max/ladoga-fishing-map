@@ -793,7 +793,7 @@ async function loadDepthGrid() {
 }
 function gridFile(f) {
   let g = chartState.gridFiles.get(f.file);
-  if (g) return g.u ? g : null;
+  if (g && !(g.failT && Date.now() - g.failT > 30000)) return g.u ? g : null;
   g = { loading: true };
   chartState.gridFiles.set(f.file, g);
   fetch(f.file).then((r) => r.json()).then((j) => {
@@ -801,8 +801,15 @@ function gridFile(f) {
     for (let i = 0; i < u.length; i++) u[i] = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
     Object.assign(g, { ...j, data: null, u, loading: false });
     if (typeof onDepthReady === 'function') onDepthReady();
-  }).catch(() => chartState.gridFiles.delete(f.file));
+  }).catch(() => chartState.gridFiles.set(f.file, { failT: Date.now() })); // asked again in half a minute, not on every fix
   return null;
+}
+// Is there a loaded depth grid for this place at all? Without one, «no depth» says nothing about the water there.
+function gridKnown(p) {
+  return (chartState.gridIndex?.files || []).some((f) => {
+    const [[S, W], [N, E]] = f.bounds;
+    return p.lat >= S && p.lat <= N && p.lon >= W && p.lon <= E && !!gridFile(f);
+  });
 }
 function gridDepth(p) {
   const idx = chartState.gridIndex;
@@ -829,16 +836,20 @@ function gridDepth(p) {
 // The lake level against the charts' zero (their mean long-term level, +5,1 m БС): negative — the water is lower now
 // and every charted depth is that much shallower. The server brings a fresh value (data/live.json, the Волго-Балт
 // level at Сясьские Рядки); without it, the depth model's own figure for the year.
+// Set by hand it holds for a day, then the report's figure is back: a slider touched by accident switched the shoal
+// warnings off for good (24.12.2026).
+const LEVEL_HAND_MS = 24 * 3600000;
+const levelByHand = () => Number.isFinite(state.settings.levelHand) && Date.now() - (+state.settings.levelHandT || 0) < LEVEL_HAND_MS;
 function levelNow() {
   // «Уровень воды» set by hand (Слои → Глубины): a surge after a storm, a level gauge of one's own, «what if».
-  if (Number.isFinite(state.settings.levelHand)) return state.settings.levelHand;
+  if (levelByHand()) return state.settings.levelHand;
   const c = state.live?.level?.depth_correction?.m;
   if (Number.isFinite(+c) && Math.abs(c) < 3) return +c;
   return +(chartState.gridIndex?.level_2026_correction_m ?? -0.9);
 }
 // Where that figure comes from, for the small print: «Волго-Балт, Сясьские Рядки, 22.09» or «оценка на 2026 год».
 function levelSourceText() {
-  if (Number.isFinite(state.settings.levelHand)) return 'задан вручную';
+  if (levelByHand()) return 'задан вручную';
   return levelAutoText();
 }
 function levelAuto() {
@@ -1209,9 +1220,9 @@ function monthsText(arr) {
   return ms.map((m) => MONTHS[m - 1]).join(', ');
 }
 function isIceMonth(mo) {
-  const h = (state.ctx.hydro_calendar || []).find((x) => +x.month === mo);
-  if (h && h.ice) return /^\s*(лёд|лед|ледостав|становление|подл)/i.test(h.ice);
-  return [12, 1, 2, 3].includes(mo);
+  // A plain list, not the words of the calendar: «устойчивый лёд в губах» (February) was read as open water, and
+  // the simple view said «Можно выходить» in the middle of the ice (24.12.2026).
+  return [12, 1, 2, 3, 4].includes(+mo);
 }
 function methodFor(s, ice) {
   const bm = s.best_methods || {};
@@ -1713,6 +1724,11 @@ function wxNowIndex(fc) {
   const j = fc.hourly.time.findIndex((t) => t.slice(0, 13) === fc.current?.time?.slice(0, 13));
   return j < 0 ? 0 : j;
 }
+function wxCoversNow(fc) {
+  const t = fc?.hourly?.time, d = new Date(), p = (n) => String(n).padStart(2, '0');
+  if (!t?.length) return false;
+  return t.some((x) => x.slice(0, 13) === `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`);
+}
 // The hours the warnings look at: from now to 14:00 tomorrow, at least the next 12.
 function wxHorizon(fc, i0) {
   const t = fc.hourly.time;
@@ -1745,7 +1761,10 @@ function wxWarnings(wx) {
   const fc = wx.fc, h = fc.hourly, i0 = wxNowIndex(fc);
   const out = [];
   const month = new Date().getMonth() + 1;
-  const ice = isIceMonth(month) || [11, 12, 4].includes(month);
+  // November, December and April have both: ice in the bays and boats on the open water — both sets of warnings.
+  const mixed = [11, 12, 4].includes(month);
+  const ice = isIceMonth(month) || mixed;
+  if (!wxCoversNow(fc)) return out; // a saved forecast that ended before now says nothing about today
   const end = wxHorizon(fc, i0);
   const ks = Array.from({ length: end - i0 + 1 }, (_, k) => i0 + k);
   const at = (arr, k) => (arr ? arr[k] : null);
@@ -1763,7 +1782,8 @@ function wxWarnings(wx) {
       const [k0, k1] = blizzard[0];
       out.push({ level: 'warn', short: 'Метель', text: `Метель ${wxWhen(fc, i0, k0, k1)}: снег при ветре до ${max(ks.slice(k0 - i0, k1 - i0 + 1), h.wind_speed_10m)} м/с — на льду теряются ориентиры. Отметьте машину, пишите трек.` });
     }
-  } else {
+  }
+  if (!ice || mixed) {
     const windy = wxRuns(ks, (k) => h.wind_speed_10m[k] >= 8 || h.wind_gusts_10m[k] >= 13);
     if (windy.length) {
       const [k0, k1] = windy[0];
@@ -2060,7 +2080,9 @@ async function deletePacks() {
 const regionSaved = () => !!(packInfo('core')?.complete);
 
 /* ---------- SOS helpers ---------- */
-function telHref(phone) { return `tel:${String(phone).replace(/[^\d+]/g, '')}`; }
+// One number: two of them in one field («…; …») made a number that reaches nobody (24.12.2026).
+const phoneList = (phone) => String(phone || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+function telHref(phone) { return `tel:${(phoneList(phone)[0] || '').replace(/[^\d+]/g, '')}`; }
 function nearestServices(from, subs, n = 3) {
   const out = [];
   state.M.forEach((m, idx) => {

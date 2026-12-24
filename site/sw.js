@@ -1,7 +1,7 @@
 // Offline support: the app shell and data come from the cache when the lake has no signal; map tiles that
 // were viewed once are kept for later (up to TILE_MAX). On a weak signal — a request that hangs rather than
 // fails — the saved copy answers after NET_WAIT and the network one still refreshes the cache behind it.
-const VERSION = 'ladoga-v45';
+const VERSION = 'ladoga-v46';
 const SHELL = ['./', 'index.html', 'log.js', 'app.js', 'wave.js', 'content.js', 'tracks.js', 'retrace.js', 'geo.js', 'ui.js', 'simple.js', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
@@ -26,11 +26,22 @@ async function ownMatch(request, options) {
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
+// The depth grids (7 MB, not in SHELL) come over from the release before: without them the shoal warnings stopped after
+// every update until the next signal. The network copy replaces them as soon as there is one.
+async function keepDepth() {
+  const to = await caches.open(VERSION);
+  for (const name of (await caches.keys()).filter((k) => /^ladoga-v\d+$/.test(k) && k !== VERSION)) {
+    const from = await caches.open(name);
+    for (const req of await from.keys()) {
+      if (/\/data\/(depth\/|depth_grid\.json)/.test(req.url) && !(await to.match(req))) await to.put(req, await from.match(req));
+    }
+  }
+}
 self.addEventListener('activate', (event) => {
   // The region packs (ladoga-pack-*) and the saved satellite picture (ladoga-sat-*) are the user's downloads:
   // never delete them on an update. Only ladoga-… caches are deleted: without that the offline maps of «Ау»,
   // on the same address, were erased on every install and update.
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => isOwn(k)
+  event.waitUntil(keepDepth().catch(() => {}).then(() => caches.keys()).then((keys) => Promise.all(keys.filter((k) => isOwn(k)
     && k !== VERSION && k !== TILE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
@@ -81,6 +92,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     // Tile lists (only read when a region is downloaded) go straight to the network, uncached.
     if (/\.txt$/.test(url.pathname)) return;
+    // The log receiver (the owner's statistics page with its key in the address): never into a cache.
+    if (url.pathname.startsWith('/ladoga/api/')) return;
     // Chart tiles and map sheets: the saved copy first — unless the page asks for a fresh one (a region pack
     // being updated after the charts were rebuilt).
     if (/\/(tiles|overlays)\//.test(url.pathname) && !/\.json$/.test(url.pathname)) {

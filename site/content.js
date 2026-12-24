@@ -1129,12 +1129,12 @@ const levelPill = (lv) => `${lv > 0 ? '+' : lv < 0 ? '−' : ''}${fmtM(Math.abs(
 const shallowPill = (m) => (m > 0 ? `меньше ${fmtM(m)} м` : 'выкл.');
 function depthLevelHtml() {
   if (!state.ctx.depth?.grid) return '';
-  const s = state.settings, lv = levelNow(), hand = Number.isFinite(s.levelHand), sh = +s.shallowShow || 0;
+  const s = state.settings, lv = levelNow(), hand = levelByHand(), sh = +s.shallowShow || 0;
   return `<div class="card depth-level">
       <div class="lvl-row"><b>Уровень воды</b><span class="lvl-val" id="levelVal">${levelPill(lv)}</span></div>
       <input type="range" id="levelHand" min="-2.5" max="2.5" step="0.1" value="${lv}" aria-label="Уровень воды, м">
       <div class="lvl-scale small muted"><span>−2,5 м</span><span>средний</span><span>+2,5 м</span></div>
-      <p class="small muted" id="levelNote" style="margin:2px 0 0">${hand ? `Задан вручную: ${levelNote(lv)}. По сводке — ${levelPill(levelAuto())} (${esc(levelAutoText())}).` : `По сводке (${esc(levelAutoText())}): ${levelNote(lv)}.`}</p>
+      <p class="small muted" id="levelNote" style="margin:2px 0 0">${hand ? `Задан вручную на сутки: ${levelNote(lv)}. По сводке — ${levelPill(levelAuto())} (${esc(levelAutoText())}).` : `По сводке (${esc(levelAutoText())}): ${levelNote(lv)}.`}</p>
       <button type="button" class="btn small ghost" data-act="level-auto" ${hand ? '' : 'hidden'}>Вернуть уровень по сводке</button>
       <div class="lvl-row" style="margin-top:12px"><b>Мелководье</b><span class="lvl-val shallow" id="shallowVal">${shallowPill(sh)}</span></div>
       <input type="range" id="shallowShow" min="0" max="6" step="0.5" value="${sh}" aria-label="Мелководье, м">
@@ -1370,7 +1370,28 @@ function pickSearch(el) {
 }
 
 /* ---------- SOS ---------- */
+// «Где я» of the SOS sheet, written again on every fix: the place kept from before the pocket was shown as it was
+// 40 minutes and 3 km ago (24.12.2026).
+function sosWhereHtml() {
+  const me = typeof geo !== 'undefined' ? geo.me : null;
+  return `
+        <b>Где я — продиктуйте спасателям</b>
+        ${me && Date.now() - me.t > 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>Это место ${fmtDur(Date.now() - me.t)} назад.</b> Уточняю, где вы сейчас…</p>` : ''}
+        ${me ? `<div class="coord big" style="margin-top:4px">${fmtDM(me.lat, me.lon)}</div>
+          <div class="coord">${fmtDec(me.lat, me.lon)} · точность ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
+          <div style="margin-top:4px"><b>${esc(sectorName(me))}</b>; до Новой Ладоги ${fmtDist(distM(me, { lat: 60.1037, lon: 32.294 }))}</div>
+          <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-copy">${ic('content-copy')}Скопировать</button><button type="button" class="btn ghost" data-act="sos-share">${ic('share')}Отправить координаты</button></div>`
+        : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>`}`;
+}
+let sosDrawnT = 0;
+function sosRefresh() {
+  const el = $('#sosWhere');
+  if (!el || Date.now() - sosDrawnT < 2000) return;
+  sosDrawnT = Date.now();
+  el.innerHTML = sosWhereHtml();
+}
 function openSos() {
+  if (geo.me || store.get('ladoga-geo-on', false)) geoStart({});
   const pr = state.ctx.practical || {};
   const em = pr.emergency || {};
   const phones = em.phones || [{ name: 'Единый номер экстренных служб', phone: '112' }];
@@ -1385,16 +1406,9 @@ function openSos() {
       <a class="btn sos-call" href="tel:112">${ic('phone-in-talk')}Позвонить 112</a>
       <p class="small muted">112 работает без SIM-карты и без денег на счёте, через любую сеть, которая ловит.</p>
       <button type="button" class="btn danger" data-act="mob" style="width:100%">${ic('warning')}Человек за бортом — вести назад к месту</button>
-      <div class="card">
-        <b>Где я — продиктуйте спасателям</b>
-        ${me ? `<div class="coord big" style="margin-top:4px">${fmtDM(me.lat, me.lon)}</div>
-          <div class="coord">${fmtDec(me.lat, me.lon)} · точность ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
-          <div style="margin-top:4px"><b>${esc(sectorName(me))}</b>; до Новой Ладоги ${fmtDist(distM(me, { lat: 60.1037, lon: 32.294 }))}</div>
-          <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-copy">${ic('content-copy')}Скопировать</button><button type="button" class="btn ghost" data-act="sos-share">${ic('share')}Отправить координаты</button></div>`
-        : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>`}
-      </div>
+      <div class="card" id="sosWhere">${sosWhereHtml()}</div>
       <h3>Телефоны</h3>
-      ${phones.map((p) => `<a class="phone-row" href="${esc(telHref(p.phone))}"><b>${esc(p.phone)}</b><span>${esc(p.name || '')}</span></a>`).join('')}
+      ${phones.flatMap((p) => phoneList(p.phone).map((one) => `<a class="phone-row" href="${esc(telHref(one))}"><b>${esc(one)}</b><span>${esc(p.name || '')}</span></a>`)).join('')}
       ${(em.what_to_do || []).length ? `<h3>Что делать</h3>${em.what_to_do.map((w, i) => `<details class="card small" ${i === 0 ? 'open' : ''}><summary>${esc(w.title)}</summary><p>${esc(w.text)}</p></details>`).join('')}` : ''}
       ${rescue.length ? `<h3>Спасатели рядом</h3>${rescue.map((s) => `<div class="card small"><b>${esc(s.title)}</b> · ${fmtDist(s.d)}<br>${esc(s.comment)}<div class="btns" style="margin-bottom:0"><a class="btn small ghost" href="${esc(yandexRoute(s))}" target="_blank" rel="noopener">${ic('directions-car')}Маршрут</a></div></div>`).join('')}` : ''}
       ${hosp.length ? `<h3>Больницы</h3>${hosp.map((s) => `<div class="card small"><b>${esc(s.title)}</b> · ${fmtDist(s.d)}<br>${esc(s.comment)}<div class="btns" style="margin-bottom:0"><a class="btn small ghost" href="${esc(yandexRoute(s))}" target="_blank" rel="noopener">${ic('directions-car')}Маршрут</a></div></div>`).join('')}` : ''}
@@ -1625,7 +1639,7 @@ function handleAction(act, el) {
     case 'locate-retry': closeTop(); geoRestart(); break;
     case 'geo-off': geoStop(); store.set('ladoga-geo-on', false); toast('Геопозиция выключена'); break;
     case 'ios-geo-help': showLocationHelp('ios-once'); break;
-    case 'level-auto': state.settings.levelHand = null; saveSettings(); shallowRefresh(0); refreshLayersSheet(); onDepthReady(); break;
+    case 'level-auto': state.settings.levelHand = null; saveSettings(); renderChips(); shallowRefresh(0); refreshLayersSheet(); onDepthReady(); break;
     case 'voice-test': unlockAudio(); say('Через 60 метров налево. Впереди мелко: полтора метра. Вы на месте', { force: true, test: true }); break;
     case 'icez-show': {
       state.overlays.iceZones = true; store.set('ladoga-icez-hand', true); applyOverlays();
@@ -1655,7 +1669,7 @@ function handleAction(act, el) {
       break;
     }
     case 'this-month': state.f.months = new Set([new Date().getMonth() + 1]); render(); refreshLayersSheet(); break;
-    case 'filters-reset': resetFilters(); refreshLayersSheet(); break;
+    case 'filters-reset': resetFilters(); if (levelByHand()) { state.settings.levelHand = null; saveSettings(); shallowRefresh(0); onDepthReady(); } renderChips(); refreshLayersSheet(); break;
     case 'preset': applyPreset(d.preset); break;
     case 'depth-help': openDepthHelp(); break;
     case 'sat-prev': satShift(-1); break;
@@ -1757,10 +1771,11 @@ function onContentInput(e) {
   } else if (t.id === 'levelHand' || t.id === 'shallowShow') {
     const v = Math.round(+t.value * 10) / 10;
     if (t.id === 'levelHand') {
-      state.settings.levelHand = v;
+      state.settings.levelHand = v; state.settings.levelHandT = Date.now();
+      renderChips();
       $('#levelVal') && ($('#levelVal').textContent = levelPill(v));
       $('[data-act="level-auto"]')?.removeAttribute('hidden');
-      $('#levelNote') && ($('#levelNote').textContent = `Задан вручную: ${levelNote(v)}. По сводке — ${levelPill(levelAuto())} (${levelAutoText()}).`);
+      $('#levelNote') && ($('#levelNote').textContent = `Задан вручную на сутки: ${levelNote(v)}. По сводке — ${levelPill(levelAuto())} (${levelAutoText()}).`);
     } else {
       state.settings.shallowShow = v;
       $('#shallowVal') && ($('#shallowVal').textContent = shallowPill(v));

@@ -64,6 +64,10 @@ function dayVerdict() {
   let level = v ? v.level : null;
   if (danger) level = 2;
   else if (warn) level = Math.max(level ?? 1, 1);
+  if (level === 0 && now - (state.wx.at || 0) > 12 * 3600000) { // an old forecast never says «можно»
+    d.level = null; d.word = 'Прогноз старый'; d.short = `${fmtDur(now - state.wx.at).replace(/ \d+ мин$/, '')} назад`;
+    return d;
+  }
   d.level = level;
   d.wind = `${rumb(o.dir)} ${o.wind} м/с${o.gust >= o.wind + 3 ? `, порывы ${o.gust}` : ''}`;
   d.word = level == null ? 'Можно ли выходить?' : ['Можно выходить', 'Осторожно', 'Лучше не выходить'][level];
@@ -129,12 +133,18 @@ function whereHtml() {
   const mine = state.mine.filter((m) => m.lat != null).map((m) => ({ m, d: distM(p, m) })).sort((a, b) => a.d - b.d).slice(0, 5);
   const launches = ice ? [] : state.M.map((m, idx) => ({ m, idx })).filter((x) => x.m.kind === 'launch')
     .map((x) => ({ ...x, d: distM(p, x.m) })).sort((a, b) => a.d - b.d).slice(0, 3);
+  const iceBad = (z) => {
+    if (!ice) return '';
+    const [lat, lon] = zoneAnchor(z), hit = (state.ctx.ice_zones || []).find((q) => distM({ lat, lon }, q) <= q.r);
+    return hit ? Object.keys(hit.causes || {}).map((k) => ICE_CAUSE[k]).filter(Boolean).join(', ') : '';
+  };
   return `
+    ${ice ? `<div class="card small warn-card">${ic('warning')} <b>Лёд здесь никто не проверял.</b> Это места, где рыба бывает в этом месяце, а не разрешение идти. Смотрите лёд сами, пешнёй.</div>` : ''}
     ${gps ? '' : `<div class="card small warn-card">GPS не включён — расстояния от середины карты. <button type="button" class="btn small ghost" data-act="where-gps">${ic('my-location')}Где я</button></div>`}
     <h3 style="margin-top:4px">Где клюёт в ${MONTHS_IN[mo - 1]} — ближе всего</h3>
     ${zones.length ? zones.map((x) => whereRow({
     title: esc(x.z.name || 'Район'),
-    sub: `${fmtDist(x.d)} · ловят: ${x.open.slice(0, 3).map((s) => esc(shortName(s).toLowerCase())).join(', ')}${x.z.depth_m ? ` · глубины ${esc(x.z.depth_m)} м` : ''}`,
+    sub: `${fmtDist(x.d)} · ловят: ${x.open.slice(0, 3).map((s) => esc(shortName(s).toLowerCase())).join(', ')}${x.z.depth_m ? ` · глубины ${esc(x.z.depth_m)} м` : ''}${iceBad(x.z) ? `<br><b class="v-bad">Опасный лёд: ${esc(iceBad(x.z))}</b>` : ''}`,
     act: 'place-nav', attrs: `data-zone="${x.i}"`, mapAct: 'where-place-show', mapAttrs: `data-zone="${x.i}"`,
   })).join('') : '<p class="small muted">В этом месяце в районах из справочника рыбу не ловят (нерест, запреты).</p>'}
     ${mine.length ? `<h3>Мои места</h3>${mine.map((x) => whereRow({ title: esc(x.m.name || 'Моя точка'), sub: fmtDist(x.d), act: 'mine-nav', attrs: `data-id="${esc(x.m.id)}"` })).join('')}` : ''}
