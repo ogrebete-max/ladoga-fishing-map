@@ -3666,7 +3666,7 @@
   },
   {
    "latitude": 60.16,
-   "longitude": 32.34833,
+   "longitude": 32.34608,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -3682,11 +3682,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°9,6' N, 32°20,9' E",
-   "area": "core"
+   "area": "core",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.10333,
-   "longitude": 32.31833,
+   "longitude": 32.31608,
    "kind": "hazard",
    "confidence_class": "C",
    "coord_precision_m": 200,
@@ -3702,11 +3703,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°6,2' N, 32°19,1' E",
-   "area": "core"
+   "area": "core",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.16333,
-   "longitude": 32.455,
+   "longitude": 32.45275,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -3722,7 +3724,8 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°9,8' N, 32°27,3' E",
-   "area": "core"
+   "area": "core",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.29098,
@@ -3806,7 +3809,7 @@
   },
   {
    "latitude": 60.53833,
-   "longitude": 32.62667,
+   "longitude": 32.62442,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 200,
@@ -3822,11 +3825,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°32,3' N, 32°37,6' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.56498,
-   "longitude": 32.62667,
+   "longitude": 32.62442,
    "kind": "structure",
    "confidence_class": "C",
    "coord_precision_m": 2960,
@@ -3842,11 +3846,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "1,6 мили к N от: мыс Стороженский 60°32,3' N, 32°37,6' E (лоция); Wikimapia 37772592: 60.57143, 32.61494",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.55499,
-   "longitude": 32.62667,
+   "longitude": 32.62442,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 650,
@@ -3862,11 +3867,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "1,0 мили к N от: мыс Стороженский 60°32,3' N, 32°37,6' E (лоция); Wikimapia 30792699: 60.55463, 32.63090; Wikimapia 36541678: 60.55471, 32.63088; ГКГН 0211793: 60.5500, 32.6333",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.60756,
-   "longitude": 32.56823,
+   "longitude": 32.56598,
    "kind": "structure",
    "confidence_class": "C",
    "coord_precision_m": 1920,
@@ -3882,11 +3888,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "4,5 мили к NNW от: мыс Стороженский 60°32,3' N, 32°37,6' E (лоция); Wikimapia 37772596: 60.60545, 32.55968; ГКГН 0211791: 60.6000, 32.5667",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.535,
-   "longitude": 32.71333,
+   "longitude": 32.71108,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -3902,11 +3909,12 @@
    "source_url": "https://web.archive.org/web/20210928201258/http://rivermaps.ru/doc/ladoga/ladoga-11.htm",
    "source_id": "",
    "raw_coordinate_text": "60°32,1' N, 32°42,8' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.7,
-   "longitude": 32.83333,
+   "longitude": 32.83108,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 1000,
@@ -3922,11 +3930,12 @@
    "source_url": "https://web.archive.org/web/20201122172937/http://rivermaps.ru/doc/ladoga/ladoga-7.htm",
    "source_id": "",
    "raw_coordinate_text": "60°42' N, 32°50' E; Wikimapia 20419427: 60.70486, 32.84320",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.70883,
-   "longitude": 32.81528,
+   "longitude": 32.81303,
    "kind": "structure",
    "confidence_class": "C",
    "coord_precision_m": 1390,
@@ -3942,11 +3951,12 @@
    "source_url": "https://web.archive.org/web/20201122172937/http://rivermaps.ru/doc/ladoga/ladoga-7.htm",
    "source_id": "",
    "raw_coordinate_text": "7,5 кбт к NW от: мыс Габанов 60°42' N, 32°50' E (лоция)",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.71077,
-   "longitude": 32.82421,
+   "longitude": 32.82196,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 1340,
@@ -3962,11 +3972,12 @@
    "source_url": "https://web.archive.org/web/20201122172937/http://rivermaps.ru/doc/ladoga/ladoga-7.htm",
    "source_id": "",
    "raw_coordinate_text": "7 кбт к NNW от: мыс Габанов 60°42' N, 32°50' E (лоция)",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.75539,
-   "longitude": 32.78637,
+   "longitude": 32.78412,
    "kind": "structure",
    "confidence_class": "C",
    "coord_precision_m": 2390,
@@ -3982,11 +3993,12 @@
    "source_url": "https://web.archive.org/web/20201122172937/http://rivermaps.ru/doc/ladoga/ladoga-7.htm",
    "source_id": "",
    "raw_coordinate_text": "3,6 мили к NNW от: мыс Габанов 60°42' N, 32°50' E (лоция)",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.01667,
-   "longitude": 31.245,
+   "longitude": 31.24275,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4002,11 +4014,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°1,0' N, 31°14,7' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.07833,
-   "longitude": 31.235,
+   "longitude": 31.23275,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4022,11 +4035,12 @@
    "source_url": "https://web.archive.org/web/20210928201258/http://rivermaps.ru/doc/ladoga/ladoga-11.htm",
    "source_id": "",
    "raw_coordinate_text": "60°4,7' N, 31°14,1' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.04333,
-   "longitude": 31.25333,
+   "longitude": 31.25108,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4042,11 +4056,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°2,6' N, 31°15,2' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.04333,
-   "longitude": 31.245,
+   "longitude": 31.24275,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4062,11 +4077,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°2,6' N, 31°14,7' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.23667,
-   "longitude": 31.27667,
+   "longitude": 31.27442,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4082,11 +4098,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°14,2' N, 31°16,6' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.645,
-   "longitude": 32.68167,
+   "longitude": 32.67942,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 120,
@@ -4102,11 +4119,12 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°38,7' N, 32°40,9' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.01667,
-   "longitude": 31.2,
+   "longitude": 31.19775,
    "kind": "landmark",
    "confidence_class": "C",
    "coord_precision_m": 1000,
@@ -4122,7 +4140,8 @@
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
    "source_id": "",
    "raw_coordinate_text": "60°1' N, 31°12' E",
-   "area": "extended"
+   "area": "extended",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "latitude": 60.07303,
@@ -7292,71 +7311,138 @@
    "coords": [
     [
      60.01667,
-     31.245
+     31.24275
     ],
     [
-     59.9768,
-     31.07844
+     59.982914,
+     31.104996
     ],
     [
-     59.96437,
-     31.06588
+     59.977246,
+     31.08062
     ],
     [
-     59.95748,
-     31.05217
+     59.976559,
+     31.078817
     ],
     [
-     59.9545,
-     31.03221
+     59.975227,
+     31.076972
     ],
     [
-     59.93844,
-     31.02186
+     59.96698,
+     31.068389
     ],
     [
-     59.93613,
-     31.00416
+     59.957765,
+     31.051437
+    ],
+    [
+     59.955922,
+     31.039972
+    ],
+    [
+     59.955148,
+     31.036324
+    ],
+    [
+     59.954375,
+     31.033663
+    ],
+    [
+     59.952441,
+     31.030745
+    ],
+    [
+     59.944317,
+     31.02508
+    ],
+    [
+     59.942641,
+     31.023879
+    ],
+    [
+     59.941415,
+     31.022162
+    ],
+    [
+     59.939911,
+     31.019158
+    ],
+    [
+     59.939309,
+     31.016583
+    ],
+    [
+     59.938148,
+     31.008
     ]
    ],
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
-   "note": "Колена построены как пересечения створных линий; створные знаки взяты из OSM (seamark beacon с description), начало — светящий буй Бугровский 60°01,0' N 31°14,7' E по лоции; точность ~100–300 м. Длина 9 миль, наименьшая глубина 4 м, ширина по дну 85 м."
+   "note": "Ось снята со створных линий карты ГУНиО 28070 (1:10 000); точность ~25 м. По лоции длина 9 миль, наименьшая глубина 4 м, ширина по дну 85 м. Буи переставляют.",
+   "channel": {
+    "depth_m": 4,
+    "half_width_m": 40
+   },
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Фарватер в р. Волхов (через бар, к гавани Новая Ладога)",
    "kind": "fairway",
    "coords": [
     [
-     60.16,
-     32.34833
+     60.160078,
+     32.346071
     ],
     [
-     60.12925,
-     32.33328
+     60.129231,
+     32.331178
     ],
     [
-     60.10603,
-     32.32904
+     60.107657,
+     32.327359
+    ],
+    [
+     60.103508,
+     32.322166
     ]
    ],
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
-   "note": "От светящего буя Волховский 1,9 мили по Волховскому озерному створу (193,7°), далее по речному створу (185,2°); длина канала 3,3 мили, ширина 40 м, наименьшая глубина 2,8 м. Точность ~300 м (буи переставляются)."
+   "note": "Ось снята со створных линий карты ГУНиО 28081 (1:10 000): озёрный створ 193,7°, речной 185,2°. Отметки оси на карте ВВП 2023 года лежат в 8–31 м от неё. По лоции ширина канала 40 м, наименьшая глубина 2,8 м. Буи переставляют.",
+   "channel": {
+    "depth_m": 2.8,
+    "half_width_m": 50
+   },
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Чембовский фарватер (Свирская губа — устье Свири)",
    "kind": "fairway",
    "coords": [
     [
-     60.535,
-     32.71333
+     60.535686,
+     32.7112
     ],
     [
-     60.50901,
-     32.80006
+     60.50939,
+     32.79783
+    ],
+    [
+     60.508017,
+     32.800276
+    ],
+    [
+     60.505312,
+     32.802207
     ]
    ],
    "source_url": "https://web.archive.org/web/20201117080046/http://rivermaps.ru/doc/ladoga/ladoga-6.htm",
-   "note": "От светящего буя Свирский по Новочембовскому створу 121,3°, длина 3 мили, ширина 85 м, глубина 4 м; конечная точка совпадает с координатами устья Свири в Википедии (60.5092, 32.7986)."
+   "note": "Ось снята со створной линии карты ГУНиО (Новочембовский створ 121,3°); точность ~25 м. По лоции длина 3 мили, ширина 85 м, глубина 4 м. Буи переставляют.",
+   "channel": {
+    "depth_m": 4,
+    "half_width_m": 40
+   },
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Рекомендованный путь: бухта Петрокрепость — Свирская губа",
@@ -7364,35 +7450,36 @@
    "coords": [
     [
      60.01667,
-     31.245
+     31.24275
     ],
     [
      60.04333,
-     31.24917
+     31.24692
     ],
     [
      60.07071,
-     31.25297
+     31.25072
     ],
     [
      60.23667,
-     31.27667
+     31.27442
     ],
     [
      60.64757,
-     32.4644
+     32.46215
     ],
     [
      60.645,
-     32.68167
+     32.67942
     ],
     [
      60.535,
-     32.71333
+     32.71108
     ]
    ],
    "source_url": "https://web.archive.org/web/20210928201258/http://rivermaps.ru/doc/ladoga/ladoga-11.htm",
-   "note": "Схема по наставлению лоции: буй Бугровский → курс 4° между буями Бугровый и Сосновец → восточнее буя Железница (курс 7°) → район кругового движения 60°14,2' N 31°16,6' E → курс 55,5° до пеленга 145° на маяк Стороженский → курс 90° к району кругового движения 60°38,7' N 32°40,9' E → курс 167,5° к бую Свирский. Линия осевая, реальные полосы движения шире; точность 0,5–1 км."
+   "note": "Схема по наставлению лоции: буй Бугровский → курс 4° между буями Бугровый и Сосновец → восточнее буя Железница (курс 7°) → район кругового движения 60°14,2' N 31°16,6' E → курс 55,5° до пеленга 145° на маяк Стороженский → курс 90° к району кругового движения 60°38,7' N 32°40,9' E → курс 167,5° к бую Свирский. Линия осевая, реальные полосы движения шире; точность 0,5–1 км.",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Рекомендованный путь РП № 1а: от устья Волхова на N (к Валааму/Приозерску)",
@@ -7400,15 +7487,16 @@
    "coords": [
     [
      60.16,
-     32.34833
+     32.34608
     ],
     [
      60.55333,
-     32.20833
+     32.20608
     ]
    ],
    "source_url": "https://web.archive.org/web/20210928201258/http://rivermaps.ru/doc/ladoga/ladoga-11.htm",
-   "note": "От светящего буя Волховский курсом 350° до точки 60°33,2' N 32°12,5' E (пеленг на маяк Сухо 201,5°), далее курс 320,4° на Валаам или 298,5° на Приозерск (за пределами района)."
+   "note": "От светящего буя Волховский курсом 350° до точки 60°33,2' N 32°12,5' E (пеленг на маяк Сухо 201,5°), далее курс 320,4° на Валаам или 298,5° на Приозерск (за пределами района).",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Рекомендованный путь РП № 2а: бухта Петрокрепость — на N (к Валааму)",
@@ -7416,19 +7504,20 @@
    "coords": [
     [
      60.23667,
-     31.27667
+     31.27442
     ],
     [
      60.25533,
-     31.26083
+     31.25858
     ],
     [
      60.425,
-     31.16667
+     31.16442
     ]
    ],
    "source_url": "https://web.archive.org/web/20210928201258/http://rivermaps.ru/doc/ladoga/ladoga-11.htm",
-   "note": "От границы района кругового движения (60°15,32' N 31°15,65' E) курсом 345° до 60°25,5' N 31°10,0' E, далее 352,3° (за пределами района)."
+   "note": "От границы района кругового движения (60°15,32' N 31°15,65' E) курсом 345° до 60°25,5' N 31°10,0' E, далее 352,3° (за пределами района).",
+   "datum": "WGS84; в лоции СК-42, сдвиг −8,1″ по долготе"
   },
   {
    "name": "Кареджская коса (0,1–0,8 м)",

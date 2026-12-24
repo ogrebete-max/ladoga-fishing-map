@@ -866,7 +866,9 @@ function gridDepth(p) {
       const v = g.u[y * g.nx + x];
       if (v !== (g.nodata ?? 65535)) { s += (k * v) / (g.scale || 10); w += k; }
     }
-    if (w > 0.05) return s / w;
+    const ch = channelNear(p)?.depth ?? null; // a dredged fairway, narrower than a cell of the model (way.js)
+    if (w > 0.05) return ch != null && ch > s / w ? ch : s / w;
+    if (ch != null) return ch;
   }
   return null;
 }

@@ -567,8 +567,9 @@ function updateZoomAuto() {
 }
 
 /* ---------- navigation to a point ---------- */
-function startNav(target, { quiet = false, mob = null } = {}) {
+function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   unlockAudio();
+  if (ask && !quiet && !mob && wayFarFromLake(target)) { askFarWay(target); return; }
   if (compassNeedsPermission() && !geo.compassOn) { enableCompass(); askMotion(); } // iOS asks here, inside the tap on «Вести»
   else if (!compassNeedsPermission()) geo.compassOn = true;
   const top = topLayer();
@@ -579,7 +580,7 @@ function startNav(target, { quiet = false, mob = null } = {}) {
     on: true, target: { lat: +target.lat, lon: +target.lon, title: target.title || 'Точка' }, start: null, d: null, arrived: false, hold: false,
     zSpeed: 17, zoomCand: null, autoZoomPaused: false, firstPlace: true, lastTouch: 0, followBefore: null,
     offSince: 0, offCourse: null, hazard: null, banner: '', depth: null, depthT: 0, left: null, retrace: null, inReeds: false, reedsIn: 0, reedsOut: 0, blind: false, blindSince: 0, gpsLost: false,
-    trail: [], said: {}, mob,
+    trail: [], said: {}, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
   });
   store.set('ladoga-nav', { ...nav.target, t: Date.now() });
   loadReeds();
@@ -601,6 +602,7 @@ function startNav(target, { quiet = false, mob = null } = {}) {
   if (state.settings.autoTrack !== false && !trk.cur && !DEMO.on) startRec({ auto: true });
   else if (!store.get('ladoga-nav-hint', false)) { store.set('ladoga-nav-hint', true); toast('Экран не будет гаснуть — навигатор расходует заряд, возьмите пауэрбанк', 6000); }
   if (!quiet) say(geo.me ? `Ведём к точке ${nav.target.title}. ${sayDist(distM(geo.me, nav.target))}` : `Ведём к точке ${nav.target.title}`, { force: true });
+  nav.said.led = true;
   logEvent('nav_start', { d: geo.me ? Math.round(distM(geo.me, nav.target)) : null, rec: !!trk.cur });
 }
 function stopNavState() {
@@ -732,7 +734,9 @@ function shoalAhead(me) {
   const lv = levelNow(), lim = +state.settings.shallow || 1.5;
   const hereDepth = depthAt(me);
   const hereNow = hereDepth?.value != null ? hereDepth.value + lv : null;
-  const range = Math.min(1500, Math.max(300, geo.sog * 120));
+  // On a dredged fairway the channel turns before the shoal that lies straight on: 20 s ahead is enough to be told in
+  // time when the boat does leave it, and no «Мель!» at every bend.
+  const range = onFairway(me) ? Math.max(150, geo.sog * 20) : Math.min(1500, Math.max(300, geo.sog * 120));
   // Worth a word: going from deeper water into shallow, or — where it is already shallow — a place clearly shallower
   // than here (0,7 m) or under 0,8 m of water. Not every dip of a shallow bay.
   const counts = (now) => now <= lim && (hereNow == null || hereNow > lim + 0.3 || now <= hereNow - 0.7 || now < 0.8);
@@ -825,6 +829,7 @@ function navOnFix() {
     // Off course: moving, far from the point, heading more than 30° away for 10 s. On the way back by the track the
     // measure is the distance off the line instead (retraceStep).
     updateReeds(me);
+    if (fresh) wayStep(me);
     if (!nav.retrace && !nav.inReeds && courseValid() && nav.d > 200) {
       const diff = angleDiff(geo.cog, nav.brg);
       if (Math.abs(diff) > 30) { if (!nav.offSince) nav.offSince = Date.now(); if (Date.now() - nav.offSince > 10000) nav.offCourse = diff; }
@@ -1210,6 +1215,8 @@ function navBanner() {
     b = { cls: 'ok', key: `arr${nav.hold}${guard.on ? guardText() : ''}`, html: `<span>${ic('check-circle')} ${nav.hold ? 'Слежу за точкой' : 'Вы на месте'} · ${esc(nav.target.title)}${guard.on ? ` · сторож: ${guardText()}` : ''}</span><span class="nbb"><button type="button" data-act="nav-end-ask">Завершить</button><button type="button" data-act="nav-mark">Метка</button>${nav.hold ? '' : '<button type="button" data-act="nav-hold">Держать точку</button>'}</span>` };
   } else if (nav.left != null && Date.now() - nav.leftT < 10000) {
     b = { cls: '', key: `left${Math.round(nav.left)}`, html: `Ушли с точки на ${fmtDist(nav.left)}` };
+  } else if (wayNear()) {
+    b = wayBanner(); // «Поверните» would lead onto the shoal
   } else if (nav.offCourse != null) {
     const a = Math.round(Math.abs(nav.offCourse) / 5) * 5;
     b = { cls: '', key: `off${a}${nav.offCourse > 0}`, html: `${ic(nav.offCourse > 0 ? 'chevron-right' : 'chevron-left')} Поверните ${nav.offCourse > 0 ? 'правее' : 'левее'} на ${a}°` };
@@ -1284,6 +1291,7 @@ function endNav() {
 function handleNavAction(act, el) {
   switch (act) {
     case 'nav-continue': closeTop(); break;
+    case 'far-straight': { const t = topLayer()?.target; if (t) startNav(t, { ask: false }); break; }
     case 'nav-end': endNav(); break;
     case 'nav-end-ask': confirmEndNav(false); break;
     case 'nav-hold': nav.hold = true; navBanner(); navOnFix(); break;
@@ -1595,14 +1603,17 @@ function navVoice() {
     say(`Под лодкой мелко: ${sayDepth(now)}`, { force: true });
     return;
   }
-  if (nav.offCourse != null && Date.now() - (said.offT || 0) > 30000) {
-    said.offT = Date.now();
+  if (waySay()) return;
+  // The same turn twice; after that the boat goes round something on purpose, and it is said every 5 minutes.
+  if (nav.offCourse == null) { if (Date.now() - (said.offT || 0) > 60000) said.offN = 0; }
+  else if (!wayNear() && Date.now() - (said.offT || 0) > ((said.offN || 0) < 2 ? 30000 : 300000)) {
+    said.offT = Date.now(); said.offN = (said.offN || 0) + 1;
     const a = Math.round(Math.abs(nav.offCourse) / 10) * 10;
     say(`Поверните ${nav.offCourse > 0 ? 'правее' : 'левее'} на ${a} градусов`);
     return;
   }
   // Nothing said for 3 minutes (a long way, or on foot over the ice): how far, and where.
-  if (Date.now() - voiceState.lastT > 180000) say(`До точки ${sayDist(d)}${diff != null ? `, ${sayWhere(diff)}` : ''}`, { force: true });
+  if (said.led && Date.now() - voiceState.lastT > 180000) say(`До точки ${sayDist(d)}${diff != null ? `, ${sayWhere(diff)}` : ''}`, { force: true });
 }
 
 /* ---------- «Человек за бортом»: one tap marks the place and turns the boat back to it (as on every plotter) ----------
