@@ -514,7 +514,9 @@ function letGo() {
 geo.userTouchT = 0;
 {
   const box = map.getContainer();
-  box.addEventListener('pointerdown', () => { geo.pressed = true; geo.userTouchT = Date.now(); if (nav.on) nav.lastTouch = Date.now(); }, { capture: true, passive: true });
+  // The glide to the boat stops under the finger at once: it went on for up to 0,9 s, and at the first move of the finger
+  // the map jumped back by as much (25.12.2026).
+  box.addEventListener('pointerdown', () => { geo.pressed = true; geo.userTouchT = Date.now(); if (nav.on) nav.lastTouch = Date.now(); if (map._panAnim?._inProgress) map._panAnim.stop(); }, { capture: true, passive: true });
   const up = () => { if (!geo.pressed) return; geo.pressed = false; geo.userTouchT = Date.now(); if (nav.on) { nav.lastTouch = Date.now(); updateRecenter(); } };
   window.addEventListener('pointerup', up, { passive: true });
   window.addEventListener('pointercancel', up, { passive: true });

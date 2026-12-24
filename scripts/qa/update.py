@@ -236,7 +236,9 @@ def part3(pw):
     worker(page, NOW - 1)
     page.reload()
     ready(page)
+    page.evaluate("() => { depthAt({ lat: 60.167, lon: 32.325 }); }")  # a depth asked for there: its file is in the phone
     page.wait_for_timeout(2500)
+    check(bool(page.evaluate("depthAt({ lat: 60.167, lon: 32.325 })")), "the release before: a depth was looked at")
     page.close()
     s.version = NOW
     page = page_on(s, ctx, "load")
@@ -256,6 +258,10 @@ def part3(pw):
     check(ok and whole(page) == [NOW, NOW] and took < 6, f"opens without a signal ({took:.1f} s)", [whole(page), took])
     check(page.evaluate("state.R.some((r) => r.title === 'Свежий улов')"), "the reports of the collector are there")
     n = page.evaluate("async (urls) => { let n = 0; for (const u of urls) { const r = await fetch(u).catch(() => null); if (r?.ok) n += 1; } return n; }", seen[:12])
+    page.evaluate("() => { depthAt({ lat: 60.167, lon: 32.325 }); }")
+    page.wait_for_timeout(2500)
+    d = page.evaluate("depthAt({ lat: 60.167, lon: 32.325 })")
+    check(bool(d) and (d.get("value") or d.get("max") or 0) > 0, "the depths are there: the shoal warnings work", d)
     check(len(seen) > 0 and n == len(seen[:12]), f"the charts looked at before are there ({n} of {len(seen[:12])})")
     b.close()
 

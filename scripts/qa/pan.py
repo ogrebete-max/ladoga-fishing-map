@@ -82,7 +82,7 @@ def page_on(b, pw, device="iPhone 13", size=None, scheme="light"):
     return ctx, page
 
 
-def pull(page, what, moves=((90, 0), (-90, 0), (0, 120), (0, -120), (70, -90)), real=None):
+def pull(page, what, moves=((90, 0), (-90, 0), (0, 120), (0, -120), (70, -90)), real=None, still=False):
     """Pulls the map several ways; it must go with the finger and stay there."""
     w, h = page.evaluate("[innerWidth, innerHeight]")
     x, y = w // 2, h // 2
@@ -93,6 +93,12 @@ def pull(page, what, moves=((90, 0), (-90, 0), (0, 120), (0, -120), (70, -90)), 
             at = "(() => { const q = map.latLngToContainerPoint(window.__ref); return [q.x, q.y]; })()"
             real("down", x, y)
             a = page.evaluate(at)  # from the touch on: a second before it the map may still be following the man
+            if still and not got:
+                page.wait_for_timeout(300)
+                b = page.evaluate(at)
+                if max(abs(b[0] - a[0]), abs(b[1] - a[1])) > 1:
+                    got.append(f"under a finger that lies still it moved by {b[0] - a[0]:.0f},{b[1] - a[1]:.0f}")
+                a = b
             for i in range(1, 7):
                 real("move", x + dx * i / 6, y + dy * i / 6)
                 page.wait_for_timeout(16)
@@ -163,7 +169,7 @@ def part3(b, pw):
         page.wait_for_timeout(200)
         box = page.evaluate("(() => { const q = map.latLngToContainerPoint([60.12, 30.42]), s = map.getSize(); return [q.x > 0 && q.x < s.x && q.y > 0 && q.y < s.y, geo.follow]; })()")
         check(box == [True, "compass"], f"zoom {z}: the map stands on the man", box)
-        pull(page, f"zoom {z}, after the compass", real=real)
+        pull(page, f"zoom {z}, after the compass", real=real, still=True)
         page.evaluate("window.__ref = map.getCenter()")
         for _ in range(4):
             page.evaluate("__fix(60.12 + Math.random() * 1e-4, 30.42)")
@@ -198,7 +204,7 @@ def part5(b, pw):
         page.evaluate("(i) => { const p = destPoint({ lat: 60.12, lon: 32.3 }, 40, 6 * i); __fix(p.lat, p.lon, 6, 6, 40); }", i)
         page.wait_for_timeout(1000)
     check(page.evaluate("geo.follow") == "course" and abs(page.evaluate("map.getBearing()")) > 1, "course up, the map is turned", page.evaluate("[geo.follow, map.getBearing()]"))
-    pull(page, "in the navigator", ((80, 0), (0, 100), (-60, -80)), real)
+    pull(page, "in the navigator", ((80, 0), (0, 100), (-60, -80)), real, still=True)
     page.evaluate("document.getElementById('recenter').click()")
     page.wait_for_timeout(1200)
     check(page.evaluate("geo.follow") == "course", "«К лодке» takes the map back to the boat")

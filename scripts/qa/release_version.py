@@ -43,6 +43,10 @@ if missing:
 live = one(r"^const VERSION = 'ladoga-v(\d+)'", get("sw.js").decode("utf-8"), "VERSION of the published release")
 if int(version) < int(live):
     sys.exit(f"WRONG VERSION v{version} is older than the published v{live}")
+if int(version) > int(live):  # the pages open now tell a new release by the page's number
+    page = re.search(r"APP_VERSION = '(\d+)'", get("index.html").decode("utf-8"))
+    if page and int(numbers["index.html"]) <= int(page.group(1)):
+        sys.exit(f"WRONG v{version} is new but the page number {numbers['index.html']} is not (published {page.group(1)}): scripts/build_index.py <number>")
 if version == live:
     changed = [u for u in ["sw.js", *shell] if get(u) != (SITE / u).read_bytes()]
     if changed:
