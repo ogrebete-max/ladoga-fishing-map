@@ -217,6 +217,7 @@ let toastTimer;
 // toast('Сохранено') · toast('Трек удалён', { action: 'Отменить', onAction, ms: 10000 })
 function toast(text, opts = {}) {
   if (typeof opts === 'number') opts = { ms: opts };
+  if (typeof nav !== 'undefined' && (nav.mob || topLayer()?.key === 'ice-fall') && !/скопирован/i.test(text)) return; // a rescue: nothing over it
   const el = $('#toast');
   $('#toastText').textContent = text;
   const b = $('#toastAction');
@@ -631,11 +632,12 @@ function render() {
   const markers = [];
   const pois = [];
   const heat = [];
-  let nM = 0, nR = 0;
+  let nM = 0, nR = 0, nC = 0;
   state.M.forEach((m, idx) => {
     const rs = m.r.filter((i) => state.pass[i]);
     if (!rs.length) return;
     nM += 1; nR += rs.length;
+    if (CATCH_KINDS.has(m.kind)) nC += 1;
     const mk = L.marker([m.lat, m.lon], { icon: markerIcon(m, rs), keyboard: false, riseOnHover: true });
     mk.on('click', () => openPoint(idx));
     if (CATCH_KINDS.has(m.kind)) markers.push(mk); else pois.push(mk);
@@ -650,7 +652,7 @@ function render() {
   if (state.overlays.cluster) layers.cluster.addLayers(markers); else markers.forEach((mk) => layers.plain.addLayer(mk));
   // Off the map the heat layer keeps the points for later (its redraw needs the map: 26.09.2026 «✕ не закрывает»).
   if (map.hasLayer(layers.heat)) layers.heat.setLatLngs(heat); else layers.heat._latlngs = heat;
-  state.shown = { markers: nM, reports: nR };
+  state.shown = { markers: nM, reports: nR, catches: nC };
   if (typeof onFilterChange === 'function') onFilterChange();
 }
 
@@ -1631,11 +1633,14 @@ const xmlEsc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;',
 function gpx(points) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="ladoga-fishing-map" xmlns="http://www.topografix.com/GPX/1/1">\n${points.map((p) => `  <wpt lat="${p.lat}" lon="${p.lon}">${p.t ? `<time>${new Date(p.t).toISOString()}</time>` : ''}<name>${xmlEsc(p.name)}</name><desc>${xmlEsc(String(p.desc || '').slice(0, 800))}</desc>${p.type ? `<type>${xmlEsc(p.type)}</type>` : ''}</wpt>`).join('\n')}\n</gpx>\n`;
 }
+// Fish, a month, a season or a year chosen: the question is about the catches. «Судак, июнь» said «511 точек» with 21
+// places of pike-perch among them, and all 511 went to the sonar (24.12.2026).
+const catchFilterOn = () => { const f = state.f; return !!(f.fish.size || f.months.size || f.season !== 'all' || f.yearMin); };
 function filteredWaypoints() {
-  const out = [];
+  const out = [], only = catchFilterOn();
   state.M.forEach((m, n) => {
     const rs = m.r.filter((i) => state.pass[i]).map((i) => state.R[i]);
-    if (!rs.length) return;
+    if (!rs.length || (only && !CATCH_KINDS.has(m.kind))) return;
     const fish = [...new Set(rs.flatMap((r) => r.fish || []))];
     out.push({ lat: m.lat, lon: m.lon, name: `L${n + 1} ${fish.slice(0, 2).join(', ') || rs[0].title || KINDS[m.kind].short}`, desc: rs.map((r) => `${r.date || ''} ${r.src}: ${r.comment || ''}`).join('; ') });
   });

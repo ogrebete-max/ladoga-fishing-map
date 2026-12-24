@@ -172,7 +172,7 @@ function guardStop() {
   guard.on = false; guard.blind = false; guard.autoOff = true;
   wakeUpdate(); renderChips();
   logEvent('guard_off');
-  toast('Сторож выключен');
+  toast('Сторож выключен', { ms: 8000, action: 'Включить снова', onAction: () => guardStart() });
 }
 // The steps are believed on the ice only: on the water the waves shake a phone the same way, and an anchor would drag unseen.
 const guardSensor = () => isIceMonth(new Date().getMonth() + 1) && Date.now() - lost.motionT < 5000;
@@ -217,8 +217,10 @@ function guardAlarm() {
     body: () => `<p style="margin-top:0"><b>Место сдвинулось на ${fmtDist(d)} к ${to}</b>${w.v > 0.05 ? `, скорость около ${fmtM(w.v * 3.6)} км/ч` : ''}. Точность GPS ±${Math.round(me.acc)} м.</p>
       ${doubt ? '<div class="card small warn-card"><b>GPS сейчас неточный</b> — это может быть ошибка. Выберите на берегу две приметы, одну за другой: разъезжаются — вы движетесь.</div>' : ''}
       ${ice ? '<p>Посмотрите на берег и на трещины вокруг. Если льдину оторвало — не прыгайте через воду, отойдите от края к середине, звоните 112 и ждите спасателей.</p>' : '<p>Проверьте якорь. На берег или мель несёт — заводите мотор.</p>'}
-      <p>Координаты для 112:<br><b class="coord">${fmtDM(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>`,
-    foot: () => `${ice ? '<a class="btn danger" href="tel:112">Позвонить 112</a>' : ''}<button type="button" class="btn ghost" data-act="guard-reset">Это я сам перешёл</button><button type="button" class="btn ghost" data-act="guard-off">Выключить сторож</button>`,
+      <p>Координаты для 112:<br><b class="coord">${fmtDM(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>
+      <button type="button" class="btn small ghost" data-act="guard-off">Выключить сторож</button>`,
+    cls: 'guard-alarm',
+    foot: () => `${ice ? '<a class="btn danger" href="tel:112">Позвонить 112</a>' : ''}<button type="button" class="btn ghost" data-act="guard-reset">Это я сам перешёл</button>`,
   });
 }
 // Slow steps could have made this way: a question, no siren.

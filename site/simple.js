@@ -51,11 +51,13 @@ function dayVerdict() {
     // On the ice the app never says «можно»: nobody sees the ice from a phone.
     const risks = typeof iceRisks === 'function' ? iceRisks() : [];
     d.risks = risks;
-    const bad = !!danger || risks.some((r) => r.level === 'danger') || mchs.some((w) => w.emergency);
-    d.level = bad ? 2 : 1;
-    d.word = bad ? 'Лёд: опасно' : 'Лёд: осторожно';
-    d.iceBans = typeof iceBans === 'function' ? iceBans() : [];
-    d.short = danger?.short || (d.iceBans.length ? 'есть запреты выхода' : risks.length ? `${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности` : 'смотрите лёд сами');
+    const near = iceBanNear(geo.me), water = lakeIce()?.kind === 'water';
+    const bad = !!near || water || !!danger || risks.some((r) => r.level === 'danger') || mchs.some((w) => w.emergency || w.ice);
+    d.level = bad ? 2 : state.wx?.fc ? 1 : null;
+    d.word = near ? 'Выход на лёд запрещён' : bad ? 'Лёд: опасно' : state.wx?.fc ? 'Лёд: осторожно' : 'Лёд: прогноза нет';
+    d.iceBans = iceBans();
+    d.near = near;
+    d.short = near ? near.name : water ? 'озеро не замёрзло' : danger?.short || (d.iceBans.length ? 'есть запреты выхода' : risks.length ? `${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности` : 'смотрите лёд сами');
     return d;
   }
   const nav = navigationState(new Date(now));
@@ -106,8 +108,11 @@ function daySheetHtml() {
   // (On the ice the offshore wind is one of the ice risks below too: once.)
   for (const w of [d.danger, d.warn].filter((w) => w && !(d.risks || []).some((r) => r.text === w.text))) rows.push(`<div class="card small wx-${w.level}">${ic('warning')} ${esc(w.text)}</div>`);
   if (d.ice) {
+    rows.push(`<p style="margin:0 0 8px">${lakeIceText()}</p>`);
+    if (d.near) rows.push(iceBanCard(geo.me));
     if (d.iceBans?.length) rows.push(iceBansHtml());
-    rows.push(d.risks.length ? d.risks.map((r) => `<div class="card small wx-${r.level === 'danger' ? 'danger' : 'warn'}">${esc(r.text)}</div>`).join('')
+    if (!state.wx?.fc) rows.push(`<p class="small">${NO_FC_ICE}</p>`);
+    rows.push(!state.wx?.fc && !d.risks.length ? '' : d.risks.length ? d.risks.map((r) => `<div class="card small wx-${r.level === 'danger' ? 'danger' : 'warn'}">${esc(r.text)}</div>`).join('')
       : '<p class="small">По прогнозу явных признаков опасности нет. Это не гарантия: смотрите лёд сами, пешнёй — перед каждым шагом на незнакомом месте.</p>');
   }
   for (const w of d.mchs) rows.push(`<div class="card small wx-${w.emergency ? 'danger' : 'warn'}">${ic('warning')} <b>МЧС: ${esc(w.title)}</b></div>`);
@@ -140,18 +145,19 @@ function whereHtml() {
   const mine = state.mine.filter((m) => m.lat != null).map((m) => ({ m, d: distM(p, m) })).sort((a, b) => a.d - b.d).slice(0, 5);
   const launches = ice ? [] : state.M.map((m, idx) => ({ m, idx })).filter((x) => x.m.kind === 'launch')
     .map((x) => ({ ...x, d: distM(p, x.m) })).sort((a, b) => a.d - b.d).slice(0, 3);
+  const banAt = (z) => { const [lat, lon] = zoneAnchor(z); return iceBanNear({ lat, lon }); };
   const iceBad = (z) => {
     if (!ice) return '';
     const [lat, lon] = zoneAnchor(z), hit = (state.ctx.ice_zones || []).find((q) => distM({ lat, lon }, q) <= q.r);
     return hit ? Object.keys(hit.causes || {}).map((k) => ICE_CAUSE[k]).filter(Boolean).join(', ') : '';
   };
   return `
-    ${ice ? `<div class="card small warn-card">${ic('warning')} <b>Лёд здесь никто не проверял.</b> Это места, где рыба бывает в этом месяце, а не разрешение идти. Смотрите лёд сами, пешнёй.</div>` : ''}
+    ${ice ? `<div class="card small warn-card">${ic('warning')} ${lakeIceText()}<br><b>Лёд здесь никто не проверял.</b> Это места, где рыба бывает в этом месяце, а не разрешение идти. Смотрите лёд сами, пешнёй.</div>` : ''}
     ${gps ? '' : `<div class="card small warn-card">GPS не включён — расстояния от середины карты. <button type="button" class="btn small ghost" data-act="where-gps">${ic('my-location')}Где я</button></div>`}
     <h3 style="margin-top:4px">Где клюёт в ${MONTHS_IN[mo - 1]} — ближе всего</h3>
     ${zones.length ? zones.map((x) => whereRow({
     title: esc(x.z.name || 'Район'),
-    sub: `${fmtDist(x.d)} · ловят: ${x.open.slice(0, 3).map((s) => esc(shortName(s).toLowerCase())).join(', ')}${x.z.depth_m ? ` · глубины ${esc(x.z.depth_m)} м` : ''}${iceBad(x.z) ? `<br><b class="v-bad">Опасный лёд: ${esc(iceBad(x.z))}</b>` : ''}`,
+    sub: `${fmtDist(x.d)} · ловят: ${x.open.slice(0, 3).map((s) => esc(shortName(s).toLowerCase())).join(', ')}${x.z.depth_m ? ` · глубины ${esc(x.z.depth_m)} м` : ''}${iceBad(x.z) ? `<b class="v-bad" style="display:block">Опасный лёд: ${esc(iceBad(x.z))}</b>` : ''}${banAt(x.z) ? `<b class="v-bad" style="display:block">Выход на лёд запрещён</b>` : ''}`,
     act: 'place-nav', attrs: `data-zone="${x.i}"`, mapAct: 'where-place-show', mapAttrs: `data-zone="${x.i}"`,
   })).join('') : '<p class="small muted">В этом месяце в районах из справочника рыбу не ловят (нерест, запреты).</p>'}
     ${mine.length ? `<h3>Мои места</h3>${mine.map((x) => whereRow({ title: esc(x.m.name || 'Моя точка'), sub: fmtDist(x.d), act: 'mine-nav', attrs: `data-id="${esc(x.m.id)}"` })).join('')}` : ''}
@@ -167,13 +173,14 @@ function goState() {
   if (!isSimple() || nav.on || document.body.dataset.mode !== 'browse') return null;
   const me = geo.me && Date.now() - geo.me.t < 120000 ? geo.me : null;
   const t = trk.cur;
-  if (t && t.state === 'rec' && me) {
+  if (t && ['rec', 'paused'].includes(t.state) && me) {
     const first = t.segs.flat()[0];
     if (first && distM(me, { lat: first[0], lon: first[1] }) > 300) {
       const car = typeof carTrack === 'function' && carTrack();
       return { act: car ? 'car' : 'back', label: car ? 'К машине по треку' : 'Назад по треку', icon: 'restart-alt' };
     }
   }
+  if (me && state.car && distM(me, state.car) > 300 && distM(me, state.car) < 20000) return { act: 'car', label: 'К машине', icon: 'restart-alt' };
   return { act: 'where', label: whereWord(), icon: 'near-me' };
 }
 function updateGoBtn() {
@@ -237,7 +244,7 @@ function simpleAction(act, el) {
     case 'where-open': openWhereSheet(); return true;
     case 'where-gps': closeTop(); locate(); return true;
     case 'where-point-nav': { const m = state.M[+d.idx]; if (m) startNav({ lat: m.lat, lon: m.lon, title: pointTitle(m) }); return true; }
-    case 'where-place-show': closeTop(); handleAction('place-show', el); return true;
+    case 'where-place-show': showPlace(+d.zone, { replace: true }); return true; // in the place of the sheet: closing it takes a moment and took the card too
     case 'day-weather': showPage('today'); setTimeout(() => document.getElementById('wx')?.scrollIntoView({ block: 'start' }), 80); return true;
     case 'simple-map': setSimpleMap(d.val); return true;
     case 'layers-all': { const t = topLayer(); if (t?.key === 'layers') { t.all = true; shown.modal = null; renderModal(t); } return true; }

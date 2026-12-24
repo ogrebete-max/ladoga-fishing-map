@@ -309,10 +309,10 @@ html[data-theme="night"] .nt-arrow { background: #1f1f1f; }
 .nav-banner.danger { background: var(--danger); color: #fff; }
 .nav-banner.ok { background: var(--ok); color: #fff; }
 .nav-banner .nbb { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-.nav-banner button { min-height: 48px; border: 0; border-radius: 10px; padding: 0 12px; font-weight: 800; background: rgba(255, 255, 255, .92); color: #0a0f14; }
+.nav-banner button, .nav-banner .nbb-a { min-height: 48px; border: 0; border-radius: 10px; padding: 0 12px; font-weight: 800; background: rgba(255, 255, 255, .92); color: #0a0f14; }
 /* On a phone the arrival buttons make one full row under the words: a tidy banner of known height. */
 body[data-layout="compact"] .nav-banner .nbb { width: 100%; margin-left: 0; flex-wrap: nowrap; }
-body[data-layout="compact"] .nav-banner .nbb button { flex: 1 1 0; min-width: 0; padding: 0 6px; }
+body[data-layout="compact"] .nav-banner .nbb button, body[data-layout="compact"] .nav-banner .nbb-a { flex: 1 1 0; min-width: 0; padding: 0 6px; }
 .recenter { position: fixed; z-index: 1100; left: 50%; transform: translateX(-50%); bottom: calc(190px + var(--safe-b)); min-width: 196px; height: 52px; padding: 0 18px; white-space: nowrap; border-radius: 26px; border: 0;
   background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--fab-shadow); }
 .nav-bottom { position: fixed; z-index: 1100; left: 0; right: 0; bottom: 0; background: var(--bg); color: var(--ink); padding: 8px 12px calc(8px + var(--safe-b)); box-shadow: 0 -2px 12px rgba(0, 0, 0, .3); }
@@ -757,3 +757,9 @@ details.about h4 { margin: 14px 0 4px; font-size: 1em; }
 .about-list li { margin: 5px 0; }
 /* «Как идёте?» without satellites: the chosen speed */
 .nav-banner .nbb button.on { background: #fff; color: #7a0014; box-shadow: inset 0 0 0 3px #7a0014; }
+/* What matters most is dark red at night too: white on the light red was 2,8 : 1 (24.12.2026) */
+html[data-theme="night"] .btn.danger, html[data-theme="night"] .schip.danger, html[data-theme="night"] .nav-banner.danger { background: #b00020; color: #fff; border-color: #ff6b5e; }
+.nav-banner .nbb-a { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.fall-steps { margin: 6px 0 0; padding-left: 22px; } .fall-steps li { margin: 4px 0; }
+/* The alarm of «Сторож»: 112 across the whole sheet, the answer under it */
+.modal.guard-alarm .modal-foot { flex-direction: column; } .modal.guard-alarm .modal-foot .btn { width: 100%; }

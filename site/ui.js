@@ -50,7 +50,7 @@ function keepInView(lat, lon) {
 }
 
 /* ---------- the stack: cards, sheets, pages and modes are history entries ---------- */
-const ui = { stack: [], seq: 0, endingNav: false, closingAll: false, backPending: 0, sub: {}, lastPage: null, notices: [] };
+const ui = { stack: [], seq: 0, endingNav: false, closingAll: false, backPending: 0, waiting: [], sub: {}, lastPage: null, notices: [] };
 const shown = { page: '', pageLayer: null, card: 0, cardLayer: null, modal: 0 };
 const topLayer = () => ui.stack[ui.stack.length - 1] || null;
 const attachedCount = () => ui.stack.filter((l) => l.attached).length;
@@ -61,6 +61,9 @@ function runClose(l, info) {
   try { l.onClose?.(l, info); } catch (e) { setTimeout(() => { throw e; }); }
 }
 function openLayer(layer, { replace = false, detached = false } = {}) {
+  // closeTop() goes through history and is done a moment later: a sheet opened right after it was closed instead of the
+  // old one («Сторож места» and «Слои карты» in the navigator, «Показать на карте» — 24.12.2026). It waits its turn.
+  if (ui.backPending && Date.now() - ui.backPending < 500) { ui.waiting.push([layer, { detached }]); setTimeout(openWaiting, 600); return layer; }
   layer.id = ++ui.seq;
   const top = topLayer();
   // Where the keyboard was: back there when the layer closes (a closed sheet left the focus nowhere, and Tab started
@@ -80,6 +83,11 @@ function openLayer(layer, { replace = false, detached = false } = {}) {
   }
   syncChrome();
   return layer;
+}
+function openWaiting() {
+  const list = ui.waiting.splice(0);
+  if (list.length) ui.backPending = 0;
+  for (const [layer, opts] of list) openLayer(layer, opts);
 }
 function popLayer(info = {}) {
   const l = ui.stack.pop();
@@ -143,6 +151,7 @@ window.addEventListener('popstate', (e) => {
   }
   ui.endingNav = false;
   syncChrome();
+  openWaiting();
 });
 const SURFACE = new Set(['page', 'card', 'peek', 'nav', 'full', 'months']);
 function surfaceLayer() { for (let i = ui.stack.length - 1; i >= 0; i -= 1) if (SURFACE.has(ui.stack[i].kind)) return ui.stack[i]; return null; }

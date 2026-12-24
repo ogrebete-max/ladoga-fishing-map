@@ -179,6 +179,18 @@ function pauseRec() {
   trk.durBefore += Date.now() - trk.activeSince; trk.activeSince = 0;
   saveCurTrack(true); updateTrackUi(); wakeUpdate(); refreshPage('me');
 }
+// Moving with the recording on a pause: every 100 m, but not more often than in 3 minutes, it is said.
+function pausedWatch(me) {
+  const t = trk.cur;
+  if (t?.state !== 'paused' || me.acc > 35 || topLayer()?.key === 'track-save') { trk.pausedAt = null; return; }
+  const p = trk.pausedAt || (trk.pausedAt = { lat: me.lat, lon: me.lon, t: 0 });
+  if (distM(p, me) < 100 || Date.now() - p.t < 180000) return;
+  trk.pausedAt = { lat: me.lat, lon: me.lon, t: Date.now() };
+  say('След не пишется: запись на паузе', { force: true });
+  navigator.vibrate?.([150, 100, 150]);
+  toast('След не пишется — запись на паузе', { ms: 15000, action: 'Продолжить', onAction: resumeRec });
+  logEvent('rec_paused_moving');
+}
 function resumeRec() {
   const t = trk.cur;
   if (!t || t.state === 'rec') return;
@@ -314,8 +326,11 @@ function openRecSheet(opts = {}) {
 function openSaveSheet(opts = {}) {
   const t = trk.cur;
   if (!t) return;
+  const was = t.state === 'rec';
   pauseRec();
   openModal({
+    // ✕ is «not now»: the recording goes on (it stayed on a pause, and 135 m of the way back were lost — 24.12.2026).
+    onClose: () => { if (was) setTimeout(() => { if (trk.cur === t && t.state === 'paused') { resumeRec(); toast('Запись продолжается'); } }, 0); },
     key: 'track-save', title: 'Сохранить трек',
     body: () => `<label class="small muted" for="tsName">Название</label>
       <input type="text" id="tsName" value="${esc(defaultTrackName(t))}" autocomplete="off">
@@ -528,9 +543,12 @@ function handleTrackAction(act, el) {
       toast('Замер льда сохранён');
       break;
     }
-    case 'car-here': markCarHere(); if (topLayer()?.key === 'rec') renderModalBody(topLayer()); else refreshCard(); break;
+    case 'car-here':
+      if (state.car && geo.me && !el.dataset.sure && distM(geo.me, state.car) > 100) { askCarMove(); break; }
+      if (el.dataset.sure) closeTop();
+      markCarHere(); if (topLayer()?.key === 'rec') renderModalBody(topLayer()); else refreshCard(); break;
     case 'car-go': goToCar(); break;
-    case 'car-del': setCar(null); closeAll(); toast('Отметка машины убрана'); break;
+    case 'car-del': { const was = state.car; setCar(null); closeAll(); toast('Отметка машины убрана', { ms: 12000, action: 'Вернуть', onAction: () => restoreCar(was) }); break; }
     case 'retrace': { const tr = d.id ? trk.list.find((x) => x.id === d.id) : retraceTrack(); if (tr) startRetrace(tr); else toast('Нет трека, по которому вернуться: запишите путь кнопкой «Трек»'); break; }
     case 'track-go': if (t) goByTrack(t); break;
     case 'track-go-end': if (t) startRetrace(t, { forward: true }); break;
@@ -584,9 +602,24 @@ function setCar(p) {
   store.set('ladoga-car', state.car);
   drawMine(); renderChips(); refreshPage('me');
 }
+// One touch of «Сюда» 472 m from the car lost it (24.12.2026): farther than 100 m it is asked, and the old mark comes back.
+function restoreCar(was) { state.car = was; store.set('ladoga-car', was); drawMine(); renderChips(); refreshPage('me'); }
+function askCarMove() {
+  openModal({
+    key: 'car-move', title: 'Машина сейчас здесь?',
+    body: () => `<p style="margin-top:0">Отметка стоит в <b>${fmtDist(distM(geo.me, state.car))}</b> отсюда. Переставить её туда, где вы стоите?</p>`,
+    foot: () => '<button type="button" class="btn" data-act="close-top">Нет, оставить</button><button type="button" class="btn ghost" data-act="car-here" data-sure="1">Да, переставить</button>',
+  });
+}
 function markCarHere() {
   if (typeof DEMO !== 'undefined' && DEMO.on) { toast('В демо машина не отмечается'); return; }
-  if (geo.me && Date.now() - geo.me.t < 30000 && geo.me.acc <= 60) { setCar(geo.me); toast('Машина отмечена — «К машине» над картой', 4000); return; }
+  if (geo.me && Date.now() - geo.me.t < 30000 && geo.me.acc <= 60) {
+    const was = state.car;
+    setCar(geo.me);
+    if (was && distM(was, geo.me) > 100) toast('Отметка машины переставлена', { ms: 12000, action: 'Вернуть прежнюю', onAction: () => restoreCar(was) });
+    else toast('Машина отмечена — «К машине» над картой', 4000);
+    return;
+  }
   geo.carPending = true;
   geoStart({});
   toast('Отмечу машину, как только GPS найдёт место', 4000);
@@ -610,11 +643,10 @@ function openCarCard(opts = {}) {
     body: () => `${fromMeLine(c)}
       <div class="card-actions">
         <button type="button" class="btn main" data-act="car-go">${ic('navigation')}К машине</button>
-        <button type="button" class="tile-btn" data-act="car-here">${ic('my-location')}<span>Сюда</span></button>
-        <button type="button" class="tile-btn" data-act="car-del">${ic('delete')}<span>Убрать</span></button>
       </div>
       <div class="card"><div class="coord">${fmtDec(c.lat, c.lon)}</div><div class="coord">${fmtDM(c.lat, c.lon)}</div></div>
-      <p class="small muted">«Сюда» — переставить отметку туда, где вы сейчас. Отметка хранится только в этом телефоне.</p>`,
+      <div class="btns"><button type="button" class="btn small ghost" data-act="car-here">${ic('my-location')}Переставить сюда</button><button type="button" class="btn small textdanger" data-act="car-del">${ic('delete')}Убрать отметку</button></div>
+      <p class="small muted">Отметка хранится только в этом телефоне.</p>`,
     onShow: () => selectRing(c.lat, c.lon),
     onClose: () => layers.select.clearLayers(),
   }, opts);

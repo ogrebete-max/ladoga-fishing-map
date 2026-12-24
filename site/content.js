@@ -50,17 +50,22 @@ function openPoint(idx, opts = {}) {
 // a kilometre, and that stood only in «Подробнее» as a letter «C»).
 function pointAccuracyHtml(rs) {
   const best = ['A', 'B', 'C'].find((c) => rs.some(({ r }) => r.cls === c));
-  if (best === 'C') return '<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±1 км:</b> известно по описанию, а не по GPS. На месте ищите по глубине и приметам.</p>';
+  const prec = Math.min(...rs.map(({ r }) => (r.cls === best && +r.prec > 0 ? +r.prec : Infinity)));
+  const near = (m) => (m < 1000 ? `${Math.round(m)} м` : `${fmtM(m / 1000)} км`);
+  // The figure of the record itself: «±1 км» stood on all of them, from ±15 m to ±4,8 km (24.12.2026).
+  if (best === 'C' && prec > 50) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${Number.isFinite(prec) ? near(prec) : '1 км'}:</b> известно по описанию, а не по GPS. На месте ищите по глубине и приметам.</p>`;
+  if (best === 'A' && prec > 50 && Number.isFinite(prec)) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${near(prec)}.</b></p>`;
   if (best === 'A') return '<p class="small muted" style="margin:6px 0 0">📍 Точные координаты рыбака (GPS).</p>';
   return '';
 }
+const WATER_KINDS = new Set(['fishing', 'observation', 'structure', 'hazard']);
 function pointBodyHtml(idx) {
   const m = state.M[idx];
   const rs = m.r.map((i) => ({ r: state.R[i], ok: state.pass[i] }))
     .sort((a, b) => (b.ok - a.ok) || String(b.r.date || '').localeCompare(String(a.r.date || '')));
   const fav = state.fav.has(pointKey(m.lat, m.lon));
   const launch = nearestLaunch(m);
-  return `${fromMeLine(m)}
+  return `${fromMeLine(m)}${WATER_KINDS.has(m.kind) ? iceBanCard(m) : ''}
     <div class="card-actions">
       <button type="button" class="btn main" data-act="nav">${ic('navigation')}Вести</button>
       <button type="button" class="tile-btn ${fav ? 'on' : ''}" data-act="fav">${ic(fav ? 'star-fill' : 'star')}<span>${fav ? 'Сохранено' : 'Сохранить'}</span></button>
@@ -95,16 +100,24 @@ function reportHtml(r, ok) {
   </div>`;
 }
 // «Ещё» of a point: routes by car, other apps, GPX for a sonar, my own point here.
+// A launch or a car park is itself the place to drive to (nearestLaunch() skips the nearest 150 m: 195 of 195 of them
+// led to a neighbour — 24.12.2026); a place on the water — the nearest launch to it, for every map app the same.
+function driveTo(p) {
+  const here = state.M.find((m) => ['launch', 'service'].includes(m.kind) && distM(m, p) < 60);
+  if (here) return { lat: here.lat, lon: here.lon, title: '' };
+  return nearestLaunch(p) || { lat: p.lat, lon: p.lon, title: '' };
+}
 function openPointMenu(p, title) {
+  const to = driveTo(p);
   openModal({
     title: 'Ещё',
     body: () => `
-      <a class="list-row" href="${esc(yandexRoute(nearestLaunch(p) || p))}" target="_blank" rel="noopener">${ic('directions-car')}<span class="lr-main"><span class="lr-title">Доехать на машине</span><span class="lr-sub">${nearestLaunch(p) ? `до спуска «${esc(nearestLaunch(p).title)}», Яндекс Карты` : 'Яндекс Карты'}</span></span></a>
+      <a class="list-row" href="${esc(yandexRoute(to))}" target="_blank" rel="noopener">${ic('directions-car')}<span class="lr-main"><span class="lr-title">Доехать на машине</span><span class="lr-sub">${to.title ? `до спуска «${esc(to.title)}», Яндекс Карты` : 'прямо сюда, Яндекс Карты'}</span></span></a>
       ${listRow({ icon: 'download', title: 'GPX для эхолота / Navionics', attrs: `data-act="gpx-here" data-lat="${p.lat}" data-lon="${p.lon}" data-name="${esc(title)}"` })}
       ${listRow({ icon: 'content-copy', title: 'Скопировать координаты', sub: fmtDM(p.lat, p.lon), attrs: `data-act="copy-text" data-text="${esc(`${fmtDM(p.lat, p.lon)} (${fmtDec(p.lat, p.lon)})`)}"` })}
       ${listRow({ icon: 'add', title: 'Поставить свою точку здесь', attrs: `data-act="new-point" data-lat="${p.lat}" data-lon="${p.lon}"` })}
       <h3>Открыть в другом приложении</h3>
-      <a class="list-row" href="yandexnavi://build_route_on_map?lat_to=${p.lat}&lon_to=${p.lon}">${ic('near-me')}<span class="lr-main"><span class="lr-title">Яндекс Навигатор</span></span></a>
+      <a class="list-row" href="yandexnavi://build_route_on_map?lat_to=${to.lat}&lon_to=${to.lon}">${ic('near-me')}<span class="lr-main"><span class="lr-title">Яндекс Навигатор</span>${to.title ? `<span class="lr-sub">до спуска «${esc(to.title)}»</span>` : ''}</span></a>
       <a class="list-row" href="https://yandex.ru/maps/?pt=${p.lon},${p.lat}&z=14&l=sat" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">Яндекс Карты</span></span></a>
       <a class="list-row" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">Google Карты</span></span></a>
       <a class="list-row" href="https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(title)}" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">Apple Карты</span></span></a>
@@ -126,7 +139,7 @@ function openZoneCard(z, opts = {}) {
     key: `zone:${z.id || z.name}`, title: z.name || 'Район',
     sub: [z.depth_m ? `глубины ${z.depth_m} м` : '', monthsText(z.months) ? `сезон: ${monthsText(z.months)}` : ''].filter(Boolean).join(' · '),
     focus: b ? { bounds: b } : { lat: la, lon: lo },
-    body: () => `${fromMeLine({ lat: la, lon: lo })}
+    body: () => `${fromMeLine({ lat: la, lon: lo })}${iceBanCard({ lat: la, lon: lo })}
       <div class="card-actions">
         <button type="button" class="btn main" data-act="zone-nav" data-lat="${la}" data-lon="${lo}" data-name="${esc(z.name || 'Район')}">${ic('navigation')}Вести сюда</button>
         <button type="button" class="tile-btn" data-act="zone-full" data-zone-id="${esc(z.id || '')}">${ic('fullscreen')}<span>Весь экран</span></button>
@@ -303,7 +316,7 @@ function conditionsHtml() {
       const o = wxOver(Math.max(w.a, Date.now()), w.b);
       if (!o) return '';
       const wave = typeof shoreWave === 'function' ? shoreWave(place.lat, place.lon, o.dir, o.wind, o.k) : null;
-      const v = boat ? boatVerdict(boat, o.wind, o.gust, wave?.hs) : null;
+      const v = boat && !navigationState().closed ? boatVerdict(boat, o.wind, o.gust, wave?.hs) : null;
       const cls = v ? ['v-ok', 'v-warn', 'v-bad'][v.level] : '';
       return `<div>${esc(winText(w).replace(/^сейчас, до/, 'сейчас (до'))}${w.a <= Date.now() ? ')' : ''}: ${rumb(o.dir)} ${o.wind} м/с, порывы ${o.gust}${wave ? `, волна у берега ≈ ${String(wave.hs.toFixed(1)).replace('.', ',')} м` : ''}${v ? ` — <b class="${cls}">${BOATS[boat].of} ${v.word}</b>` : ''}</div>`;
     }).filter(Boolean);
@@ -363,11 +376,11 @@ function motorBanSummary(motor) {
 }
 // Official storm and emergency warnings of МЧС (from our server's live.json) that are still in force.
 function officialWarnings() {
-  const now = Date.now();
-  return (state.live?.mchs?.warnings || []).filter((w) => {
+  const now = Date.now(), ice = iceNotice();
+  return (ice ? [ice] : []).concat((state.live?.mchs?.warnings || []).filter((w) => {
     const to = Date.parse(w.valid_to || ''), from = Date.parse(w.published || w.valid_from || '');
     return Number.isFinite(to) ? to > now : Number.isFinite(from) && now - from < 36 * 3600000;
-  }).map((w) => ({ title: String(w.title || 'предупреждение').replace(/^ПРЕДУПРЕЖДЕНИЕ\s*/i, 'предупреждение ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), text: w.text || '', url: w.url, emergency: w.level === 'emergency' }));
+  }).map((w) => ({ title: String(w.title || 'предупреждение').replace(/^ПРЕДУПРЕЖДЕНИЕ\s*/i, 'предупреждение ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), text: w.text || '', url: w.url, emergency: w.level === 'emergency' })));
 }
 // What is closed today, short: each fish ban on its own line, the motor-boat bans of the districts in one.
 function bansTodayCard(bans) {
@@ -406,19 +419,21 @@ document.addEventListener('toggle', (e) => {
   if (e.target.id === 'srcHealth' && e.target.open) fillSourcesHealth(e.target.querySelector('div'));
 }, true);
 function todaySummaryHtml(bans) {
-  const mo = new Date().getMonth() + 1, rows = [];
+  const mo = new Date().getMonth() + 1, rows = [iceLeadHtml()];
   const o = wxOver(Date.now(), Date.now() + 3 * 3600000);
   if (o) {
     const boat = state.settings.boat, place = wxPlace();
     const wave = boat && typeof shoreWave === 'function' ? shoreWave(place.lat, place.lon, o.dir, o.wind, o.k) : null;
-    const v = boat ? boatVerdict(boat, o.wind, o.gust, wave?.hs) : null;
+    // Green «на мотолодке можно» stood over red «Навигация закрыта» (24.12.2026): the wind alone does not decide.
+    const shut = navigationState().closed;
+    const v = boat && !shut ? boatVerdict(boat, o.wind, o.gust, wave?.hs) : null;
     const simple = typeof isSimple === 'function' && isSimple();
-    rows.push(`<div><b>Ветер</b> ${rumb(o.dir)} ${o.wind} м/с, порывы ${o.gust}${v ? ` — <b class="${['v-ok', 'v-warn', 'v-bad'][v.level]}">${BOATS[boat].of} ${v.word}</b>` : simple ? '' : ' <span class="muted">(лодку — в «Условиях дня»)</span>'}</div>`);
-    if (simple && !boat) rows.push(`<div class="small">На чём вы выходите? Скажу, можно ли:</div><div class="seg boat-seg">${Object.entries(BOATS).map(([k, b]) => `<button type="button" data-set="boat" data-val="${k}">${b.name}</button>`).join('')}</div>`);
+    rows.push(`<div><b>Ветер</b> ${rumb(o.dir)} ${o.wind} м/с, порывы ${o.gust}${v ? ` — <b class="${['v-ok', 'v-warn', 'v-bad'][v.level]}">${BOATS[boat].of} ${v.word}</b>` : shut ? ' — <b class="v-bad">навигация закрыта, на лодке нельзя</b>' : simple ? '' : ' <span class="muted">(лодку — в «Условиях дня»)</span>'}</div>`);
+    if (simple && !boat && !shut) rows.push(`<div class="small">На чём вы выходите? Скажу, можно ли:</div><div class="seg boat-seg">${Object.entries(BOATS).map(([k, b]) => `<button type="button" data-set="boat" data-val="${k}">${b.name}</button>`).join('')}</div>`);
   } else rows.push(`<div class="muted">${navigator.onLine ? 'Прогноз загружается…' : 'Прогноз загрузится, когда появится интернет'}</div>`);
   const fish = [...new Set(bans.filter((b) => !isMotorBan(b)).map((b) => String(b.species || 'все виды').replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()).filter(Boolean))];
   const motor = motorBanParts(bans.filter(isMotorBan)).seasonal.size > 0;
-  rows.push(`<div><b>Запреты</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : 'на любительский лов нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
+  rows.push(`<div><b>${isIceMonth(mo) ? 'Запреты на лов' : 'Запреты'}</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : isIceMonth(mo) ? 'нет' : 'на любительский лов нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
   const bite = condSpecies(mo).filter((c) => c.act >= 2).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
   if (bite.length) rows.push(`<div><b>Клюёт</b> ${esc(bite.join(', '))}</div>`);
   return `<div class="card today-sum">${rows.join('')}</div>`;
@@ -436,7 +451,7 @@ function todayHtml() {
   const later = (k) => Date.now() < store.get(k, 0);
   const warnings = state.wx?.fc ? wxWarnings(state.wx) : [];
   const head = `
-    <p class="muted" style="margin-top:0">${esc(date[0].toUpperCase() + date.slice(1))} · ${ice ? '❄ лёд' : '🌊 открытая вода'}</p>
+    <p class="muted" style="margin-top:0">${esc(date[0].toUpperCase() + date.slice(1))} · ${ice ? (lakeIce()?.kind === 'ice' ? '❄ лёд' : '❄ зима') : '🌊 открытая вода'}</p>
     ${!navigator.onLine ? `<div class="card small warn-card">Нет сети${state.wx?.at ? ` · прогноз от ${fmtTime(state.wx.at)} ${fmtDay(state.wx.at)}` : ''}. Карта, точки, справочники и навигатор работают${regionSaved() ? '' : ' там, где карта уже была открыта'}.</div>` : ''}
     ${warnings.map((w) => `<div class="card small wx-${w.level}">${w.level === 'danger' ? `${ic('warning')} <b>Опасно.</b> ` : `${ic('warning')} `}${esc(w.text)}</div>`).join('')}
     ${officialWarnings().map((w) => `<details class="card small wx-${w.emergency ? 'danger' : 'warn'}"><summary>${ic('warning')} <b>МЧС: ${esc(w.title)}</b></summary><p>${esc(w.text)}</p>${safeUrl(w.url) ? `<a href="${esc(w.url)}" target="_blank" rel="noopener">источник</a>` : ''}</details>`).join('')}
@@ -554,15 +569,18 @@ function iceRisks() {
   if (md >= 1101 || md <= 110) out.push({ level: 'warn', text: 'Первый лёд тонкий и неровный, особенно в устьях Волхова, Сяси и Свири — там течение подмывает его снизу.' });
   return out;
 }
+const NO_FC_ICE = '<b>Прогноза нет — оттепель, дождь и отжимной ветер не проверены.</b> Не выходите, пока не узнаете погоду.';
 function iceRisksHtml(short = false) {
   const risks = iceRisks();
   if (short) {
+    if (!state.wx?.fc) return '<b class="v-warn">прогноза нет — опасность не проверена</b>';
     if (!risks.length) return 'явных признаков опасности по прогнозу нет — это не гарантия: смотрите лёд сами и сводки МЧС';
     const bad = risks.some((r) => r.level === 'danger');
     return `<b class="${bad ? 'v-bad' : 'v-warn'}">${risks.length} ${plural(risks.length, 'признак', 'признака', 'признаков')} опасности</b> — ниже, в «Лёд»`;
   }
-  return risks.length ? risks.map((r) => `<div class="card small wx-${r.level === 'danger' ? 'danger' : 'warn'}">${esc(r.text)}</div>`).join('')
-    : '<p class="small">По прогнозу явных признаков опасности нет. Это не гарантия: отрыв бывает и при 40–60 см льда.</p>';
+  const none = state.wx?.fc ? '' : `<p class="small">${NO_FC_ICE}</p>`;
+  return risks.length ? none + risks.map((r) => `<div class="card small wx-${r.level === 'danger' ? 'danger' : 'warn'}">${esc(r.text)}</div>`).join('')
+    : none || '<p class="small">По прогнозу явных признаков опасности нет. Это не гарантия: отрыв бывает и при 40–60 см льда.</p>';
 }
 // «Вода 13,4 °C в открытом озере (22.09), остывает» — from the server's copy of the NOAA MUR analysis.
 function liveWaterLine() {
@@ -1248,6 +1266,10 @@ function layersSheetTabs(tab) {
 }
 function shownLine() {
   const total = state.M.length;
+  if (catchFilterOn()) {
+    const n = state.shown.catches;
+    return n ? `${n} ${plural(n, 'место', 'места', 'мест')} ловли по отбору` : 'Таких отчётов нет — уберите рыбу или месяц';
+  }
   return `Показано ${state.shown.markers} из ${total} ${plural(total, 'точки', 'точек', 'точек')}`;
 }
 function openLayersSheet(tab = 'layers', opts = {}) {
@@ -1551,7 +1573,9 @@ function openSos() {
       return `
       <a class="btn sos-call" href="tel:112">${ic('phone-in-talk')}Позвонить 112</a>
       <p class="small muted">112 работает без SIM-карты и без денег на счёте, через любую сеть, которая ловит.</p>
-      <button type="button" class="btn danger" data-act="mob" style="width:100%">${ic('warning')}Человек за бортом — вести назад к месту</button>
+      ${iceRescueTime() ? `<button type="button" class="btn danger" data-act="ice-fall" style="width:100%">${ic('warning')}Провалился под лёд — что делать</button>
+      <button type="button" class="btn ghost" data-act="mob" style="width:100%">С лодки: человек за бортом</button>`
+      : `<button type="button" class="btn danger" data-act="mob" style="width:100%">${ic('warning')}Человек за бортом — вести назад к месту</button>`}
       <div class="card" id="sosWhere">${sosWhereHtml()}</div>
       <h3>Телефоны</h3>
       ${phones.flatMap((p) => phoneList(p.phone).map((one) => `<a class="phone-row" href="${esc(telHref(one))}"><b>${esc(one)}</b><span>${esc(p.name || '')}</span></a>`)).join('')}
@@ -1710,7 +1734,7 @@ function handleAction(act, el) {
     case 'point-more': if (m) openPointMenu(m, pointTitle(m)); break;
     case 'share-here': sharePoint(+d.lat, +d.lon, d.name || 'Точка на Ладоге'); break;
     case 'gpx-here': download(`ladoga_${(+d.lat).toFixed(4)}_${(+d.lon).toFixed(4)}.gpx`, gpx([{ lat: +d.lat, lon: +d.lon, name: d.name || 'Ладога' }])); break;
-    case 'gpx-filter': download('ladoga_filtered.gpx', gpx(filteredWaypoints())); break;
+    case 'gpx-filter': { const w = filteredWaypoints(); if (w.length) download('ladoga_filtered.gpx', gpx(w)); else toast('По отбору нет ни одного места'); break; }
     case 'gpx-mine': download('ladoga_my_points.gpx', gpx(state.mine.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name, desc: p.note, t: p.t, type: TAGS[p.tag]?.label })))); break;
     case 'new-point': openNewPoint(+d.lat, +d.lon, { replace: true }); break;
     case 'mine-open': { const p = findMine(d.id); if (p) openMineCard(p); break; }

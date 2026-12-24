@@ -11,7 +11,7 @@ const NOGPS = { TOWER: 150, HOLD: 5 * 60000, HOLD_BUSY: 30 * 60000, VMAX: 60 };
 const lost = {
   sure: null, kmh: 0, // the last place the satellites are believed about, and the speed there
   jump: null, told: false, toldT: 0, fuzzyT: 0, voiceT: 0,
-  dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
+  dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, fastT: 0, goT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
 };
 const gpsBusy = () => nav.on || guard.on || trk.cur?.state === 'rec';
 const inLakeArea = (p) => p.lat > 59.6 && p.lat < 61.9 && p.lon > 30.8 && p.lon < 33.6;
@@ -61,6 +61,9 @@ function fixBelieved(p) {
 // After motion(): the speed of this place, and how the way of walking agrees with the compass.
 function afterFix() {
   lost.kmh = (geo.sog || 0) * 3.6;
+  if (lost.kmh > 10) lost.fastT = Date.now();
+  if (lost.kmh < 2) lost.goT = 0; else if (!lost.goT) lost.goT = Date.now();
+  if (typeof pausedWatch === 'function') pausedWatch(geo.me);
   lost.cog = courseValid() ? geo.cog : null;
   // How the compass in its holder agrees with the course of the boat: the motor and the hull turn it by a steady angle.
   if (lost.kmh > 8 && lost.cog != null && geo.cogT === geo.me.t && compassFair()) {
