@@ -804,6 +804,7 @@ function tackleHtml() {
     <div class="chips" style="margin:8px 0">${list.map((x) => `<button type="button" class="chip ${x.name_ru === s.name_ru ? 'on' : ''}" data-tfish="${esc(x.name_ru)}"><span class="dot" style="background:${FISH_COLORS[x.name_ru.split(/[/ ]/)[0]] || OTHER_COLOR}"></span>${esc(x.name_ru)}</button>`).join('')}</div>
     <h2>${esc(s.name_ru)} ${season === 'ice' ? 'со льда' : 'по воде'}</h2>
     ${s.legal ? `<div class="card small warn-card">${esc(s.legal)}</div>` : ''}
+    ${season !== 'ice' && (d.methods || []).some((m) => /троллинг|дорожк/i.test(m.name)) ? '<div class="card small warn-card">Троллинг и дорожка под мотором: на Ладоге в Волховском, Кировском и Всеволожском районах мотор запрещён от распаления льда до 20 июня и с 15 сентября до ледостава, в Свирской губе — весь год.</div>' : ''}
     ${d.n_reports ? `<p class="small muted">${d.n_reports.toLocaleString('ru-RU')} ${plural(d.n_reports, 'отчёт', 'отчёта', 'отчётов')}${d.depth_m?.median ? ` · глубина обычно ${String(d.depth_m.p25).replace('.', ',')}–${String(d.depth_m.p75).replace('.', ',')} м` : ''}${d.fish_weight_g?.median ? ` · типичная рыба ${d.fish_weight_g.median >= 1000 ? `${String((d.fish_weight_g.median / 1000).toFixed(1)).replace('.', ',')} кг` : `${Math.round(d.fish_weight_g.median)} г`}` : ''}</p>` : '<p class="small muted">В этот сезон отчётов почти нет.</p>'}
     ${(d.methods || []).length ? `<h3>Снасть</h3>${shareBars(d.methods)}` : ''}
     ${(d.baits || []).length ? `<h3>Приманка и наживка</h3>${shareBars(d.baits)}` : ''}
