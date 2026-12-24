@@ -438,10 +438,11 @@ function applyOverlays() {
   toggle(layers.tracks, o.tracks && !state.navHide);
   toggle(layers.genshtab, o.genshtab);
   applyReeds();
-  // The satellite of the day: live tiles online, the saved picture of the area offline.
-  const satOnline = o.satDay && navigator.onLine;
+  // The satellite of the day: live tiles online, the saved picture of the area offline. It lies over the charts, so on
+  // the way to a point it is taken off: the shoals must be seen.
+  const satOn = o.satDay && !state.navHide, satOnline = satOn && navigator.onLine;
   if (satOnline) toggle(satDayLayer(), true); else if (SAT_DAY.layer) toggle(SAT_DAY.layer, false);
-  showSatSnapshot(o.satDay && !navigator.onLine);
+  showSatSnapshot(satOn && !navigator.onLine);
   if (o.vvp && !depthModel.vvp) loadVvpDepths();
   toggle(layers.isobaths, o.isobaths);
   toggle(chartState.isoLayer, o.chartIso);
@@ -1909,9 +1910,9 @@ function satDayLayer() {
   const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${k.id}/default/${date}/${k.set}/{z}/{y}/{x}.${k.ext}`;
   if (SAT_DAY.layer && SAT_DAY.layerKind !== kind) { map.removeLayer(SAT_DAY.layer); SAT_DAY.layer = null; }
   if (!SAT_DAY.layer) {
-    SAT_DAY.layer = L.tileLayer(url, { maxZoom: 18, maxNativeZoom: k.z, crossOrigin: 'anonymous', zIndex: 5, errorTileUrl: CLEAR_TILE, bounds: MAX_BOUNDS });
+    SAT_DAY.layer = L.tileLayer(url, { maxZoom: 18, maxNativeZoom: k.z, crossOrigin: 'anonymous', pane: 'charts', zIndex: 60, errorTileUrl: CLEAR_TILE, bounds: MAX_BOUNDS });
     SAT_DAY.layerKind = kind;
-    if (state.overlays.satDay && navigator.onLine) SAT_DAY.layer.addTo(map);
+    if (state.overlays.satDay && !state.navHide && navigator.onLine) SAT_DAY.layer.addTo(map);
   } else if (SAT_DAY.layer._url !== url) SAT_DAY.layer.setUrl(url);
   if (!SAT_DAY.date && state.overlays.satDay && navigator.onLine && Date.now() - (SAT_DAY.tried[kind] || 0) > 60000) { SAT_DAY.tried[kind] = Date.now(); satFind(satLatest(), -1); }
   return SAT_DAY.layer;
@@ -1993,7 +1994,7 @@ async function showSatSnapshot(on) {
     if (SAT_DAY.snapUrl) URL.revokeObjectURL(SAT_DAY.snapUrl);
     SAT_DAY.snapUrl = URL.createObjectURL(await res.blob());
     if (SAT_DAY.snapLayer) map.removeLayer(SAT_DAY.snapLayer);
-    SAT_DAY.snapLayer = L.imageOverlay(SAT_DAY.snapUrl, info.bounds, { zIndex: 6, interactive: false }).addTo(map);
+    SAT_DAY.snapLayer = L.imageOverlay(SAT_DAY.snapUrl, info.bounds, { pane: 'charts', zIndex: 60, interactive: false }).addTo(map);
   } catch { /* no cache */ }
 }
 
