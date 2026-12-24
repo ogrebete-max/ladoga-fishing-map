@@ -1127,7 +1127,7 @@ function moreHtml() {
       ${installed ? '' : `<button type="button" class="btn small" data-act="install">${ic('download')}${platformInfo().iOS || platformInfo().android ? 'Установить на телефон' : 'Установить приложение'}</button>`}
       <button type="button" class="btn small ghost" data-act="depth-help">Глубины и эхолот</button>
       <button type="button" class="btn small ghost" data-act="keys">${ic('keyboard')}Клавиши (ПК)</button>
-      <button type="button" class="btn small ghost" data-act="copy-link">Ссылка на карту</button>
+      <button type="button" class="btn small ghost" data-act="copy-link">Скопировать ссылку</button>
     </div>
     <h3>Экспорт</h3>
     <div class="btns">
@@ -1179,11 +1179,11 @@ function aboutHtml() {
       <h4>Что видно в пути</h4>
       ${ul(['сколько осталось, скорость и время прибытия;', 'куда повернуть: правее или левее;', '<b>глубина под лодкой</b> — с поправкой на уровень воды;', 'карта сама идёт за лодкой, поворачивается по ходу и меняет масштаб.'])}
       <h4>О чём предупредит</h4>
-      ${ul(['впереди мелко или камень — голосом и звуком. Какую глубину считать мелкой, выбираете сами: 1, 1,5, 2 или 3 метра;', 'вы ушли в сторону от курса;', 'пропал сигнал GPS — «сбавьте ход».'])}
+      ${ul(['впереди мелко или камень — голосом и звуком. Какую глубину считать мелкой, выбираете сами: 1, 1,5, 2 или 3 метра;', 'вы ушли в сторону от курса;', 'пропал сигнал GPS или его глушат: место не «прыгнет» за десятки километров, а программа поведёт примерно: лодку — по ходу и компасу, пешего — по шагам и компасу.'])}
       <h4>Дорога назад</h4>
       ${ul(['<b>«Назад по своему треку»</b> — той же дорогой, что пришли: по протокам, в туман и в пургу. Подскажет повороты;', '<b>«К машине»</b> — отметьте машину на берегу, и программа приведёт к ней;', 'путь записывается сам, как только нажали «Вести».'])}
       <h4>Когда стоите на месте</h4>
-      ${ul(['<b>«Держать точку»</b> — показывает, насколько вас снесло;', '<b>«Сторож места»</b> — тревога, если льдину отрывает или якорь ползёт;', '<b>«Тёмный экран»</b> — бережёт заряд, а навигатор и голос работают. Кнопкой телефон не блокируйте: iPhone тогда останавливает программу.'])}
+      ${ul(['<b>«Держать точку»</b> — показывает, насколько вас снесло;', '<b>«Сторож места»</b> — тревога, если лёд понесло или якорь ползёт. На льду включается сам. Скачок GPS и переход к другой лунке отличает;', '<b>«Тёмный экран»</b> — бережёт заряд, а навигатор и голос работают. Кнопкой телефон не блокируйте: iPhone тогда останавливает программу.'])}
       <div class="card small warn-card">К новой точке навигатор ведёт <b>по прямой</b>, а не по фарватеру. Мели, острова и тростник обходите сами. В протоках и тростнике глубин на картах нет — там он о мели не предупреждает.</div>
       <div class="btns">${go('demo', 'Попробовать дома, без GPS', 'navigation')}</div>`, true)}
     ${part('location-on', 'Карта и места', `${count('fishing')} с лишним рыбных мест, ${count('launch')} с лишним спусков`, ul(['места из отчётов рыбаков, у каждого — ссылка на источник и насколько точно место;', 'спуски для лодок и парковки, базы, магазины, заправки;', 'мели, банки, маяки, опасные места, случаи на льду;', 'поиск по названию; отбор по рыбе, месяцу и сезону;', 'спутник, схема, топокарта, старая армейская карта.']))}
@@ -1202,7 +1202,7 @@ function aboutHtml() {
 const viewSeg = () => `<div class="seg">${[['simple', 'Простой'], ['full', 'Все функции']].map(([k, t]) => `<button type="button" data-set="view" data-val="${k}" class="${(state.settings.view || 'full') === k ? 'on' : ''}" aria-pressed="${(state.settings.view || 'full') === k}">${t}</button>`).join('')}</div>`;
 function openAbout() {
   openModal({ key: 'about', title: 'Что умеет программа', body: aboutHtml,
-    foot: () => `<button type="button" class="btn ghost" data-act="close-top">Закрыть</button><button type="button" class="btn" data-act="about-share">${ic('share')}Поделиться</button>` });
+    foot: () => `<button type="button" class="btn ghost" data-act="copy-link">Скопировать ссылку</button><button type="button" class="btn" data-act="about-share">${ic('share')}Поделиться</button>` });
 }
 function aboutGo(what) {
   if (what === 'depth') { openDepthHelp(); return; }
@@ -1522,9 +1522,9 @@ function sosWhereHtml() {
   const me = typeof geo !== 'undefined' ? geo.me : null;
   return `
         <b>Где я — продиктуйте спасателям</b>
-        ${me && Date.now() - me.t > 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>Это место ${fmtDur(Date.now() - me.t)} назад.</b> Уточняю, где вы сейчас…</p>` : ''}
+        ${me && Date.now() - me.t > 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>${me.est ? `Спутников нет ${fmtDur(Date.now() - me.t)}.</b> Место примерное: посчитано ${me.est === 'boat' ? 'по ходу и курсу лодки' : 'по вашим шагам'}.` : `Это место ${fmtDur(Date.now() - me.t)} назад.</b> Уточняю, где вы сейчас…`}</p>` : ''}
         ${me ? `<div class="coord big" style="margin-top:4px">${fmtDM(me.lat, me.lon)}</div>
-          <div class="coord">${fmtDec(me.lat, me.lon)} · точность ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
+          <div class="coord">${fmtDec(me.lat, me.lon)} · ${me.est ? 'примерно' : 'точность'} ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
           <div style="margin-top:4px"><b>${esc(sectorName(me))}</b>; до Новой Ладоги ${fmtDist(distM(me, { lat: 60.1037, lon: 32.294 }))}</div>
           <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-copy">${ic('content-copy')}Скопировать</button><button type="button" class="btn ghost" data-act="sos-share">${ic('share')}Отправить координаты</button></div>`
         : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>`}`;
@@ -1573,12 +1573,10 @@ function showLocationHelp(kind) {
   if (kind === 'unsupported') { title = 'Браузер не сообщает место'; lead = 'Откройте карту в Safari (iPhone), Chrome или Edge.'; }
   else if (kind === 'ios-once') {
     title = 'Чтобы iPhone не спрашивал каждый раз';
-    lead = 'iPhone снова спрашивает про геопозицию — значит, в прошлый раз было выбрано «Разрешить один раз». Так он будет спрашивать при каждом запуске.';
+    lead = 'Достаточно первого пункта. Не помогло — сделайте второй.';
     steps = [
-      'Когда iPhone спросит, выберите <b>«При использовании приложения»</b> — не «Разрешить один раз».',
-      '<b>Настройки → Конфиденциальность и безопасность → Службы геолокации → Сайты Safari</b> → «При использовании приложения» и включите <b>«Точная геопозиция»</b>.',
-      '<b>Настройки → Приложения → Safari → Геопозиция → «Разрешить»</b> (в iOS 17 и раньше: Настройки → Safari → Геопозиция).',
-      'Если карта стоит на экране «Домой» дважды (например, из разных профилей Safari), у каждой копии своё разрешение — в той, что спрашивает, ответьте «При использовании приложения».',
+      'Когда iPhone спросит, нажмите <b>«При использовании приложения»</b>, а не «Один раз».',
+      'Откройте <b>Настройки → Приложения → Safari → Геопозиция</b> и выберите <b>«Разрешить»</b>. На старых iPhone: Настройки → Safari → Геопозиция.',
     ];
   }
   else if (kind === 'inapp') {
@@ -1617,9 +1615,9 @@ function showLocationHelp(kind) {
       <div class="btns">
         ${kind === 'inapp' && iOS ? `<a class="btn" href="x-safari-${esc(url)}">Открыть в Safari</a>` : ''}
         ${kind !== 'unsupported' && kind !== 'ios-once' ? `<button type="button" class="btn" data-act="locate-retry">${ic('my-location')}Попробовать ещё раз</button>` : ''}
-        <button type="button" class="btn ghost" data-act="copy-link">Скопировать ссылку</button>
+        ${kind === 'inapp' || kind === 'unsupported' ? '<button type="button" class="btn ghost" data-act="copy-link">Скопировать ссылку</button>' : ''}
       </div>
-      <p class="small muted">Без геопозиции карта, точки, фильтры и GPX работают — не работают только «где я», навигатор и треки.</p>`,
+      ${kind === 'ios-once' ? '' : '<p class="small muted">Без геопозиции карта, точки, фильтры и GPX работают — не работают только «где я», навигатор и треки.</p>'}`,
   });
 }
 // «Сообщить о проблеме»: a few words from the person, and the log of the last 40 minutes goes with them.
@@ -1750,7 +1748,7 @@ function handleAction(act, el) {
     case 'sos': openSos(); break;
     case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})`, 'Координаты'); break;
     case 'sos-share': if (geo.me) {
-      const txt = `Нужна помощь. Я на Ладоге: ${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)}), ${sectorName(geo.me)}`;
+      const txt = `Нужна помощь. Я на Ладоге: ${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)}), ${sectorName(geo.me)}${geo.me.est ? `. Место примерное, ±${Math.round(geo.me.acc)} м: спутников нет` : Date.now() - geo.me.t > 60000 ? `. Место было ${fmtDur(Date.now() - geo.me.t)} назад` : ''}`;
       if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else copy(txt, 'Текст');
     } break;
     case 'sos-locate': geoStart({ reason: 'sos' }); toast('Определяю место…'); break;
@@ -1784,7 +1782,7 @@ function handleAction(act, el) {
       break;
     }
     case 'home-reset': state.home = HOME_DEFAULT; store.set('ladoga-home', null); refreshPage('me'); toast('Мой район — вся южная Ладога'); break;
-    case 'copy-link': copy(location.href.split('#')[0], 'Ссылка'); break;
+    case 'copy-link': copyLink(); break;
     case 'locate-retry': closeTop(); geoRestart(); break;
     case 'geo-off': geoStop(); store.set('ladoga-geo-on', false); toast('Геопозиция выключена'); break;
     case 'ios-geo-help': showLocationHelp('ios-once'); break;

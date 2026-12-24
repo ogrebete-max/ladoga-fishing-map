@@ -422,7 +422,7 @@ function renderChips() {
   if (!navigator.onLine) chips.push(`<button type="button" class="schip offline ${regionSaved() ? '' : 'warn'}" data-chip="offline">${ic('cloud-off')}${regionSaved() ? 'Без сети' : 'Без сети · район не скачан'}</button>`);
   if (geo.me && geo.me.acc > 50 && Date.now() - geo.me.t < 15000) chips.push(`<button type="button" class="schip gps" data-chip="gps">GPS ±${Math.round(geo.me.acc / 10) * 10} м</button>`);
   if (levelByHand()) chips.push(`<button type="button" class="schip warn" data-chip="level" aria-label="Уровень воды задан вручную. Вернуть по сводке">Уровень вручную ${levelPill(levelNow())}<span class="x">✕</span></button>`);
-  if (guard.on) chips.push(`<button type="button" class="schip warn" data-chip="guard">${ic('warning')}Сторож · ${guard.anchor ? `${Math.round(guard.d || 0)} м` : 'запоминаю место'}</button>`);
+  if (guard.on) chips.push(`<button type="button" class="schip warn" data-chip="guard">${ic('warning')}Сторож · ${guardText()}</button>`);
   // With a depth layer on but the map too far out for the digits: one tap brings them.
   const o = state.overlays;
   // Only for the paper charts, whose figures need z14: the shading and isolines on by default speak at any zoom.

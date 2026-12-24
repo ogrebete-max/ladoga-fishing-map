@@ -137,7 +137,7 @@ function newSegment() {
 function trackOnFix(me) {
   if (geo.carPending && me.acc <= 60) { geo.carPending = false; setCar(me); toast('Машина отмечена — «К машине» над картой', 4000); }
   const t = trk.cur;
-  if (!t || t.state !== 'rec' || (typeof DEMO !== 'undefined' && DEMO.on)) return;
+  if (!t || t.state !== 'rec' || me.est || (typeof DEMO !== 'undefined' && DEMO.on)) return;
   const now = me.t;
   if (trk.lastFixT && now - trk.lastFixT > 6 * 60000) newSegment(); // a long silence starts a new segment
   trk.lastFixT = now;

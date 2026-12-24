@@ -29,6 +29,12 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:  # the page was closed in the middle of a file
+            pass
+
     def do_GET(self):
         name = self.path.split("?")[0].lstrip("/")
         if args.rev and name.endswith(".js") and "/" not in name:

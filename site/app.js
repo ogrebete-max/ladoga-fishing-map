@@ -230,9 +230,32 @@ function toast(text, opts = {}) {
   toastTimer = setTimeout(() => el.classList.remove('show'), opts.ms || (opts.action ? 8000 : 2600));
 }
 async function copy(text, label = 'Скопировано') {
-  try { await navigator.clipboard.writeText(text); toast(`${label}: ${text}`); }
-  catch { toast(text, 12000); }
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch { ok = copyOld(text); }
+  if (ok) toast(text.length > 60 ? `${label} — скопировано` : `${label}: ${text}`);
+  else copyByHand(text, label);
 }
+// Where the page may not write to the clipboard (Telegram's browser, an old iPhone): the old way, then a field with the
+// text already selected — a toast with it could not be copied at all.
+function copyOld(text) {
+  const el = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+  el.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+  document.body.appendChild(el); el.select(); el.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* not allowed */ }
+  el.remove();
+  return ok;
+}
+function copyByHand(text, label) {
+  openModal({
+    key: 'copy', title: label,
+    body: () => `<p class="small" style="margin-top:0">Нажмите на строку и подержите → «Скопировать».</p><input type="text" id="copyField" readonly value="${esc(text)}" style="width:100%;font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink)">`,
+  });
+  setTimeout(() => { const el = $('#copyField'); el?.focus(); el?.setSelectionRange(0, text.length); }, 200);
+}
+// The address alone: no words, no «?…», no «#…».
+const copyLink = () => copy(`${location.origin}${location.pathname}`, 'Ссылка');
 function download(name, text, type = 'application/gpx+xml') {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });

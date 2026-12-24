@@ -8,6 +8,8 @@ from playwright.sync_api import Browser, BrowserType
 
 SILENT = """(() => {
   try { if (window.SpeechSynthesis) SpeechSynthesis.prototype.speak = function () {}; } catch (e) {}
+  // No audio device is opened at all: a mute browser still wakes the speakers, and they click or beep (24.12.2026).
+  try { const quiet = () => Promise.resolve(); for (const n of ['AudioContext', 'webkitAudioContext']) if (window[n]) { window[n].prototype.resume = quiet; const Real = window[n]; window[n] = class extends Real { constructor(o) { super(o); super.suspend?.(); } }; } } catch (e) {}
   for (const name of ['AudioScheduledSourceNode', 'OscillatorNode', 'AudioBufferSourceNode']) {
     try { if (window[name]) window[name].prototype.start = function () {}; } catch (e) {}
   }
@@ -18,7 +20,7 @@ SILENT = """(() => {
 def _launching(original):
     def launch(self, *args, **kwargs):
         if self.name == 'chromium':
-            kwargs['args'] = [*(kwargs.get('args') or []), '--mute-audio']
+            kwargs['args'] = [*(kwargs.get('args') or []), '--mute-audio', '--disable-audio-output']
         made = original(self, *args, **kwargs)
         if hasattr(made, 'add_init_script'):  # a persistent context comes ready, without new_context
             made.add_init_script(SILENT)

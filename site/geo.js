@@ -117,8 +117,8 @@ function updateSaver() {
     main = fmtClock(trackDur(t));
     sub = `Запись · ${fmtDist(t.dist)} · ${me ? `GPS ±${Math.round(me.acc)} м` : 'жду GPS'}`;
   } else if (guard.on) {
-    main = guard.anchor ? `${Math.round(guard.d || 0)} м` : '…';
-    sub = guard.anchor ? `Сторож: от места · тревога после ${guard.r} м` : 'Сторож запоминает место';
+    main = guard.blind ? 'нет GPS' : guard.w.anchor ? `${Math.round(guard.w.d)} м` : '…';
+    sub = guard.blind ? 'Сторож не видит спутников — следите сами' : guard.w.anchor ? `Сторож: от места · тревога после ${guard.r} м` : 'Сторож запоминает место';
   } else { hideSaver(); return; }
   $('#saverMain').textContent = main;
   $('#saverSub').textContent = sub;
@@ -158,17 +158,14 @@ function restartWatch() {
 }
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // At launch: GPS comes on by itself only if the phone already allows it for good (no question on the screen), and
-// only for someone who used it last time. An iPhone that asks on every launch was given «Разрешить один раз»:
-// say once how to make it «При использовании приложения».
+// only for someone who used it last time. Nothing is shown by itself when it does not: an iPhone answers «prompt» here
+// even after «При использовании приложения», and the sheet about it came up again and again (the owner, 24.12.2026:
+// «постоянно вылезает»). It is in the settings, «Геопозиция», for whoever wants it.
 async function geoAutoStart() {
   let st = '';
   try { st = (await navigator.permissions?.query({ name: 'geolocation' }))?.state || ''; } catch { /* old Safari */ }
   logEvent('geo_permission', { state: st || 'unknown' });
   if (st === 'granted' && store.get('ladoga-geo-on', false) && geo.watchId == null) geoStart({});
-  else if (st === 'prompt' && isIOS() && store.get('ladoga-geo-on', false) && Date.now() - store.get('ladoga-ios-geo-tip', 0) > 3 * 86400000) {
-    store.set('ladoga-ios-geo-tip', Date.now());
-    setTimeout(() => showLocationHelp('ios-once'), 1500);
-  }
 }
 function geoRestart() {
   if (DEMO.on) stopDemo();
@@ -193,10 +190,12 @@ function onFix(pos) {
   // A coarse Wi‑Fi fix must not overwrite a good GPS one that arrived a moment earlier.
   if (geo.me && acc > Math.max(50, geo.me.acc * 2) && t - geo.me.t < 10000) return;
   const p = { lat: c.latitude, lon: c.longitude, acc, t, ts: pos.timestamp || 0 };
+  if (!fixGate(p)) return; // the phone towers, a jump of a jammed GPS: nogps.js
   const first = !geo.me;
   geo.searching = false; geo.error = null;
   if (acc <= 100) motion(p, c);
   geo.me = { ...p, sog: geo.sog, cog: geo.cog };
+  afterFix();
   geo.hist.push(p);
   while (geo.hist.length > 2 && t - geo.hist[0].t > 30000) geo.hist.shift();
   logFix(p, c);
@@ -330,8 +329,8 @@ function drawMe() {
   if (!layers.me.hasLayer(meMarker)) { geo.iconKey = ''; meCircle.addTo(layers.me); meMarker.addTo(layers.me); }
   meMarker.setLatLng([me.lat, me.lon]);
   // The error circle cannot glide with the boat; while the map follows and the fix is good it is not needed.
-  const hideCircle = geo.follow !== 'free' && me.acc <= 25;
-  meCircle.setLatLng([me.lat, me.lon]).setRadius(me.acc || 1).setStyle({ opacity: hideCircle ? 0 : 1, fillOpacity: hideCircle ? 0 : 0.14 });
+  const hideCircle = geo.follow !== 'free' && me.acc <= 25 && !me.est;
+  meCircle.setLatLng([me.lat, me.lon]).setRadius(me.acc || 1).setStyle({ opacity: hideCircle ? 0 : 1, fillOpacity: hideCircle ? 0 : 0.14, dashArray: me.est ? '6 8' : null });
   refreshMeIcon();
 }
 function refreshMeIcon() {
@@ -570,7 +569,7 @@ function updateZoomAuto() {
 /* ---------- navigation to a point ---------- */
 function startNav(target, { quiet = false } = {}) {
   unlockAudio();
-  if (compassNeedsPermission() && !geo.compassOn) enableCompass(); // iOS asks here, inside the tap on «Вести»
+  if (compassNeedsPermission() && !geo.compassOn) { enableCompass(); askMotion(); } // iOS asks here, inside the tap on «Вести»
   else if (!compassNeedsPermission()) geo.compassOn = true;
   const top = topLayer();
   const replace = !!top && ['card', 'modal'].includes(top.kind);
@@ -1120,7 +1119,7 @@ function updateNavFields(force = false) {
     setText('#ntDist', `${Math.round(d)} м`);
     setText('#ntLine2', `Снос: ${rumb(from)} от точки · держу точку`);
   } else {
-    setText('#ntDist', fmtDist(d));
+    setText('#ntDist', `${me.est ? '≈ ' : ''}${fmtDist(d)}`);
     let eta = '';
     if (courseValid()) {
       const vmg = geo.sog * Math.cos(toRad(brg - geo.cog));
@@ -1130,11 +1129,11 @@ function updateNavFields(force = false) {
     // On the way back: the next turn of the channel instead of the bearing (the bearing of a spot 20 m ahead says little).
     const tr = nav.retrace?.turn;
     const where = tr && tr.d <= 300 ? `${turnWords(tr.angle)} через ${fmtDist(tr.d)}` : `на ${Math.round(brg)}° ${rumb(brg)}`;
-    setText('#ntLine2', `${nav.retrace ? 'по треку · ' : ''}${where}${eta ? ` · ${eta}` : ''}`);
+    setText('#ntLine2', `${stale ? (me.est ? 'примерно · ' : 'с последнего места · ') : nav.retrace ? 'по треку · ' : ''}${where}${eta ? ` · ${eta}` : ''}`);
   }
   // GPS quality: colour and words, not colour alone.
   gpsDot.className = `gps-dot ${stale ? 'r' : me.acc <= 10 ? 'g' : me.acc <= 30 ? 'y' : 'r'}`;
-  setText('#ntGpsText', DEMO.on ? 'ДЕМО' : stale ? `${fmtClock(age)} назад` : `±${Math.round(me.acc)} м`);
+  setText('#ntGpsText', DEMO.on ? 'ДЕМО' : me.est ? 'примерно' : stale ? `${fmtClock(age)} назад` : `±${Math.round(me.acc)} м`);
   // Speed, course, depth.
   $('#navBottom').classList.toggle('stale', stale);
   setText('#nfSpeed', speedValue(geo.sog));
@@ -1173,9 +1172,8 @@ const dangerClose = () => (nav.hazard && nav.hazard.d < 300) || (nav.shoal && na
 function navBanner() {
   const me = geo.me;
   let b = null;
-  const age = me ? Date.now() - me.t : 0;
-  const r = nav.retrace;
-  if (me && age > (nav.gpsLost ? 10000 : 60000)) b = { cls: 'danger', key: `gps${Math.floor(age / 1000)}`, html: `Нет сигнала GPS ${fmtClock(age)}. Выйдите на открытое место, не закрывайте приложение.` };
+  const r = nav.retrace, gone = lostBanner();
+  if (gone) b = gone;
   else if (r?.wrong && !nav.arrived) b = { cls: 'danger', key: 'rtwrong', html: `${ic('restart-alt')} Не туда: трек ведёт в другую сторону — разворачивайтесь` };
   else if (r?.offTrack && !nav.arrived && !dangerClose()) {
     const o = r.offTrack, back = o.side === 'right' ? 'левее' : 'правее';
@@ -1203,9 +1201,11 @@ function navBanner() {
     b = { cls: '', key: nav.blind ? 'blind' : 'reeds', html: `${ic('warning')} ${nav.blind ? 'Глубин здесь нет — о мелях не предупреждаю' : 'Протока или нет глубин на карте — о мелях не предупреждаю'}` };
   } else if (guard.on) {
     // «Сторож места» on in navigation: its chip is put away with the others — say here that it watches.
-    b = { cls: '', key: `guard${guard.anchor ? Math.round((guard.d || 0) / 5) : 'w'}`, html: `${ic('warning')} Сторож места: ${guard.anchor ? `${Math.round(guard.d || 0)} м от места, тревога дальше ${guard.r} м` : 'запоминаю место'}` };
+    b = guard.blind ? { cls: 'danger', key: 'guardblind', html: `${ic('warning')} Сторож не видит спутников — следите сами` } : guard.w.alarmed ? { cls: 'danger', key: `guarda${guardText()}`, html: `${ic('warning')} Место сдвинулось на ${Math.round(guard.w.d)} м${guard.w.doubt ? ' — GPS неточный, сверьтесь с берегом' : ''}` }
+      : { cls: '', key: `guard${guardText()}`, html: `${ic('warning')} Сторож места: ${guardText()}${guard.w.anchor ? `, тревога дальше ${guard.r} м` : ''}` };
   }
   setBanner(b);
+  if (gone) lostBannerTick();
 }
 function setBanner(b) {
   const el = $('#navBanner');
@@ -1272,11 +1272,16 @@ function handleNavAction(act, el) {
     case 'nav-whole': closeTop(); wholeRoute(); break;
     case 'saver': showSaver(); break;
     case 'nav-layers': closeTop(); openLayersSheet('layers'); break;
+    case 'nogps': openNoGps(); break;
+    case 'nogps-sos': closeTop(); setTimeout(openSos, 60); break;
+    case 'reckon': boatSpeed(+el.dataset.kmh); break;
+    case 'gps-jump-ok': jumpAccept(); break;
     case 'guard-on': closeTop(); guardStart(); break;
     case 'mob': manOverboard(); break;
     case 'guard-sheet': closeTop(); openGuardSheet(); break;
     case 'guard-off': closeTop(); guardStop(); break;
-    case 'guard-reset': closeTop(); Object.assign(guard, { anchor: null, pts: [], overT: 0, moveT: 0 }); toast('Сторож: запоминаю новое место'); break;
+    case 'guard-reset': closeTop(); guard.w = new DriftWatch(guard.r); renderChips(); toast('Сторож: запоминаю новое место'); break;
+    case 'guard-ice': closeTop(); setTimeout(guardAlarm, 60); break;
     case 'demo': startDemo(); break;
     case 'nav-orient': {
       const v = el.dataset.val;
@@ -1345,7 +1350,7 @@ function onSettingChange(key) {
   if (key === 'units') updateNavFields(true);
   if (key === 'autoZoom') { if (state.settings.autoZoom) nav.autoZoomPaused = false; updateZoomAuto(); if (nav.on) { nav.firstPlace = true; navOnFix(); } }
   if (key === 'orient' && nav.on && geo.follow !== 'free') setFollow(state.settings.orient === 'course' ? 'course' : 'north');
-  if (key === 'guardR') { guard.r = +state.settings.guardR || 50; renderChips(); }
+  if (key === 'guardR') { guard.r = +state.settings.guardR || 50; guard.w.r = guard.r; renderChips(); }
 }
 
 /* ---------- sound, wake lock, the page going to the background ---------- */
@@ -1477,22 +1482,10 @@ function sayWhere(diff) {
   if (a < 135) return diff > 0 ? 'правее' : 'левее';
   return 'сзади, разворачивайтесь';
 }
-// No fixes on the way: told after 15 s, not after a minute — at 30 km/h that is 500 m along a channel blind.
-function gpsWatch() {
-  if (!nav.on || !geo.me || DEMO.on) return;
-  const age = Date.now() - geo.me.t;
-  if (age < 10000) { if (nav.gpsLost) { nav.gpsLost = false; say('GPS снова есть', { force: true }); } return; }
-  if (age > 15000 && !nav.gpsLost && !nav.arrived && (geo.sog || 0) * 3.6 > 5) {
-    nav.gpsLost = true;
-    beep('hazard'); navigator.vibrate?.([200, 100, 200]);
-    say('Нет сигнала GPS. Сбавьте ход', { force: true });
-    hideSaver();
-    logEvent('gps_lost');
-  }
-}
+// No fixes on the way: gpsWatch() — nogps.js.
 const SAY_MARKS = [5000, 2000, 1000, 500, 200, 100];
 function navVoice() {
-  if (!nav.on || !geo.me) return;
+  if (!nav.on || !geo.me || geo.me.est) return; // by the steps: its own words (nogps.js)
   const said = nav.said;
   if (!state.settings.voice) { // «Тихо»: no words, the signal of a shoal stays
     const s = nav.shoal, now = Date.now();
@@ -1611,73 +1604,8 @@ function mobMark(p, rough) {
   if (rough) toast(`Место примерное: ±${Math.round(p.acc || 0)} м${t - p.t > 15000 ? `, ${fmtDur(t - p.t)} назад` : ''}`, 9000);
   logEvent('mob', { acc: Math.round(p.acc || 0), rough: !!rough });
 }
-/* ---------- «Сторож места»: tells when the place you stand on moves — an ice floe breaking off, an anchor dragging ----------
-   None of the navigators anglers use does this from GPS (research/marine_nav_ru_cn.md), and floes with anglers
-   on them break off at Ладога every spring. The place is the average of the first fixes; walking or going on at
-   more than 3 km/h is you, not the ice — the place is taken again where you stop. An alarm: more than the set
-   distance from the place for 20 s with a fix good enough to tell. */
-const guard = { on: false, anchor: null, pts: [], r: 50, overT: 0, alarmT: 0, d: 0, t0: 0, moveT: 0 };
-function guardStart() {
-  unlockAudio();
-  if (geo.watchId == null) geoStart({});
-  Object.assign(guard, { on: true, anchor: null, pts: [], overT: 0, alarmT: 0, d: 0, t0: Date.now(), moveT: 0, r: +state.settings.guardR || 50 });
-  say('Сторож включён. Если место начнёт относить, я предупрежу', { force: true });
-  toast(`Сторож: запоминаю место. Тревога — если оно сдвинется больше чем на ${guard.r} м. Экран можно погасить кнопкой с луной`, 7000);
-  wakeUpdate(); renderChips();
-  logEvent('guard_on', { r: guard.r });
-}
-function guardStop() {
-  guard.on = false;
-  wakeUpdate(); renderChips();
-  logEvent('guard_off');
-  toast('Сторож выключен');
-}
-function guardOnFix(me) {
-  if (!guard.on || me.acc > 35) return;
-  // Going somewhere (on foot, on a snowmobile, the boat under way): the place is taken again where you stop.
-  if (geo.sog != null && geo.sog * 3.6 > 3) { guard.moveT = Date.now(); guard.anchor = null; guard.pts = []; guard.overT = 0; return; }
-  if (!guard.anchor) {
-    if (guard.moveT && Date.now() - guard.moveT < 10000) return;
-    guard.pts.push({ lat: me.lat, lon: me.lon });
-    if (guard.pts.length >= 8) {
-      const n = guard.pts.length;
-      guard.anchor = { lat: guard.pts.reduce((a, p) => a + p.lat, 0) / n, lon: guard.pts.reduce((a, p) => a + p.lon, 0) / n };
-      logEvent('guard_anchor');
-    }
-    return;
-  }
-  guard.d = distM(guard.anchor, me);
-  if (guard.d > guard.r + me.acc / 2) {
-    if (!guard.overT) guard.overT = Date.now();
-    if (Date.now() - guard.overT > 20000 && Date.now() - guard.alarmT > 60000) { guard.alarmT = Date.now(); guardAlarm(); }
-  } else guard.overT = 0;
-}
-function guardAlarm() {
-  const me = geo.me, d = guard.d;
-  hideSaver();
-  navigator.vibrate?.([500, 200, 500, 200, 500]);
-  beep('hazard'); setTimeout(() => beep('hazard'), 900);
-  const drift = guard.anchor ? rumb(bearing(guard.anchor, me)) : '';
-  say(`Внимание! Место сдвинулось на ${sayDist(d)}${drift ? ` к ${drift}` : ''}. Если вы на льду, возможно, льдину относит. Звоните 112.`, { force: true });
-  logEvent('guard_alarm', { d: Math.round(d), acc: Math.round(me.acc) });
-  openModal({
-    key: 'guard-alarm', title: `Место сдвинулось на ${fmtDist(d)}`,
-    body: () => `<p><b>Если вы на льду — возможно, льдину относит.</b> Не прыгайте через трещину и не идите по воде: звоните 112 и ждите спасателей на льдине.</p>
-      <p>Ваши координаты для 112:<br><b class="coord">${fmtDM(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>
-      <p class="small muted">Относит ${drift ? `на ${drift}` : ''}, ${fmtDist(d)} за ${fmtDur(Date.now() - guard.overT + 20000)}. Точность GPS ±${Math.round(me.acc)} м.</p>`,
-    foot: () => `<a class="btn danger" href="tel:112">Позвонить 112</a><button type="button" class="btn ghost" data-act="guard-reset">Это я сам — новое место</button><button type="button" class="btn ghost" data-act="guard-off">Выключить сторож</button>`,
-  });
-}
-function openGuardSheet() {
-  openModal({
-    key: 'guard', title: 'Сторож места',
-    body: () => `<p>${guard.anchor ? `От места <b>${Math.round(guard.d || 0)} м</b>, тревога — после ${guard.r} м.` : 'Запоминаю место: постойте полминуты.'}</p>
-      <p class="small">Работает, пока приложение открыто: экран можно погасить кнопкой с луной, но не блокируйте телефон кнопкой.</p>
-      <div class="small muted">Тревога, если место сдвинулось больше чем на</div>
-      ${seg('guardR', [[30, '30 м'], [50, '50 м'], [100, '100 м']], state.settings.guardR || 50)}`,
-    foot: () => `<button type="button" class="btn ghost" data-act="guard-reset">Запомнить место заново</button><button type="button" class="btn danger" data-act="guard-off">Выключить</button>`,
-  });
-}
+// «Сторож места» — guard.js; here only its state, for the screen drawn before that file is read.
+const guard = { on: false, r: 50, t0: 0, seenT: 0, blind: false, blindT: 0 };
 
 let wakeLock = null;
 async function wakeUpdate() {
@@ -1723,14 +1651,12 @@ setInterval(() => {
   const dark = $('#btnDark'), wantDark = nav.on || trk.cur?.state === 'rec' || guard.on;
   if (dark && dark.hidden === wantDark) dark.hidden = !wantDark;
   if (geo.me) refreshMeIcon();
+  gpsWatch();
   if (nav.on) {
-    gpsWatch();
     updateNavFields();
     const ar = +state.settings.autoReturn;
     if (ar && geo.follow === 'free' && navCalm() && Date.now() - nav.lastTouch > ar * 1000) recenter(true);
-    // A watch that went quiet (it happens after the phone slept, or on a weak fix): start it again.
-    if (geo.watchId != null && geo.watchId !== 'demo' && geo.me && Date.now() - geo.me.t > 20000 && Date.now() - geo.restartT > 30000) restartWatch();
-  } else if (trk.cur?.state === 'rec' && geo.watchId != null && geo.watchId !== 'demo' && geo.me && Date.now() - geo.me.t > 20000 && Date.now() - geo.restartT > 30000) restartWatch();
+  }
   if (typeof updateTrackUi === 'function') updateTrackUi();
   updateSaver();
 }, 1000);
