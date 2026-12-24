@@ -239,6 +239,10 @@ def part6(b, pw):
         page.evaluate("(t) => { map.setBearing(t); map.setView([60.2, 32.0], 13, { animate: false }); map.panBy([900, -1500], { animate: false }); map.panBy([-900, 1500], { animate: false }); }", t)
         c = page.evaluate("[map.getCenter().lat, map.getCenter().lng]")
         check(abs(c[0] - 60.2) < 2e-4 and abs(c[1] - 32.0) < 4e-4, f"turned {t}°: there and back is the same place", c)
+        f = page.evaluate("""() => { const B = L.latLngBounds([60.20, 32.20], [60.25, 32.30]); map.fitBounds(B, { paddingTopLeft: [20, 120], paddingBottomRight: [20, 300], animate: false });
+          const s = map.getSize(), c = [B.getNorthWest(), B.getNorthEast(), B.getSouthEast(), B.getSouthWest()].map((l) => map.latLngToContainerPoint(l));
+          return [Math.min(...c.map((p) => p.x)), s.x - Math.max(...c.map((p) => p.x)), Math.min(...c.map((p) => p.y)), s.y - Math.max(...c.map((p) => p.y))].map(Math.round); }""")
+        check(f[0] >= 19 and f[1] >= 19 and f[2] >= 119 and f[3] >= 299, f"turned {t}°: a whole area fits above the card", f)
     ctx.close()
 
 

@@ -312,6 +312,14 @@ map.panBy = function (offset, options = {}) {
   }
   return L.Map.prototype.panBy.call(this, offset, options);
 };
+// The same with the margins of fitBounds: the area went 200–280 px aside, under the card (found 25.12.2026).
+map._getBoundsCenterZoom = function (bounds, options = {}) {
+  const r = L.Map.prototype._getBoundsCenterZoom.call(this, bounds, options);
+  if (!this._bearing || r.zoom === Infinity) return r;
+  const tl = L.point(options.paddingTopLeft || options.padding || [0, 0]), br = L.point(options.paddingBottomRight || options.padding || [0, 0]);
+  const off = br.subtract(tl).divideBy(2);
+  return { center: this.unproject(this.project(r.center, r.zoom).subtract(off).add(off.rotate(-this._bearing)), r.zoom), zoom: r.zoom };
+};
 (() => { // The last view comes back after a restart; outside the area — «Мой район».
   const v = store.get('ladoga-view', null);
   if (v && MAX_BOUNDS.contains([v.lat, v.lon]) && v.z >= 8) map.setView([v.lat, v.lon], Math.min(18, v.z), { animate: false });
@@ -454,6 +462,15 @@ const layers = {
   me: L.layerGroup(),
   select: L.layerGroup(),
 };
+// The heat is drawn in the pixels of the screen, but its canvas lies in the pane that turns with the map: the stains were
+// off by kilometres on a turned one (found 25.12.2026). The canvas is turned back, corner to corner with the screen.
+layers.heat._reset = function () {
+  L.HeatLayer.prototype._reset.call(this);
+  const turn = this._map._bearing || 0;
+  this._canvas.style.transformOrigin = '0 0';
+  if (turn) this._canvas.style.transform += ` rotate(${-turn}rad)`;
+};
+map.on('rotate', () => { if (map.hasLayer(layers.heat)) layers.heat._reset(); });
 layers.trackCur.addTo(map); layers.nav.addTo(map); layers.navHazards.addTo(map); layers.me.addTo(map); layers.select.addTo(map);
 
 // In navigation the points, zones and heat are put away (unless «Показать точки рядом»); charts, lanes and marks stay.

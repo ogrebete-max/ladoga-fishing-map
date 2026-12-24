@@ -15,12 +15,21 @@ class DriftWatch {
   }
   // f: { lat, lon, acc, kmh, t }; steps — a running count; sensor — the motion sensor is there and may be believed;
   // water — a boat at anchor: it swings, so its place is the middle of the first quarter of an hour (on the ice — of three minutes).
-  // Returns null or 'anchor' | 'check' | 'ask' | 'alarm' | 'moved' | 'back' | 'settled' | 'shaky'.
+  // Returns null or 'anchor' | 'check' | 'ask' | 'alarm' | 'moved' | 'back' | 'settled' | 'shaky' | 'left'.
   fix(f, steps = 0, sensor = false, water = false) {
     // Going somewhere: a snowmobile, a boat under way — or on foot, when there is no sensor to tell by.
-    const going = f.kmh != null && (f.kmh > 6 || (!sensor && f.kmh > 3));
+    // At anchor 3–6 km/h is a boat torn off by the wind, not one under way: the guard kept silent there (25.12.2026).
+    const going = f.kmh != null && (f.kmh > 6 || (!sensor && !water && f.kmh > 3));
     this.fast = going ? this.fast + 1 : 0;
-    if (this.fast >= 3) { const a = this.alarmed; this.reset(); this.alarmed = a; this.fast = 3; this.moveT = f.t; return null; }
+    if (this.fast >= 3) {
+      const a = this.alarmed, from = this.anchor || this.from;
+      this.reset(); this.alarmed = a; this.fast = 3; this.moveT = f.t;
+      // Away from the watched place at speed: told once, so that nobody thinks the old place is still watched.
+      const far = from && metres(from, f).d > 2 * this.r + f.acc;
+      this.from = far ? null : from;
+      if (far) return 'left';
+      return null;
+    }
     if (going || (this.moveT && f.t - this.moveT < 10000)) return null;
     const b = this.bin;
     if (!b) { this.bin = { t0: f.t, t: f.t, la: f.lat, lo: f.lon, acc: f.acc, n: 1, s0: this.lastSteps ?? steps }; this.lastSteps = steps; return null; }
@@ -36,7 +45,7 @@ class DriftWatch {
       this.first.push(p);
       if (this.first.length < 2) return null;
       this.anchor = { lat: (this.first[0].lat + p.lat) / 2, lon: (this.first[0].lon + p.lon) / 2, t: p.t };
-      this.prev = p; this.bins = [{ t: p.t, x: 0, y: 0, acc: p.acc }]; this.first = [];
+      this.prev = p; this.bins = [{ t: p.t, x: 0, y: 0, acc: p.acc }]; this.first = []; this.from = null;
       this.mean = { ...this.anchor, n: 1, t0: p.t };
       return 'anchor';
     }
@@ -217,6 +226,7 @@ function guardOnFix(me) {
   else if (ev === 'ask') guardAsk();
   else if (ev === 'shaky') { say('GPS скачет, возможно помехи. Сторож может ошибиться: поглядывайте на берег', { force: true }); toast('GPS скачет — «Сторож» может ошибиться, поглядывайте на берег', 9000); }
   else if (ev === 'back') { say('Место вернулось: похоже, ошибался GPS. Сторож следит дальше', { force: true }); const t = topLayer(); if (t?.key === 'guard-alarm') closeTop(); }
+  else if (ev === 'left') guardLeft();
   else if (ev === 'settled') say('Место больше не движется. Сторож запомнил новое', { force: true });
   if (ev) { logEvent(`guard_${ev}`, { d: Math.round(guard.w.d), acc: Math.round(me.acc), v: Math.round(guard.w.v * 100) / 100, leaps: guard.w.leaps.length }); renderChips(); }
 }
@@ -252,10 +262,18 @@ function guardAlarm() {
       <p>Координаты для 112:<br><b class="coord">${fmtDM(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>
       <button type="button" class="btn small ghost" data-act="guard-off">Выключить сторож</button>`,
     cls: 'guard-alarm',
-    foot: () => `${ice ? '<a class="btn danger" href="tel:112">Позвонить 112</a>' : ''}<button type="button" class="btn ghost" data-act="guard-reset">Это я сам перешёл</button>`,
+    foot: () => `${ice ? '<a class="btn danger" href="tel:112">Позвонить 112</a>' : ''}<button type="button" class="btn ghost" data-act="guard-reset">${ice ? 'Это я сам перешёл' : 'Это я сам отошёл'}</button>`,
   });
 }
 // Slow steps could have made this way: a question, no siren.
+// Under way faster than any floe or dragging anchor. On the water it may still be a gale: said loud enough to wake.
+function guardLeft() {
+  const ice = isIceMonth(new Date().getMonth() + 1);
+  if (!ice) { hideSaver(); beep('arrive'); navigator.vibrate?.([300, 150, 300]); }
+  if (!ice || !guard.leftSaid) say(ice ? 'Вы поехали. Сторож запомнит новое место, когда остановитесь' : 'Лодка быстро идёт от места стоянки. Если это не вы, вас несёт', { force: true });
+  toast(ice ? 'Вы поехали. Сторож запомнит новое место, когда остановитесь' : 'Лодка ушла от места стоянки. Сторож запомнит новое, когда встанете', { ms: 9000, action: 'Выключить', onAction: guardStop });
+  guard.leftSaid = true;
+}
 function guardAsk(since = '') {
   const d = guard.w.d;
   hideSaver(); beep('arrive'); navigator.vibrate?.([150, 100, 150]);

@@ -72,6 +72,7 @@ for (const [name, o, slack] of [
   ['0,3 m/s, a person pottering about', { floe: 0.3, potter: 2 }, 120], ['0,3 m/s, never standing still', { floe: 0.3, potter: 6 }, 300], ['0,3 m/s, changing holes', { floe: 0.3, holes: 6, potter: 2 }, 330],
   ['0,3 m/s, poor satellites', { floe: 0.3, sky: 'poor', potter: 3 }, 500], ['0,4 m/s, jamming (it has said that GPS leaps)', { floe: 0.4, sky: 'jam' }, 1500],
   ['0,3 m/s, no motion sensor', { floe: 0.3, sensor: false }, 60], ['an anchor dragging, 0,4 m/s', { floe: 0.4, sensor: false, swing: 12 }, 90],
+  ['an anchor lost in the wind, 1 m/s', { floe: 1, sensor: false, swing: 12 }, 60], ['the same, 1,4 m/s (5 km/h)', { floe: 1.4, sensor: false, swing: 12 }, 60],
 ]) {
   const N = 40, a = [], b = []; let miss = 0;
   for (let i = 0; i < N; i++) { const x = run(0.75, o); if (x.tNow == null || x.tNow < 0) miss += x.tNow == null ? 1 : 0; else a.push(x.tNow); if (x.tOld != null && x.tOld >= 0) b.push(x.tOld); }
