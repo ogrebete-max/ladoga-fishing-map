@@ -1,0 +1,408 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+      <html xmlns="http://www.w3.org/1999/xhtml">
+      <head>
+          <link rel="icon" href="/favicon.ico" type="image/x-icon">
+          <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
+          <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+          <meta HTTP-EQUIV="Expires" CONTENT="0">
+          <meta HTTP-EQUIV="Pragma" CONTENT="no-cache">
+          <meta HTTP-EQUIV="Cache-Control" CONTENT="no-cache">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css" integrity="sha384-Gn5384xqQ1aoWXA+058RXPxPg6fy4IWvTNh0E263XmFcJlSAwiGgFAW/dAiS6JXm" crossorigin="anonymous">
+          <link href="/images/css/style.css?t=1.0.2" media="all" rel="stylesheet" type="text/css">
+          <link href="/images/css/responsive.css?t=1797784126" media="all" rel="stylesheet" type="text/css">
+          <script defer="defer" src="/jscripts/responsive-nav.js?t=1794438599"></script><meta name="Keywords" content="ледовая обстановка на ладожском озере и финском заливе, обзор ледовой обстановки на ладожском озере и финском заливе">
+          <meta name="Description" content="">
+          
+          <script type="text/javascript" src="/jscripts/jquery-1.9.1.js"></script>
+          <script type="text/javascript" src="/jscripts/jquery.mousewheel.js"></script>
+          <script src="https://code.jquery.com/jquery-migrate-1.4.1.min.js"></script> 
+          <title>Ледовая обстановка на крупных водоемах | Официальный портал Северо-Западного УГМС, прогноз погоды по Санкт-Петербургу на трое суток</title><!-- Yandex.Metrika counter -->
+<script type="text/javascript" >
+    (function (d, w, c) {
+        (w[c] = w[c] || []).push(function() {
+            try {
+                w.yaCounter50309731 = new Ya.Metrika2({
+                    id:50309731,
+                    clickmap:true,
+                    trackLinks:true,
+                    accurateTrackBounce:true,
+                    webvisor:true
+                });
+            } catch(e) { }
+        });
+
+        var n = d.getElementsByTagName("script")[0],
+            s = d.createElement("script"),
+            f = function () { n.parentNode.insertBefore(s, n); };
+        s.type = "text/javascript";
+        s.async = true;
+        s.src = "https://mc.yandex.ru/metrika/tag.js";
+
+        if (w.opera == "[object Opera]") {
+            d.addEventListener("DOMContentLoaded", f, false);
+        } else { f(); }
+    })(document, window, "yandex_metrika_callbacks2");
+</script>
+<noscript><div><img src="https://mc.yandex.ru/watch/50309731" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+<!-- / dex.Metrika counter -->
+          </head><body ><script type="text/javascript">
+     $(document).ready(function(){
+
+                $("#show_toggle").click(function(){
+                      $("#wfinfo").slideToggle("slow");
+                      $("#wfinfo2").slideToggle("slow");
+                      if ($(this).text() == "показать в текстовой форме")
+                         $(this).text("показать в табличной форме");
+                      else
+                         $(this).text("показать в текстовой форме");
+                      
+                });
+                $("#wforecast").on("click", "#wfinfo", function(){
+                      $("#wfinfo").hide("slow");
+                      $("#wfinfo2").show("slow");
+                      if ($("#show_toggle").text() == "показать в текстовой форме")
+                         $("#show_toggle").text("показать в табличной форме");
+                      else
+                         $("#show_toggle").text("показать в текстовой форме");
+                });
+                $("#wforecast").on("click", "#wfinfo2", function(){
+                      $("#wfinfo2").hide("slow");
+                      $("#wfinfo").show("slow");
+                      if ($("#show_toggle").text() == "показать в текстовой форме")
+                         $("#show_toggle").text("показать в табличной форме");
+                      else
+                         $("#show_toggle").text("показать в текстовой форме");
+                });
+                $(".hmenuun:not(.active)").hover(function(){
+                                    $(this).css("background", "url(/images/css/active_menu.jpg) top repeat-x");
+                                    },
+                                    function(){
+                                      $(this).css("background", "none");
+                                    });
+
+                /*if ($("#img_div img").width() > 539) $("#img_div img").width(539);*/
+                flag = 0;
+                $("#img_div img").each(function(){
+                                                  flag = 1;
+                                                  $(this).bind("load", function(){
+                                                        if ($(this).width() > 539) $(this).width(539);
+                                                        if ($(".page_middle").height() < 600) $(".page_middle").height(600);
+                                                  });
+                });
+                
+                $(".mmcontent img").click(function(){
+                   src_img = $(this).attr("src");
+                   $("#large_img").html("<img src=\""+ src_img +"\" />").css("display", "block").css("z-index", "3");
+                   
+                   iwidth =$("#large_img img").width();   
+                   iheight =$("#large_img img").height();   
+
+                   if (iheight+22 > $(window).height())
+                      iheight = $(window).height()-22;
+                   if (iwidth+22 > $(window).width())
+                   {
+                      iwidth = $(window).width()-22;
+                    }
+                   $("#large_img").height(iheight).width(iwidth).css("overflow","auto");
+                });
+                
+                $(document).on("click","#large_img img",function(){
+                   $("#large_img").html("").css("display", "hidden").css("z-index", "-3");
+                });
+                if ($(".page_middle").height() < 600 && flag ===0 ) $(".page_middle").height(600);
+
+
+                
+                $(".main_left .block3").click(function(){  
+                              location.href = "http://www.meteo.nw.ru/articles/index.php?id=674";
+                              });
+                $("#corrup-link").click(function(){  
+                              location.href = "http://www.meteo.nw.ru/articles/index.php?id=1012";
+                              });
+                $(".f1").click(function(){  
+                              window.open("http://www.kareliameteo.ru", "_blank");
+                              });
+                $(".f2").click(function(){
+/*                              window.open("http://www.pogoda-pskov.ru", "_blank");*/
+                              window.open("http://psk.meteo.nw.ru", "_blank");
+                              });
+                $(".f3").click(function(){
+                              window.open("http://www.pogodavn.ru", "_blank");
+                              });
+                $(".f4").click(function(){
+                              window.open("http://meteo39.ru", "_blank");
+                              });
+                $("#library-link").click(function(){
+                              window.open("http://www.meteo.nw.ru/articles/index.php?id=409", "_blank");
+                });                              
+                $("#logo").click(function(){
+                              location.href = "/";
+                              });
+                $(".lmenu .parent").click(function(){
+                                                     $(this).toggleClass("active").next(".group").slideToggle("fast");
+                                                     /*$(this).toggleClass("active");*/
+                                                     /*$(this).find("div").slideToggle("fast");*/
+                                                    /* $(this).find("div").toggleClass("active");*/
+                                         });
+
+                              
+     });
+     </script>
+      <div id="d_overlay" onclick="iframe_overlay_off()">
+          <div id="d_overlay_div">
+              
+          </div>
+      </div>
+      <div id="large_img" style="display: hidden"></div>
+      <div class="wrap whead">
+          <div class="head">
+              <div class="hline">
+                 <div id="home" title="на главную" class="float"><a href="/"><img src="/images/css/home.jpg" /></a></div>
+                 <div id="map" title="карта сайта" class="float"><a href="/util/site_treed.php?mid=207"><img src="/images/css/map.jpg" /></a></div>
+                 <div id="mail" title="написать письмо" class="float"><a href="mailto:info@meteo.nw.ru"><img src="/images/css/mail.jpg" /></a></div>
+                 <div id="login" class="float"><a href='/util/login_form.php'><img align='absmiddle' src='/images/enter_d.jpg'/>Вход</a></div>
+                 <div id="map" title="поиск по сайту" class="float" ><a href="/search.php"><img src="/images/css/search.jpg" /></a></div>
+                 <div id="date" class="float">
+    24 декабря 2026, четверг
+             </div>
+             <div class="clear"></div>
+          </div>
+          <div class="hlogo">
+              <div id="logo" class="float">
+              </div>
+              <div id="name" class="float">
+              ФГБУ «Северо-Западное управление<br />
+              по гидрометеорологии<br /> и мониторингу<br />
+              окружающей среды»<br />
+              </div>
+              <div id="rhead" class="float"><div id="cur" >&nbsp;</div>
+                  <div id="jam"><a href="#">Версия для слабовидящих</a></div>
+                  <div id="filials">
+                  ФИЛИАЛЫ:<br />
+                      <div class="f1 fil float" title="сайт Карельского ЦГМС"><div class="special">Карельский ЦГМС</div></div>
+                      <div class="f2 fil float" title="сайт Псковского ЦГМС"><div class="special">Псковский ЦГМС</div></div>
+                      <div class="f3 fil float" title="сайт Новгородского ЦГМС"><div class="special">Новгородский ЦГМС</div></div>
+                      <div class="f4 fil last float" title="сайт Калининградского ЦГМС"><div class="special">Калининградский ЦГМС</div></div>
+                      <div class="clear"></div>
+                  </div>
+              </div>
+              <div class="clear"></div>
+          </div><div class="hmenu1">
+                    <button class="mobile-nav-toggle" type="button" aria-controls="public-nav" aria-expanded="false">Меню <span aria-hidden="true">☰</span></button>
+                    <div class="hmenu2">
+                        <div class="hmenu3" id="public-nav"><div title="" class="float hmenuun ">
+                        <a href="/">главная</a>
+                    </div><div class="float hmenudiv"></div><div title="новости" class="float hmenuun ">
+                        <a href="/news/news_paged.php">новости</a>
+                    </div><div class="float hmenudiv"></div><div title="Климат Санкт-Петербурга и Ленинградской области" class="float hmenuun ">
+                        <a href="/articles/index.php?id=2">климат</a>
+                    </div><div class="float hmenudiv"></div><div title="мониторинг загрязнения окружающей среды" class="float hmenuun  supersmall">
+                        <a href="/articles/index.php?id=552">мониторинг загрязнения <br />окружающей среды</a>
+                    </div><div class="float hmenudiv"></div><div title="погода сейчас" class="float hmenuun active">
+                        <a href="/weather/lo_meteod.php">погода сейчас</a>
+                    </div><div class="float hmenudiv"></div><div title="прогноз погоды" class="float hmenuun ">
+                        <a href="/forecs/foreclo3daysd.php">прогноз погоды</a>
+                    </div><div class="float hmenudiv"></div><div title="статьи" class="float hmenuun ">
+                        <a href="/articles/index.php?id=1765">статьи</a>
+                    </div><div class="float hmenudiv"></div><div title="ФГБУ «Северо-Западное УГМС»" class="float hmenuun ">
+                        <a href="/articles/index.php?id=6">о нас</a>
+                    </div><div class="float hmenudiv"></div><div title="гостевая книга" class="float hmenuun ">
+                        <a href="/util/guestbookd.php">гостевая книга</a>
+                    </div><div class="clear"></div>
+                    </div>
+                    </div>
+                    </div></div>
+  </div>
+  <div class="wrap wbody1_main_w">
+      <div class="wrap wbody2_main_w">
+          <div class="body"><div class="main_content">
+                 <div class="page_left float"><div class="mweather"><div id="wbanner_page" class="float">
+                     <div id="wbtitle">СЕЙЧАС В ПЕТЕРБУРГЕ</div>
+                     <div id="wbinfo">
+                         <div class="wb1">
+                             <div id="wpic" class="float"><img width="51" title="Облачно" src="/images/weather/real_weather/d3.png" /></div>
+                             <div id="wtemp" class="pos float">+3.3 °C</div>
+                             <div class="clear"></div>
+                         </div>
+                         <div class="wb2">
+                             <div class="wtbl">
+                                <div class="wttd">Ветер: <span>юго-западный</span></div>
+                                <div class="wttd">Скорость ветра: <span>2-3 м/с</span></div>
+                                <div class="wttd">Давление: <span>764,2 мм рт.ст.</span></div>
+                                <div class="wttd">Влажность: <span>87%</span></div>
+                             </div>
+                         </div>
+                     </div>
+                     <div id="wbpostscr">по данным м/с Санкт-Петербург за 24.12.2026 19 МСК</div>
+                 </div>
+                 <div class="clear"></div>
+              </div><div class="lmenu">
+            <div class='item parent'><span class='$caption' title='Текущая метеоинформация'> Метеорологическая информация</span></div>
+            <div class='group'>
+            <div class='item'><a href='/weather/lo_meteod.php' title='Карта фактической погоды по Северо-Западному региону'>Карта фактической погоды по Северо-Западному региону</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=512' title='Синоптическая карта погоды'>Синоптическая карта погоды</a></div>
+            
+        
+            <div class='item'><a href='/weather/spb_passed_day_review.php' title='Обзор погоды по Ленинградской области и Санкт-Петербургу за прошедшие сутки'>Обзор погоды по Ленинградской области и Санкт-Петербургу за прошедшие сутки</a></div>
+            
+        </div>
+        
+            <div class='item parent'><span class='$caption active' title='Гидрологическая информация'> Гидрологическая информация</span></div>
+            <div class='group open'>
+            <div class='item'><a href='/weather/lo_levelsd.php' title='Карта фактического уровня воды в Финском заливе и реке Неве'>Карта фактического уровня воды</a></div>
+            
+        
+            <div class='item'><span class='$caption active' title='Ледовая обстановка на крупных водоемах'> Ледовая обстановка на крупных водоемах</span></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=430' title='Весеннее половодье и дождевые паводки'>Весеннее половодье и дождевые паводки</a></div>
+            
+        
+            <div class='item parent'><span class='$caption' title='Весеннее половодье и дождевые паводки - 2026'> 2026 год</span></div>
+            <div class='group'>
+            <div class='item'><a href='/articles/index.php?id=1829' title='Весеннее половодье и дождевые паводки - 2026'>Весеннее половодье и дождевые паводки - 2026</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=1842' title='Консультация об ожидаемом характере весеннего половодья на водных объектах Ленинградской области в 2026 году'>Консультация об ожидаемом характере весеннего половодья на водных объектах Ленинградской области в 2026 году</a></div>
+            
+        </div>
+        
+            <div class='item parent'><span class='$caption' title='Весеннее половодье и дождевые паводки - 2025'> 2025 год</span></div>
+            <div class='group'>
+            <div class='item'><a href='/articles/index.php?id=1822' title='Весеннее половодье и дождевые паводки - 2025'>Весеннее половодье и дождевые паводки - 2025</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=1823' title='Прогнозы весеннего половодья и дождевых паводков - 2025'>Прогнозы весеннего половодья и дождевых паводков - 2025</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=1824' title='Справка об ожидаемом характере весеннего половодья 2025 года на реках Ленинградской области'>Справка об ожидаемом характере весеннего половодья 2025 года на реках Ленинградской области</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=1825' title='Опасные и неблагоприятные явления на реках, озерах и водохранилищах по территории Ленинградской области'>Опасные и неблагоприятные явления на реках, озерах и водохранилищах по территории Ленинградской области</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=1826' title='Обзор гидрометеорологической обстановки за период с 23 по 29 декабря и ожидаемая гидрологическая обстановка на водных объектах Ленинградской области'>Текущая и ожидаемая гидрологическая обстановка</a></div>
+            
+        </div>
+        </div>
+        
+            <div class='item parent'><span class='$caption' title='Спутниковые снимки с геостационарного спутника Meteosat-8 (демо режим)'> Снимки с геостационарного спутника Meteosat-8</span></div>
+            <div class='group'>
+            <div class='item'><a href='/articles/index.php?id=459' title='Снимок с геостационарного спутника Meteosat-8 в видимом диапазоне'>Снимок в видимом диапазоне</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=656' title='Анимированный снимок с геостационарного спутника Meteosat-8 в видимом диапазоне за 4 суток'>Анимированный снимок в видимом диапазоне</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=460' title='Снимок с геостационарного спутника Meteosat-8 в ИК-диапазоне'>Снимок в ИК-диапазоне</a></div>
+            
+        
+            <div class='item'><a href='/articles/index.php?id=655' title='Анимированный снимок с геостационарного спутника Meteosat-8 в ИК-диапазоне за сутки'>Анимированный снимок в ИК-диапазоне</a></div>
+            
+        </div>
+        </div>
+                 </div>
+                 <div class="page_middle float"><div class="nav_link"><a href='/weather/lo_meteod.php'>погода сейчас</a>&nbsp;&nbsp;&nbsp;»&nbsp;&nbsp;&nbsp;Гидрологическая информация&nbsp;&nbsp;&nbsp;»&nbsp;&nbsp;&nbsp;<a href='/articles/index.php?id=391'>Ледовая обстановка на крупных водоемах</a></div><h2 class="ttitle">Ледовая обстановка на крупных водоемах</h2><div class="mmcontent"><h4>Ладожское озеро</h4><p style="text-align: justify;">На Ладожском озере ледообразование не происходило. Отмечается снижение толщины, прочности и количества льда.</p><p style="text-align: justify;">По данным береговых наблюдений и данных с ИСЗ, отдельные участки узкой полосы припая сохраняются вдоль юго-западного, южного и восточного побережья озера. В бухте Петрокрепость – отдельные льдины, в районе островов Зеленцы – плавучий, пропитанный водой, лед сплоченностью от 4 до 6 баллов.</p><p style="text-align: justify;">В Волховской губе в районе о. Птинов и вдоль восточного берега – участки неподвижного льда шириной до 100 м, в Свирской губе вдоль восточного побережья – припай шириной до 50 м.</p><p style="text-align: justify;">На остальной акватории Ладожского озера чистая вода.</p><p style="text-align: justify;"><em>По прогнозу в ближайшие дни на Ладожском озере ледообразование не ожидается. Продолжится снижение толщины, прочности и количества остатков льда.</em></p><p style="text-align: justify;"><em>Слабый дрейф льда ожидается преимущественно в северном, северо-восточном направлении.</em></p><h4>Финский залив</h4><p>В настоящее время на акватории Невской губы и узкой полосой вдоль Зеленогорска наблюдаются начальные виды льда сплоченностью 7-8 баллов и толщиной до 5 см.</p><p>В вершине Выборгского залива – начальные виды льда сплоченностью 4-6 баллов и толщиной до 5 см.</p><p><em>По прогнозу в&nbsp;ближайшие дни в восточной части Финского залива процесс ледообразования приостановится</em>.</p><p><br></p>
+<p style="text-align: justify;" mce_style="text-align: justify;"><br></p>
+<p style="text-align: right;" mce_style="text-align: right;"><em>24-12-2026</em>&nbsp;</p><p><br></p></div><script src="/jscripts/article.js"></script></div>
+                 <div class="page_right float"><div class="block1 block">
+                          <div class="rtbl">
+                      				<a href="/weather/lo_meteod.php" title="Карта фактической погоды по Северо-Западному региону"><img src="/images/map_temp.jpg" /></a><br />
+                              <a href="/weather/lo_meteod.php" title="Карта фактической погоды по Северо-Западному региону">Карта фактической погоды</a>
+                          </div>
+                          <div class="rtbl">
+                      				<a href="/articles/index.php?id=512" title="Синоптическая карта погоды"><img src="/images/map_meteo.jpg" /></a><br />
+                              <a href="/articles/index.php?id=512" title="Синоптическая карта погоды по Северо-Западному региону">Синоптическая карта погоды</a>
+                          </div>
+                      	  <div class="list_link"><span><a href="/weather/lo_meteod.php">Все карты</a></span></div>
+                        </div>
+                       </div>
+                        <div class="block3 block"></div>
+                        <div class="block4 block"></div></div>
+                 <div class="clear"></div>
+              </div>
+          </div>
+      </div>
+  </div>
+  <div class="wrap wbottom">
+      <div class="bottom">
+          <div class="bottom1 float">
+            <div>Copyright (c) 2007-2026 ФГБУ<br /> Северо-Западное УГМС.<br /> Все права защищены.
+            </div>
+            <div class="social-links" style="margin-top:10px">
+              <a href="https://vk.com/szugms" target="_blank" rel="noopener">
+                <img src="/images/VK_Logo.svg" alt="ВКонтакте" width="24" height="24">
+              </a>
+            
+              <a href="https://max.ru/id7801593651_biz" target="_blank" rel="noopener">
+                <img src="/images/Logo_MAX.svg" alt="MAX" width="24" height="24">
+              </a>
+            </div>
+        </div>
+          <div class="bottom2 float">
+          При использовании всех размещенных на сайте материалов ссылка обязательна. Размещенная на сайте информация не является документированной в соответствии с требованиями Федерального закона от 27.07.2006 № 149-ФЗ «Об информации, информационных технологиях и о защите информации», и не может использоваться в коммерческих целях, для планирования мероприятий, реализация которых связана с риском материальных потерь или человеческих жертв.
+<br/> Для получения документированных данных обращайтесь в группу по работе с заказчиками.
+          </div>
+          <div class="bottom3 float">
+          <!--Rating@Mail.ru COUNTER--><script language="JavaScript" type="text/javascript"><!--
+  d=document;var a='';a+=';r='+escape(d.referrer)
+  js=10//--></script><script language="JavaScript1.1" type="text/javascript"><!--
+  a+=';j='+navigator.javaEnabled()
+  js=11//--></script><script language="JavaScript1.2" type="text/javascript"><!--
+  s=screen;a+=';s='+s.width+'*'+s.height
+  a+=';d='+(s.colorDepth?s.colorDepth:s.pixelDepth)
+  js=12//--></script><script language="JavaScript1.3" type="text/javascript"><!--
+  js=13//--></script><script language="JavaScript" type="text/javascript"><!--
+  d.write('<a href="http://top.mail.ru/jump?from=1499589"'+
+  ' target="_top"><img src="http://d1.ce.b6.a1.top.mail.ru/counter'+
+  '?id=1499589;t=131;js='+js+a+';rand='+Math.random()+
+  '" alt="іейтинг@Mail.ru"'+' border="0" height="40" width="88"/><\/a>')
+  if(11<js)d.write('<'+'!-- ')//--></script><noscript><a
+  target="_top" href="http://top.mail.ru/jump?from=1499589"><img
+  src="http://d1.ce.b6.a1.top.mail.ru/counter?js=na;id=1499589;t=131"
+  border="0" height="40" width="88"
+  alt="іейтинг@Mail.ru"/></a></noscript><script language="JavaScript" type="text/javascript"><!--
+  if(11<js)d.write('--'+'>')//--></script><!--/COUNTER-->
+     
+          <!-- begin of Top100 logo -->
+<!--  <a href="http://top100.rambler.ru/top100/"><img src="http://top100-images.rambler.ru/top100/banner-88x31-rambler-gray2.gif" alt="Rambler's Top100" width="88" height="31" border="0" /></a>   -->
+  <!-- end of Top100 logo -->
+
+  <!--LiveInternet counter--><script type="text/javascript"><!--
+  document.write("<a href='http://www.liveinternet.ru/click' "+
+  "target=_blank><img src='http://counter.yadro.ru/hit?t13.5;r"+
+  escape(document.referrer)+((typeof(screen)=="undefined")?"":
+  ";s"+screen.width+"*"+screen.height+"*"+(screen.colorDepth?
+  screen.colorDepth:screen.pixelDepth))+";u"+escape(document.URL)+
+  ";"+Math.random()+
+  "' alt='' title='LiveInternet: показано число просмотров за 24"+
+  " часа, посетителей за 24 часа и за сегодня' "+
+  "border=0 width=88 height=31><\/a>")//--></script><!--/LiveInternet--></div>
+          <div class="clear"></div>
+      </div>
+  </div>
+  <script type="text/javascript">
+                  function iframe_overlay_on() {
+                      document.getElementById("d_overlay").style.display = "block";
+                      set_iframe();
+                      
+                  }
+                  
+                  function iframe_overlay_off() {
+                      document.getElementById("d_overlay").style.display = "none";
+                  }
+                  function set_iframe(){
+                            $("#d_overlay_div").html("<iframe width=100% height=100% src='https://www.prlib.ru/search?key=%D1%81%D0%B7%20%D1%83%D0%B3%D0%BC%D1%81&page=3'></iframe>");                  
+                  }
+  </script>
+ 
+    <!-- jQuery first, then Popper.js, then Bootstrap JS -->
+    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="/jscripts/jquery-ui-1.10.0.custom.js"></script>
+    <script type="text/javascript" src="/jscripts/jquery.tinycarousel.min.js"></script>
+    <script type="text/javascript" src="/jscripts/main.js"></script>
+
+       </body></html>

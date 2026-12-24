@@ -18,6 +18,8 @@
 const RT = {
   loopM: 10,       // the line coming back this close to itself closes a loop…
   loopMinM: 40,    // …if the loop is at least this long (a shorter wiggle is GPS noise)
+  slowV: 1.5,      // m/s: slower than this is fishing or drifting, not going somewhere
+  sameM: 7.5,      // the way out and the way back this close (the median) are one channel
   gapM: 30,        // two recorded pieces further apart than this: the stretch between was not recorded
   gapT: 90000,     // …or this long without a point, over more than gapJumpM
   gapJumpM: 60,
@@ -55,6 +57,34 @@ function rtSimplify(run, tol) {
   return run.filter((_, i) => keep[i]);
 }
 
+/* May the loop from out[from] round to q be cut? The line only comes near itself, and that is not a passage: two
+   channels 16–25 m apart, gone up one and down the other, touch by the error of the GPS alone, and the way home then
+   went straight across the reeds (24.12.2026). Cut only what surely is no way: a wiggle on the spot, fishing and
+   drifting, the same channel there and back. Any other loop stays: longer, but the boat really went there. */
+function rtLoopIsIdle(out, from, q) {
+  const loop = out.slice(from); loop.push(q);
+  let len = 0, slow = 0, reach = 0;
+  const cum = [0];
+  for (let i = 1; i < loop.length; i += 1) {
+    const d = rtD(loop[i - 1], loop[i]), dt = loop[i].t && loop[i - 1].t ? Math.abs(loop[i].t - loop[i - 1].t) / 1000 : 0;
+    len += d; cum.push(len);
+    if (dt && d / dt < RT.slowV) slow += d;
+    reach = Math.max(reach, rtD(q, loop[i]));
+  }
+  if (reach <= 15 || slow >= 0.7 * len) return true;
+  // There and back by one channel: the places of the first half lie on the second.
+  let mid = 1;
+  while (mid < loop.length - 2 && cum[mid] < len / 2) mid += 1;
+  const step = Math.max(1, Math.floor(mid / 24)), ds = [];
+  for (let i = 0; i < mid; i += step) {
+    let best = Infinity;
+    for (let j = mid; j < loop.length - 1; j += 1) best = Math.min(best, rtSegDist(loop[i], loop[j], loop[j + 1]));
+    ds.push(best);
+  }
+  ds.sort((a, b) => a - b);
+  return ds[Math.floor(ds.length / 2)] <= RT.sameM;
+}
+
 /* The way along a recorded track: segs = [[[lat, lon, t, acc, sog], …], …] in the recorded order. Back (from the
    last point to the first) by default; { forward: true } — the same way again, from the first point to the last.
    → { k, pts: [{lat, lon, x, y}], gap: [edge i→i+1 not recorded], cum: [m along], len, gapLen, forward } or null. */
@@ -89,12 +119,12 @@ function rtBuild(segs, opt = {}) {
   //    is, on the way home, the one that leaves it. Forward: as recorded.
   const back = [];
   if (opt.forward) {
-    for (let i = 0; i < clean.length; i += 1) { const q = clean[i]; back.push({ lat: q.lat, lon: q.lon, x: q.x, y: q.y, gapNext: !!clean[i + 1]?.gap }); }
+    for (let i = 0; i < clean.length; i += 1) { const q = clean[i]; back.push({ lat: q.lat, lon: q.lon, x: q.x, y: q.y, t: q.t, gapNext: !!clean[i + 1]?.gap }); }
   } else {
-    for (let i = clean.length - 1; i >= 0; i -= 1) { const q = clean[i]; back.push({ lat: q.lat, lon: q.lon, x: q.x, y: q.y, gapNext: q.gap }); }
+    for (let i = clean.length - 1; i >= 0; i -= 1) { const q = clean[i]; back.push({ lat: q.lat, lon: q.lon, x: q.x, y: q.y, t: q.t, gapNext: q.gap }); }
   }
-  // 4. Loops: where the way home comes back within loopM of a point it already has, the loop between is cut — the
-  //    circles of fishing and drifting, a dead-end channel entered and left, the same channel gone twice.
+  // 4. Loops: where the way home comes back within loopM of a point it already has, the loop between is cut if it is
+  //    no way (rtLoopIsIdle) — the circles of fishing and drifting, a dead-end channel entered and left.
   const out = [], along = [];
   const grid = new Map(), cell = RT.loopM;
   for (const q0 of back) {
@@ -113,6 +143,7 @@ function rtBuild(segs, opt = {}) {
         }
       }
     }
+    if (hit >= 0 && !rtLoopIsIdle(out, hit, q)) hit = -1;
     if (hit >= 0) { out.length = hit + 1; along.length = hit + 1; out[hit].gapNext = false; }
     along.push(out.length ? along[along.length - 1] + rtD(out[out.length - 1], q) : 0);
     out.push(q);

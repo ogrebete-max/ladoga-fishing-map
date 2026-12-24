@@ -371,6 +371,23 @@ class MeteoNw(unittest.TestCase):
         self.assertEqual(m["petrokrepost_cm"], 341)
         self.assertEqual(len(m["posts"]), 7)
 
+    def test_both_page_encodings(self):
+        """The page of 24.12.2026 (names in UTF-8, the rest in cp1251) and the page of September (all in cp1251)."""
+        m = fl.parse_meteonw(fl.meteonw_text(fx_bytes("meteonw_lo_levelsd_2612.html")))
+        self.assertEqual((m["time"], m["petrokrepost_cm"], len(m["posts"])), ("2026-12-24T09:00:00+03:00", 353, 8))
+        m = fl.parse_meteonw(fl.meteonw_text(fx_bytes("meteonw_lo_levelsd.html")))
+        self.assertEqual((m["petrokrepost_cm"], len(m["posts"])), (341, 7))
+
+    def test_ice_page(self):
+        text = fl.meteonw_text(fx_bytes("meteonw_ice_391.html"))
+        ice = fl.parse_meteonw_ice(text, dt.date(2026, 12, 24))
+        self.assertEqual(ice["date"], "2026-12-24")
+        self.assertIn("Волховской губе", " ".join(ice["paras"]))
+        self.assertNotIn("Выборг", " ".join(ice["paras"]))  # the Gulf of Finland is another part
+        self.assertIsNone(fl.parse_meteonw_ice("<p>Финский залив</p><p>Лёд</p>", dt.date(2026, 7, 1)))
+        with self.assertRaises(ValueError):  # a date in the future: not to be trusted
+            fl.parse_meteonw_ice(text, dt.date(2026, 11, 1))
+
 
 class VolgoBalt(unittest.TestCase):
     @classmethod
@@ -469,6 +486,8 @@ class FakeHttp:
             body = gzip.decompress(fx_bytes("grealm_lake000396.10d.2.txt.gz"))
         elif "volgo-balt.ru" in url:
             body = fx_bytes("volgobalt_konsultatsiya_202609.html")
+        elif "meteo.nw.ru/articles" in url:
+            body = fx_bytes("meteonw_ice_391.html").replace(b"24-12-2026", b"12-03-2026")  # the runs are earlier
         elif "meteo.nw.ru" in url:
             body, headers = fx_bytes("meteonw_lo_levelsd.html"), {"Content-Type": "text/html; charset=windows-1251"}
         elif "jplMURSST41" in url:
@@ -505,7 +524,7 @@ class Pipeline(unittest.TestCase):
         m = live["meta"]["blocks"]
         self.assertEqual({k: v["status"] for k, v in m.items()},
                          {"mchs": "ok", "level.grealm": "ok", "level.volgobalt": "ok", "level.meteonw": "ok",
-                          "water_temp": "ok", "ice_season": "off_season"})
+                          "water_temp": "ok", "ice_season": "off_season", "ice_text": "ok"})
         self.assertEqual(live["meta"]["errors"], {})
         self.assertIsNone(live["ice_season"])
         mchs = live["mchs"]
@@ -528,7 +547,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(live["water_temp"]["label"], "открытое озеро")
         size = os.path.getsize(os.path.join(self.dir, "live.json"))
         self.assertLess(size, 20 * 1024)
-        self.assertEqual(len(self.log), 7)  # one line per block + the summary line
+        self.assertEqual(len(self.log), 8)  # one line per block + the summary line
 
         # an hour later: the RSS fails, the slow blocks are not due yet
         self.log.clear()
@@ -576,7 +595,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(live["ice_season"]["sectors"]["center"]["state"], "water")
         self.assertEqual(live["meta"]["errors"], {})
         size = os.path.getsize(os.path.join(self.dir, "live.json"))
-        self.assertLess(size, 20 * 1024, f"live.json is {size} bytes")
+        self.assertLess(size, 24 * 1024, f"live.json is {size} bytes")
         # the storm forecast is dropped once it is over, the ice review is kept (with its date) when the RSS fails
         live2, _ = self.run_once(at(2026, 3, 15, 9), http=FakeHttp(fail={"/rss": "timeout"}))
         self.assertIsNone(live2["mchs"]["storm"])            # ended 14.03 21:00

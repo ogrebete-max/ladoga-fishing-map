@@ -21,6 +21,7 @@ item ids and timings in DIR/state.json, logs one line per block to stdout. Exit 
 was written, even if some blocks failed.
 """
 import argparse
+import codecs
 import csv
 import datetime as dt
 import email.utils
@@ -52,6 +53,9 @@ MCHS_SOURCE = "ГУ МЧС России по Ленинградской обла
 GREALM_URL = "https://earth.gsfc.nasa.gov/gwm/timeseries/lake000396.10d.2.txt"
 GREALM_PAGE = "https://earth.gsfc.nasa.gov/gwm/lake/000396"
 METEONW_URL = "http://www.meteo.nw.ru/weather/lo_levelsd.php"  # https does not work there (TLS handshake breaks)
+METEONW_ICE_URL = "http://www.meteo.nw.ru/articles/index.php?id=391"  # «Ледовая обстановка на крупных водоемах», daily
+METEONW_TERMS = ("При использовании материалов ссылка обязательна; не для коммерческого использования и не для "
+                 "планирования мероприятий, связанных с риском")
 VOLGOBALT_URL = ("https://volgo-balt.ru/activity/putevaya-informatsiya/"
                  "konsultatsiya-ob-ozhidaemykh-glubinakh-s-uchetom-prognozov-urovney-po-opornym-postam/")
 VOLGOBALT_SOURCE = "ФБУ «Администрация «Волго-Балт», консультация об ожидаемых уровнях и глубинах по опорным постам"
@@ -64,7 +68,7 @@ IMS_PAGE = "https://nsidc.org/data/g02156/versions/1"
 
 # How often a block goes back to its source (seconds). The МЧС RSS is read on every run.
 INTERVAL = {"mchs": 0, "level.grealm": 6 * 3600, "level.volgobalt": 12 * 3600, "level.meteonw": 3 * 3600,
-            "water_temp": 6 * 3600, "ice_season": 20 * 3600}
+            "water_temp": 6 * 3600, "ice_season": 20 * 3600, "ice_text": 6 * 3600}
 RETRY_AFTER_FAIL = 45 * 60      # a failed block is tried again on the next hourly run
 IMS_OFF_MONTHS = range(6, 11)   # June–October: no ice on Ladoga, IMS is skipped unless --force
 
@@ -1139,6 +1143,48 @@ _METEONW_MARKER_RE = re.compile(
     r"'longitude'\s*:\s*(?P<lon>-?[\d.]+)[^{}]*?'bubble'\s*:\s*'(?P<bubble>[^']*)'", re.S)
 
 
+def _cp1251_bits(e):
+    return e.object[e.start:e.end].decode("cp1251", "replace"), e.end
+
+
+codecs.register_error("cp1251bits", _cp1251_bits)
+
+
+def meteonw_text(body):
+    """A page of meteo.nw.ru. Since November 2026 one page mixes two encodings: the names of the posts are UTF-8, the
+    rest is cp1251. What is not valid UTF-8 is read as cp1251, so the old pages and the UTF-8 ones are read too."""
+    return body.decode("utf-8", "cp1251bits")
+
+
+def parse_meteonw_ice(text, today):
+    """«Ледовая обстановка на крупных водоемах»: the paragraphs about Ladoga and the date of the page. None when the
+    page has no part about Ladoga (the summer)."""
+    lines = [norm_ws(x) for x in html_to_lines(re.sub(r"(?s)<!--.*?-->", "", text))]
+    lines = [x for x in lines if x]
+    start = next((i for i, x in enumerate(lines) if re.fullmatch(r"Ладожское озеро:?", x, re.I)), None)
+    if start is None:
+        return None
+    paras, date = [], None
+    for x in lines[start + 1:]:
+        if re.fullmatch(r"(?:Финский залив|Онежское озеро|Чудск\S*.*озеро|Псковск\S*.*озеро|Ильмень|.{3,40}водохранилище|Река .{2,30}):?", x, re.I):
+            break
+        if re.fullmatch(r"\d{1,2}[-.]\d{1,2}[-.]\d{4}", x) or len(paras) >= 12:
+            break
+        if len(x) > 20:
+            paras.append(trim(re.sub(r"[<>]", " ", x), 700))
+    for x in lines[start + 1:]:
+        m = re.fullmatch(r"(\d{1,2})[-.](\d{1,2})[-.](\d{4})", x)
+        if m:
+            try:
+                date = dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                pass
+            break
+    if not paras or not date or date > today + dt.timedelta(days=1):
+        raise ValueError("the ice page has changed: no text or no date")
+    return {"date": date.isoformat(), "paras": paras}
+
+
 def parse_meteonw(text):
     posts = []
     for m in _METEONW_MARKER_RE.finditer(text):
@@ -1554,12 +1600,23 @@ def collect_volgobalt(ctx):
 
 def collect_meteonw(ctx):
     resp = ctx.http.get(METEONW_URL, timeout=20, retries=1, validate=lambda b: b"markers" in b)
-    m = parse_meteonw(resp.text("cp1251"))
+    m = parse_meteonw(meteonw_text(resp.body))
     m.update(source="ФГБУ «Северо-Западное УГМС», фактический уровень воды", url=METEONW_URL,
              terms="При использовании материалов ссылка обязательна; не для коммерческого использования и не для "
                    "планирования мероприятий, связанных с риском")
     return {"values": {("level", "meteonw"): m}, "status": "ok", "source_date": m.get("time"), "url": METEONW_URL,
             "summary": f"{m.get('time')} Петрокрепость {m.get('petrokrepost_cm')} cm, {len(m['posts'])} posts"}
+
+
+def collect_meteonw_ice(ctx):
+    resp = ctx.http.get(METEONW_ICE_URL, timeout=20, retries=1, validate=lambda b: b"</html>" in b[-5000:].lower())
+    ice = parse_meteonw_ice(meteonw_text(resp.body), ctx.now.date())
+    if ice is None:
+        return {"values": {("ice_text",): None}, "status": "ok", "source_date": None, "url": METEONW_ICE_URL,
+                "summary": "nothing about Ladoga on the page"}
+    ice.update(source="ФГБУ «Северо-Западное УГМС»", url=METEONW_ICE_URL, terms=METEONW_TERMS)
+    return {"values": {("ice_text",): ice}, "status": "ok", "source_date": ice["date"], "url": METEONW_ICE_URL,
+            "summary": f"{ice['date']}, {len(ice['paras'])} paragraphs"}
 
 
 def collect_mur(ctx):
@@ -1632,6 +1689,7 @@ COLLECTORS = [
     ("level.meteonw", collect_meteonw, [("level", "meteonw")]),
     ("water_temp", collect_mur, [("water_temp",)]),
     ("ice_season", collect_ims, [("ice_season",)]),
+    ("ice_text", collect_meteonw_ice, [("ice_text",)]),
 ]
 
 
@@ -1735,7 +1793,7 @@ def run(out_dir, now=None, http=None, force=False, only=None, budget=110.0, log=
     ctx = Ctx(now, prev, state, http, force, deadline)
     blocks_state = state.setdefault("blocks", {})
     prev_meta = (prev.get("meta") or {}).get("blocks") or {}
-    live = {"schema": SCHEMA, "generated": iso(now), "level": {}, "mchs": None, "water_temp": None, "ice_season": None}
+    live = {"schema": SCHEMA, "generated": iso(now), "level": {}, "mchs": None, "water_temp": None, "ice_season": None, "ice_text": None}
     meta_blocks, errors = {}, {}
     t_run = time.monotonic()
     relay_live = None

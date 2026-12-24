@@ -1881,26 +1881,87 @@ function freshReports(days = 7) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-/* ---------- the satellite of the day: NASA GIBS (MODIS Terra, 250 m, every day; no key, CORS open) ----------
-   Where the ice edge, the leads and the break-off are today — or what the water looks like. «Лёд/вода» is the
-   7-2-1 band mix: ice and snow cyan, water black. One picture of the whole area can be kept for the ice. */
-const SAT_DAY = { layer: null, date: null, bands: false };
+/* ---------- the satellite of the day: NASA GIBS (no key, CORS open) ----------
+   Two kinds of pictures. The radar (Sentinel-1, OPERA RTC, 30 m) sees through cloud and in the dark, so it is the only
+   picture of the ice from November to January; it comes on some days only. The camera (VIIRS NOAA-20, 375 m, every day):
+   as the eye sees, or ice cyan and water black. MODIS Terra, used before, ended in GIBS on 02.12.2026 and the layer
+   stood empty without a word: so now the day is looked for, and «no picture» is said. */
+const SAT_KINDS = {
+  radar: { id: 'OPERA_L2_Radiometric_Terrain_Corrected_SAR_Sentinel-1', set: 'GoogleMapsCompatible_Level12', z: 12, ext: 'png' },
+  bands: { id: 'VIIRS_NOAA20_CorrectedReflectance_BandsM11-I2-I1', set: 'GoogleMapsCompatible_Level9', z: 9, ext: 'jpg' },
+  color: { id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor', set: 'GoogleMapsCompatible_Level9', z: 9, ext: 'jpg' },
+};
+// The sun is too low for the camera from about 10 November to the end of January.
+const satDark = () => { const d = new Date(), m = d.getMonth() + 1; return m === 12 || m === 1 || (m === 11 && d.getDate() >= 10); };
+const SAT_DAY = { layer: null, layerKind: '', date: null, kind: null, busy: false, none: false, seen: {}, tried: {} };
+const satKind = () => SAT_DAY.kind || (satDark() ? 'radar' : 'color');
 const ymd = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-// Terra passes about 11–12 h Moscow time and the picture is up 3–5 h later: before 16 h — yesterday's.
-const satLatest = () => ymd(Date.now() - (new Date().getHours() < 16 ? 86400000 : 0));
-function satLayerName(bands) { return bands ? 'MODIS_Terra_CorrectedReflectance_Bands721' : 'MODIS_Terra_CorrectedReflectance_TrueColor'; }
+// The camera passes about 13 h Moscow time and the picture is up 3–5 h later: before 17 h — yesterday's.
+const satLatest = () => ymd(Date.now() - (satKind() !== 'radar' && new Date().getHours() < 17 ? 86400000 : 0));
+function satWms(kind, date, w, h, format) {
+  const R = 6378137, x = (lon) => (lon * Math.PI / 180) * R, y = (lat) => R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2));
+  const b = regionBounds();
+  const H = h || Math.round(w * (y(b.getNorth()) - y(b.getSouth())) / (x(b.getEast()) - x(b.getWest())));
+  return `https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${SAT_KINDS[kind].id}&STYLES=&CRS=EPSG:3857&BBOX=${x(b.getWest())},${y(b.getSouth())},${x(b.getEast())},${y(b.getNorth())}&WIDTH=${w}&HEIGHT=${H}&FORMAT=${format}${format === 'image/png' ? '&TRANSPARENT=TRUE' : ''}&TIME=${date}`;
+}
 function satDayLayer() {
-  const date = SAT_DAY.date || satLatest();
-  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${satLayerName(SAT_DAY.bands)}/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
-  if (!SAT_DAY.layer) SAT_DAY.layer = L.tileLayer(url, { maxZoom: 18, maxNativeZoom: 9, crossOrigin: 'anonymous', zIndex: 5, errorTileUrl: CLEAR_TILE, bounds: MAX_BOUNDS });
-  else if (SAT_DAY.layer._url !== url) SAT_DAY.layer.setUrl(url);
+  const kind = satKind(), k = SAT_KINDS[kind], date = SAT_DAY.date || satLatest();
+  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${k.id}/default/${date}/${k.set}/{z}/{y}/{x}.${k.ext}`;
+  if (SAT_DAY.layer && SAT_DAY.layerKind !== kind) { map.removeLayer(SAT_DAY.layer); SAT_DAY.layer = null; }
+  if (!SAT_DAY.layer) {
+    SAT_DAY.layer = L.tileLayer(url, { maxZoom: 18, maxNativeZoom: k.z, crossOrigin: 'anonymous', zIndex: 5, errorTileUrl: CLEAR_TILE, bounds: MAX_BOUNDS });
+    SAT_DAY.layerKind = kind;
+    if (state.overlays.satDay && navigator.onLine) SAT_DAY.layer.addTo(map);
+  } else if (SAT_DAY.layer._url !== url) SAT_DAY.layer.setUrl(url);
+  if (!SAT_DAY.date && state.overlays.satDay && navigator.onLine && Date.now() - (SAT_DAY.tried[kind] || 0) > 60000) { SAT_DAY.tried[kind] = Date.now(); satFind(satLatest(), -1); }
   return SAT_DAY.layer;
+}
+// How much of our area has a picture that day, 0…1, by a thumbnail; null — no answer (no network).
+async function satCover(kind, date) {
+  const key = `${kind}:${date}`;
+  if (SAT_DAY.seen[key] != null) return SAT_DAY.seen[key];
+  try {
+    const res = await fetch(satWms(kind, date, 48, 0, 'image/png'), { mode: 'cors', signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+    if (!res.ok || !/image/.test(res.headers.get('content-type') || '')) return null;
+    const bmp = await createImageBitmap(await res.blob());
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let full = 0, lit = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] > 100) full += 1; if (d[i] + d[i + 1] + d[i + 2] > 45) lit += 1; }
+    const n = d.length / 4, share = lit / n < 0.1 ? 0 : full / n; // a black picture is no picture
+    if (date < ymd(Date.now())) SAT_DAY.seen[key] = share;
+    return share;
+  } catch { return null; }
+}
+// The nearest day with a picture from this one on (step −1 or +1), up to two weeks.
+async function satFind(from, step) {
+  if (SAT_DAY.busy) return;
+  const kind = satKind();
+  SAT_DAY.busy = true; SAT_DAY.none = false;
+  if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
+  let found = null, answered = false;
+  const d = new Date(`${from}T12:00`);
+  for (let n = 0; n < 14 && ymd(d) <= satLatest(); n += 1, d.setDate(d.getDate() + step)) {
+    const share = await satCover(kind, ymd(d));
+    if (kind !== satKind()) break;
+    if (share != null) answered = true; else if (!answered && n >= 1) break;
+    if (share >= 0.5) { found = ymd(d); break; }
+  }
+  SAT_DAY.busy = false;
+  if (kind !== satKind()) { satFind(satLatest(), -1); return; }
+  if (found) { SAT_DAY.date = found; satDayLayer(); } else if (answered && step < 0) SAT_DAY.none = true;
+  else if (answered) toast('Более свежего снимка нет', 3000);
+  if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
 }
 function satShift(days) {
   const d = new Date(`${SAT_DAY.date || satLatest()}T12:00`);
   d.setDate(d.getDate() + days);
   if (ymd(d) > satLatest()) return;
-  SAT_DAY.date = ymd(d);
+  satFind(ymd(d), days < 0 ? -1 : 1);
+}
+function satSetKind(kind) {
+  SAT_DAY.kind = kind; SAT_DAY.date = null; SAT_DAY.none = false; SAT_DAY.tried = {};
   satDayLayer();
   if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
 }
@@ -1909,16 +1970,15 @@ function satShift(days) {
 const SAT_SNAP = 'ladoga-sat-snap';
 async function saveSatSnapshot() {
   const date = SAT_DAY.date || satLatest();
-  const R = 6378137, x = (lon) => (lon * Math.PI / 180) * R, y = (lat) => R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2));
-  const b = regionBounds(), W = 1600, H = Math.round(W * (y(b.getNorth()) - y(b.getSouth())) / (x(b.getEast()) - x(b.getWest())));
-  const url = `https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${satLayerName(SAT_DAY.bands)}&STYLES=&CRS=EPSG:3857&BBOX=${x(b.getWest())},${y(b.getSouth())},${x(b.getEast())},${y(b.getNorth())}&WIDTH=${W}&HEIGHT=${H}&FORMAT=image/jpeg&TIME=${date}`;
+  const kind = satKind(), b = regionBounds();
+  const url = satWms(kind, date, 1600, 0, kind === 'radar' ? 'image/png' : 'image/jpeg');
   try {
     toast('Сохраняю снимок дня…');
     const res = await fetch(url, { mode: 'cors' });
     if (!res.ok || !/image/.test(res.headers.get('content-type') || '')) throw new Error('no image');
     const cache = await caches.open(SAT_SNAP);
     await cache.put('snapshot.jpg', res);
-    store.set('ladoga-sat-snap', { date, bands: SAT_DAY.bands, at: Date.now(), bounds: [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] });
+    store.set('ladoga-sat-snap', { date, kind, at: Date.now(), bounds: [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] });
     toast(`Снимок за ${fmtDate(date)} сохранён — откроется и без сети`, 4000);
   } catch { toast('Не удалось скачать снимок — нужен интернет', 4000); }
   if (typeof refreshLayersSheet === 'function') refreshLayersSheet();

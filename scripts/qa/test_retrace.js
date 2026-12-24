@@ -205,6 +205,25 @@ check('и при резком шуме GPS доходит и держится р
   check('шпилька: не перескакивает назад по линии', loc.along >= before - 30, `было ${Math.round(before)} м, стало ${Math.round(loc.along)} м`);
 }
 
+// Two channels 20 m apart, up one and down the other: the way home must not go straight across the reeds between them.
+{
+  let s = 7, cut = 0, long = 0;
+  const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
+  const run = (sep) => {
+    let t = 0, ex = 0, ey = 0; const seg = [];
+    const add = (x, y) => { ex = 0.9 * ex + 1.32 * gauss(); ey = 0.9 * ey + 1.32 * gauss(); const g = ll(x + ex, y + ey); seg.push([g.lat, g.lon, t += 2000, 4, 3]); };
+    for (let y = -300; y < 0; y += 6) add(0, y);
+    for (let x = 0; x <= 600; x += 6) add(x, 0);
+    for (let x = 600; x >= 0; x -= 6) add(x, sep);
+    for (let y = sep; y <= 300; y += 6) add(0, y);
+    return rt.rtBuild([seg]).len;
+  };
+  for (let n = 0; n < 40; n += 1) { if (run(20) < 1600) cut += 1; if (run(0) > 1200) long += 1; }
+  check('две протоки в 20 м: путь домой не идёт напрямик через тростник', cut === 0, `срезано ${cut} из 40`);
+  check('одна протока туда и обратно: лишний крюк вырезан', long <= 6, `крюк остался в ${long} из 40`);
+}
+
 let bad = 0;
 for (const r of results) { console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}: ${r.detail}`); if (!r.ok) bad += 1; }
 console.log(`\n${neu.label}: макс. ${neu.maxOff.toFixed(1)} м, 95 % ≤ ${neu.p95.toFixed(1)} м; ${old.label}: макс. ${old.maxOff.toFixed(1)} м, 95 % ≤ ${old.p95.toFixed(1)} м`);

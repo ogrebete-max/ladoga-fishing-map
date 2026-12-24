@@ -531,6 +531,17 @@ function waterIceHtml(ice) {
     out.push(iceReportsHtml());
     out.push(`<button type="button" class="btn small" data-act="${guard.on ? 'guard-sheet' : 'guard-on'}">${ic('warning')}${guard.on ? 'Сторож места включён' : 'Сторож льдины: предупредить, если место относит'}</button>`);
   }
+  // The weather service's own daily words about the ice (it was retold by МЧС until 28.10.2026). Old text is not shown
+  // as today's: past four days only its date stays.
+  const official = live.ice_text;
+  if (official?.paras?.length && official.date) {
+    const days = Math.floor((Date.now() - Date.parse(`${official.date}T00:00`)) / 86400000);
+    if (days <= 4) {
+      out.push(`<details class="card small" ${ice ? 'open' : ''}><summary><b>Лёд на Ладоге: Северо-Западное УГМС, ${esc(fmtDate(official.date))}</b></summary>
+        ${official.paras.map((p) => `<p>${esc(p)}</p>`).join('')}
+        ${safeUrl(official.url) ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">источник</a> · ` : ''}<span class="muted">обзор всего озера, не проверка вашего места; лёд меняется за часы; при запрете выхода на лёд — не выходить</span></details>`);
+    } else if (ice) out.push(`<p class="small muted">Свежего обзора льда нет: последний от ${esc(fmtDate(official.date))}.</p>`);
+  }
   const review = live.mchs?.ice_review;
   const fcUrl = live.mchs?.forecast?.url;
   if (review?.text) {
@@ -1173,7 +1184,7 @@ function layersTabHtml() {
       ${o.genshtab ? `<input type="range" id="genshtabOpacity" min="0.25" max="1" step="0.05" value="${state.genshtabOpacity}">` : ''}` : ''}
     <button type="button" class="btn small ghost" data-act="depth-help">Глубины и эхолот — как пользоваться</button>
     <h3>Спутник</h3>
-    <label class="check switch"><span><b>Снимок дня (NASA)</b><br><span class="small muted">вчерашний или сегодняшний снимок 250 м: кромка льда, разводья, отрыв; облака закрывают — листайте дни</span></span><input type="checkbox" data-overlay="satDay" ${o.satDay ? 'checked' : ''}></label>
+    <label class="check switch"><span><b>Снимок из космоса (NASA)</b><br><span class="small muted">последний снимок района: зимой радар, с февраля и обычный; кромка льда, разводья, отрыв</span></span><input type="checkbox" data-overlay="satDay" ${o.satDay ? 'checked' : ''}></label>
     ${o.satDay ? satControlsHtml() : ''}
     <h3>На карте</h3>
     <label class="check switch"><span><b>Протоки и тростник</b><br><span class="small muted">из OpenStreetMap, с приближения: тростник светло-зелёным, протоки и каналы синим. Нарисованы не все протоки — сверяйтесь со снимком. Работает без интернета</span></span><input type="checkbox" data-overlay="reeds" ${o.reeds ? 'checked' : ''}></label>
@@ -1194,17 +1205,24 @@ function layersTabHtml() {
 }
 // Day ◀ ▶, ice/water colours, and the picture kept for the ice without signal.
 function satControlsHtml() {
-  const date = SAT_DAY.date || satLatest();
+  const kind = satKind(), date = SAT_DAY.date || satLatest();
   const snap = store.get('ladoga-sat-snap', null);
-  return `<div class="row" style="margin:4px 0 8px">
-      <button type="button" class="icon-btn" data-act="sat-prev" aria-label="День раньше">${ic('chevron-left')}</button>
-      <b style="min-width:7.5em;text-align:center">${esc(fmtDate(date))}</b>
-      <button type="button" class="icon-btn" data-act="sat-next" aria-label="День позже" ${date >= satLatest() ? 'disabled' : ''}>${ic('chevron-right')}</button>
-      <button type="button" class="chip ${SAT_DAY.bands ? 'on' : ''}" data-act="sat-bands">Лёд / вода</button>
+  const what = {
+    radar: 'Радар видит сквозь облака и ночью. Вода без ветра чёрная, торосы и битый лёд светлые, волна тоже светлая. <b>Гладкий молодой лёд на радаре такой же чёрный, как вода:</b> по снимку нельзя решить, есть ли лёд и держит ли он.',
+    bands: 'Лёд и снег — бирюзовые, открытая вода — чёрная, облака — белёсые.',
+    color: 'Как видно глазом из космоса. Облака закрывают — листайте дни.',
+  }[kind];
+  const chip = (k, name) => `<button type="button" class="chip ${kind === k ? 'on' : ''}" data-act="sat-kind" data-kind="${k}" aria-pressed="${kind === k}">${name}</button>`;
+  return `<div class="row" style="margin:4px 0 8px;flex-wrap:wrap">${chip('radar', 'Радар')}${chip('color', 'Как видит глаз')}${chip('bands', 'Лёд / вода')}</div>
+    <div class="row" style="margin:4px 0 8px">
+      <button type="button" class="icon-btn" data-act="sat-prev" aria-label="Предыдущий снимок" ${SAT_DAY.busy ? 'disabled' : ''}>${ic('chevron-left')}</button>
+      <b style="min-width:7.5em;text-align:center">${SAT_DAY.busy ? 'ищу снимок…' : SAT_DAY.none ? 'снимка нет' : esc(fmtDate(date))}</b>
+      <button type="button" class="icon-btn" data-act="sat-next" aria-label="Следующий снимок" ${SAT_DAY.busy || date >= satLatest() ? 'disabled' : ''}>${ic('chevron-right')}</button>
     </div>
-    <p class="small muted" style="margin-top:0">${SAT_DAY.bands ? 'Лёд и снег — бирюзовые, открытая вода — чёрная, облака — белёсые.' : 'Как видно глазом из космоса. Толщину льда снимок не показывает, узкие трещины не видны.'} Снимок — на момент пролёта (около 11–12 ч), лёд уносит за часы. NASA EOSDIS GIBS.</p>
+    ${SAT_DAY.none ? `<p class="small stale-note">${kind === 'radar' ? 'За две недели снимков этого района нет.' : 'За две недели снимков нет: зимой солнце слишком низко. Смотрите «Радар».'}</p>` : ''}
+    <p class="small muted" style="margin-top:0">${what} Толщину льда и узкие трещины не видно. Лёд уносит за часы. ${kind === 'radar' ? 'Содержит данные Copernicus Sentinel-1, обработка NASA JPL OPERA.' : 'NASA EOSDIS GIBS.'}</p>
     <div class="btns" style="margin-top:0"><button type="button" class="btn small ghost" data-act="sat-save">${ic('download')}Сохранить снимок района</button></div>
-    ${snap ? `<p class="small">Сохранён снимок за ${esc(fmtDate(snap.date))}${snap.bands ? ' (лёд/вода)' : ''} — без сети он и покажется.</p>` : ''}`;
+    ${snap ? `<p class="small">Сохранён снимок за ${esc(fmtDate(snap.date))}${snap.kind === 'radar' ? ' (радар)' : snap.kind === 'bands' || snap.bands ? ' (лёд/вода)' : ''} — без сети он и покажется.</p>` : ''}`;
 }
 function kindSwatch(k) {
   if (CATCH_KINDS.has(k)) return `<span class="pin ${k === 'observation' ? 'obs' : ''}" style="display:inline-block;width:12px;height:12px;${k === 'observation' ? 'border-color:#2f9e44' : 'background:#2f9e44'}"></span>`;
@@ -1674,11 +1692,11 @@ function handleAction(act, el) {
     case 'depth-help': openDepthHelp(); break;
     case 'sat-prev': satShift(-1); break;
     case 'sat-next': satShift(1); break;
-    case 'sat-bands': SAT_DAY.bands = !SAT_DAY.bands; satDayLayer(); refreshLayersSheet(); break;
+    case 'sat-kind': if (SAT_KINDS[d.kind]) satSetKind(d.kind); break;
     case 'sat-save': saveSatSnapshot(); break;
     case 'car-card': openCarCard(); break;
     case 'ice-place': { closeAll(); setFollowFree(); const la = +d.lat, lo = +d.lon; setTimeout(() => { map.setView([la, lo], 12); selectRing(la, lo); toast(d.name, 6000); }, 60); break; }
-    case 'sat-open': state.overlays.satDay = true; SAT_DAY.bands = true; applyOverlays(); closeAll(); if (map.getZoom() > 10) map.setZoom(10); toast('Снимок NASA: лёд бирюзовый, вода чёрная. Дни листаются в «Слоях»', 5000); break;
+    case 'sat-open': state.overlays.satDay = true; SAT_DAY.kind = satDark() ? 'radar' : 'bands'; SAT_DAY.date = null; SAT_DAY.tried = {}; applyOverlays(); closeAll(); if (map.getZoom() > 10) map.setZoom(10); toast(satDark() ? 'Радар: гладкий молодой лёд такой же чёрный, как вода. Дни листаются в «Слоях»' : 'Снимок NASA: лёд бирюзовый, вода чёрная. Дни листаются в «Слоях»', 7000); break;
     case 'cond-tackle': state.tackleFish = d.name; state.tackleSeason = isIceMonth(new Date().getMonth() + 1) ? 'ice' : 'open_water'; showPage('guide', 'tackle'); break;
     case 'install': install(); break;
     case 'keys': openKeysHelp(); break;
