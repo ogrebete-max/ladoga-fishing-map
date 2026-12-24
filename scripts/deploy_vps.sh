@@ -40,6 +40,10 @@ set -euo pipefail
 STAMP="$1" REPO="$2" BRANCH="$3"
 BASE=/var/www/ladoga SRC=/var/www/ladoga/src
 install -d -m 755 "$BASE" "$BASE/releases"
+# The work log receiver also takes the logs of other programs («СПб Топливо», «Голосовой блокнот»): it is restarted
+# only when its own code or unit has changed, not on every release of the map.
+receiver() { { cat "$SRC/scripts/logs/ladoga_logs.py" "$SRC/scripts/logs/ladoga-logs.service" 2>/dev/null || true; } | sha256sum; }
+receiver_before="$(receiver)"
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$SRC"
 else
@@ -94,8 +98,13 @@ if [[ -f "$SRC/scripts/logs/ladoga-logs.service" ]]; then
   if ! cmp -s "$SRC/scripts/logs/ladoga-logs.service" /etc/systemd/system/ladoga-logs.service; then
     install -m 644 "$SRC/scripts/logs/ladoga-logs.service" /etc/systemd/system/; systemctl daemon-reload
   fi
-  systemctl enable --quiet ladoga-logs.service; systemctl restart ladoga-logs.service  # the new code of the receiver
-  echo "log receiver: $(systemctl is-active ladoga-logs.service)"
+  systemctl enable --quiet ladoga-logs.service
+  if [[ "$(receiver)" != "$receiver_before" ]] || ! systemctl is-active --quiet ladoga-logs.service; then
+    systemctl restart ladoga-logs.service
+    echo "log receiver: restarted (new code), $(systemctl is-active ladoga-logs.service)"
+  else
+    echo "log receiver: unchanged, not restarted"
+  fi
 fi
 echo "now serving $(readlink "$BASE/current"): $(find "$BASE/current/" -type f | wc -l) files, $(du -sh "$BASE/current/" | cut -f1)"
 REMOTE
