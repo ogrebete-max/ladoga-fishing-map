@@ -185,6 +185,7 @@ function onFix(pos) {
   const c = pos.coords;
   const t = Date.now();
   const acc = c.accuracy || 9999;
+  if (oldFix(pos)) return;
   // The same fix once more (a saved copy handed out again): nothing new, and no zero speed out of it.
   if (geo.me && c.latitude === geo.me.lat && c.longitude === geo.me.lon && pos.timestamp && pos.timestamp === geo.me.ts) return;
   // A coarse Wi‑Fi fix must not overwrite a good GPS one that arrived a moment earlier.
@@ -207,7 +208,7 @@ function onFix(pos) {
   if (nav.on) navOnFix(); else followMe();
   if (typeof trackOnFix === 'function') trackOnFix(geo.me);
   guardOnFix(geo.me);
-  if (geo.mobWait) { const good = acc <= 50 && (!p.ts || t - p.ts < 10000); if (good || t - geo.mobWait > 20000) { geo.mobWait = 0; mobMark(geo.me, !good); } }
+  if (geo.mobWait) mobFix(acc <= 50 && (!p.ts || t - p.ts < 10000));
   updateCardLive();
   if (typeof sosRefresh === 'function') sosRefresh();
   updateLocateBtn();
@@ -1638,13 +1639,46 @@ function navVoice() {
    The place is the last fix (a few seconds old at most); without GPS it is taken from the first fix that comes. */
 function manOverboard() {
   unlockAudio();
-  const me = geo.me && geo.me.acc <= 50 && Date.now() - geo.me.t < 15000 ? geo.me : null;
-  if (me) { mobMark(me, false); return; }
-  geo.mobWait = Date.now();
+  const at0 = mobPlaceNow();
+  if (at0) { mobMark(at0.p, at0.rough); return; }
+  geo.mobWait = Date.now(); geo.mobCog = lost.cog;
   geoStart({});
   toast('Человек за бортом: жду точное место от GPS. Смотрите на человека, не теряйте его из виду', 6000);
   // No good fix in 20 s: the best there is, and it is said that it is rough.
-  setTimeout(() => { if (geo.mobWait && geo.me) { geo.mobWait = 0; mobMark(geo.me, true); } }, 20000);
+  // (a place of a minute before the tap at most: an older one would send the boat to where it was long ago).
+  const at = geo.mobWait;
+  setTimeout(() => { if (geo.mobWait === at && geo.me && at - geo.me.t < 60000) { geo.mobWait = 0; mobMark(geo.me, true); } }, 20000);
+  // Three minutes without GPS: the place is not known, and it is said — nothing silent, nothing invented.
+  setTimeout(() => {
+    if (geo.mobWait !== at) return;
+    geo.mobWait = 0;
+    toast('GPS так и не дал места: точка падения не отмечена. Ищите по ходу назад, звоните 112', 12000);
+    say('Место не отмечено: нет сигнала GPS. Ищите по ходу назад, звоните 112', { force: true });
+  }, 180000);
+}
+// The first place after the tap. The boat has gone on meanwhile: the mark is put back along the course to where it was at
+// the tap, and called rough (69 m off and «Место отмечено» — found 25.12.2026). An hour later nobody is called overboard.
+// Where the boat is at the tap: the last place, carried on by the speed and the course for the seconds since; without the
+// satellites — the reckoned place (nogps.js), which moves with the boat.
+function mobPlaceNow() {
+  const me = geo.me;
+  if (!me) return null;
+  const age = Date.now() - me.t;
+  if (me.est) return age < 60000 ? { p: me, rough: true } : null;
+  if (me.acc > 50 || age >= 15000) return null;
+  const on = age > 1500 && courseValid() && geo.sog > 0.8 ? geo.sog * age / 1000 : 0;
+  return { p: on > 5 ? { ...me, ...destPoint(me, geo.cog, on) } : me, rough: age > 5000 };
+}
+function mobFix(good) {
+  const wait = Date.now() - geo.mobWait;
+  if (wait > 180000) return; // the timer above says it
+  if (!good && wait <= 20000) return;
+  geo.mobWait = 0;
+  // The helmsman may have turned at the shout: then back along the new course is away from the person — the place as it is.
+  const straight = geo.mobCog != null && courseValid() && Math.abs(angleDiff(geo.cog, geo.mobCog)) < 30;
+  const gone = straight && geo.sog > 0.8 ? Math.min(400, geo.sog * wait / 1000) : 0;
+  const at = gone > 5 ? destPoint(geo.me, (geo.cog + 180) % 360, gone) : geo.me;
+  mobMark({ ...geo.me, lat: at.lat, lon: at.lon }, !good || wait > 3000);
 }
 function mobMark(p, rough) {
   const t = Date.now();

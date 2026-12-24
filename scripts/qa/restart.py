@@ -1,7 +1,7 @@
 """The phone closed the app in the middle of the trip (an iPhone does it by itself): the way back along the track, the
 recording, the man overboard and the drift guard go on from where they were, after one question.
 
-  python scripts/qa/restart.py --part 1..3
+  python scripts/qa/restart.py --part 1..7
 """
 import argparse
 import datetime as dt
@@ -199,9 +199,77 @@ def part4(b, pw):
     ctx.close()
 
 
+def part5(b, pw, half=0):
+    print(f"{7 if half else 5}. «Человек за бортом» while the GPS is late: the mark is where the boat was at the tap, and it is called rough")
+    dist = "(a) => nav.target ? Math.round(distM(nav.target, { lat: a[0], lon: a[1] })) : null"
+    fwd = "([a, d]) => { const p = destPoint({ lat: a[0], lon: a[1] }, 0, d); return [p.lat, p.lon]; }"
+    # (silence before the tap, is the place reckoned, does the helmsman turn, seconds from the tap to the first place, allowed error)
+    cases = ((0, True, False, 0, 15), (4, True, False, 0, 15), (8, True, False, 0, 15), (20, True, False, 0, 25),
+             (20, False, False, 10, 25), (20, False, True, 12, 45))
+    for silent, reckon, turn, wait, most in cases[3:] if half else cases[:3]:
+        ctx, page = page_on(b, pw, "2027-07-10")
+        page.evaluate("startNav({ lat: 60.35, lon: 32.2, title: 'Банка' }, { ask: false })")
+        at = go(page, (60.250, 32.200), 0, 7, 20)
+        if not reckon:
+            page.evaluate("boatStep = () => {}")
+        page.evaluate("window.__t0 = lost.sure.t")
+        page.clock.run_for(silent * 1000)
+        gone = page.evaluate("(Date.now() - window.__t0) / 1000") * 7
+        tap_at = page.evaluate(fwd, [at, gone])
+        page.evaluate("window.__said = []; manOverboard()")
+        name = f"{silent} s of silence, {'reckoned' if reckon else 'not reckoned'}, {'turned back' if turn else 'straight on'}, GPS {wait} s after the tap"
+        if wait:
+            page.clock.run_for(wait * 1000)
+            # turned: 3 s on, then back
+            p = page.evaluate(fwd, [tap_at, 7 * wait if not turn else 7 * 3 - 7 * (wait - 3)])
+            page.evaluate("([a, o, h]) => window.__fix(a, o, 6, 7, h)", [*p, 180 if turn else 0])
+        settle(page)
+        d = page.evaluate(dist, tap_at)
+        said = page.evaluate("window.__said.join(' | ')")
+        check(d is not None and d <= most, f"{name}: the mark is near the person", d)
+        check(("примерное" in said) == (gone > 35 or wait > 3), f"{name}: rough is called rough", said)
+        ctx.close()
+
+
+def part7(b, pw):
+    part5(b, pw, 1)
+
+
+def part6(b, pw):
+    print("6. Places that are not new: a saved one handed out again, a clock put back, no GPS at all after «Человек за бортом»")
+    fwd = "([a, d]) => { const p = destPoint({ lat: a[0], lon: a[1] }, 0, d); return [p.lat, p.lon]; }"
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("startNav({ lat: 60.35, lon: 32.2, title: 'Банка' }, { ask: false })")
+    at = go(page, (60.250, 32.200), 0, 7, 12)
+    old = page.evaluate("[lost.sure.lat, lost.sure.lon, lost.sure.ts]")
+    page.clock.run_for(18000)
+    page.evaluate("window.__said = []")
+    page.evaluate("([a, o, t]) => { for (const [d, dt] of [[0, 0], [0.0001, 1000], [0, 0]]) onFix({ coords: { latitude: a - d, longitude: o, accuracy: 6, speed: 7, heading: 0 }, timestamp: t - dt }); }", old)
+    page.clock.run_for(2000)
+    got = page.evaluate("[geo.me.est || 'gps', window.__said.join(' | ')]")
+    check(got[0] == "boat" and "снова" not in got[1], "a saved place handed out again is not the GPS back", got)
+    page.evaluate("([a]) => window.__fix(a[0], a[1], 6, 7, 0)", [page.evaluate(fwd, [at, 140])])
+    page.clock.run_for(1500)
+    check(page.evaluate("geo.me.est || 'gps'") == "gps", "a new place is")
+    took = page.evaluate("""() => { let n = 0; for (let i = 1; i < 9; i++) { const la = geo.me.lat + 0.00006; onFix({ coords: { latitude: la, longitude: 32.2, accuracy: 6, speed: 7, heading: 0 }, timestamp: Date.now() - 3600000 + i * 1000 }); if (geo.me.lat === la) n++; } return n; }""")
+    check(took >= 5, "a phone whose clock was put back an hour: the GPS is not refused for an hour", took)
+    ctx.close()
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("window.__said = []; manOverboard()")
+    page.clock.run_for(185000)
+    page.wait_for_timeout(100)
+    said = page.evaluate("window.__said.join(' | ')")
+    check("не отмечено" in said, "no GPS for three minutes: it is said", said)
+    page.evaluate("window.__said = []; window.__fix(60.15, 32.316, 6, 0, null)")
+    settle(page)
+    got = page.evaluate("[!!nav.mob, window.__said.join(' | ')]")
+    check(not got[0] and "за бортом" not in got[1], "and the first place later calls nobody overboard", got)
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

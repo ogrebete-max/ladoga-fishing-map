@@ -18,6 +18,19 @@ const inLakeArea = (p) => p.lat > 59.6 && p.lat < 61.9 && p.lon > 30.8 && p.lon 
 const jumpOn = () => !!lost.jump && lost.jump.n >= 3 && Date.now() - lost.jump.t < 30000;
 
 /* ---------- which fixes are believed ---------- */
+// A saved place handed out as a new one after the watch was started again (found 25.12.2026): the boat jumped back and
+// «GPS снова есть» was said with no satellites. A phone whose clock was put back sends older times for ever — three in a
+// row with other co-ordinates are no copies, and the rule is off till the next start.
+function oldFix(pos) {
+  const s = lost.sure, ts = pos.timestamp, c = pos.coords;
+  if (DEMO.on || !s || !s.ts || !ts || lost.tsBad) return false;
+  if (ts > s.ts) { lost.oldN = 0; return false; }
+  if (ts === s.ts && c.latitude === s.lat && c.longitude === s.lon) return true;
+  lost.oldN = (lost.oldN || 0) + 1;
+  if (lost.oldN < 4) return true;
+  lost.tsBad = true;
+  return false;
+}
 function fixGate(p) {
   if (DEMO.on) { lost.sure = null; lost.jump = null; lost.dr = null; return true; }
   const s = geo.me && lost.sure ? { ...lost.sure, t: Math.min(lost.sure.t, geo.me.t) } : null;
@@ -61,7 +74,9 @@ function fixBelieved(p) {
 // After motion(): the speed of this place, and how the way of walking agrees with the compass.
 function afterFix() {
   lost.kmh = (geo.sog || 0) * 3.6;
-  if (lost.kmh > 10) lost.fastT = Date.now();
+  // Nobody walks 7 km/h. From January to March these are skis; in the months when a boat may already (or still) go the
+  // shoals must not fall silent for a slow one (found 25.12.2026).
+  if (lost.kmh > ([1, 2, 3].includes(new Date().getMonth() + 1) ? 10 : 7)) lost.fastT = Date.now();
   if (lost.kmh < 2) lost.goT = 0; else if (!lost.goT) lost.goT = Date.now();
   if (typeof pausedWatch === 'function') pausedWatch(geo.me);
   lost.cog = courseValid() ? geo.cog : null;
