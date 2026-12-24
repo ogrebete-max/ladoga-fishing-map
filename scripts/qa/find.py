@@ -1,7 +1,7 @@
 """Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
 No sound, no network but this PC.
 
-  python scripts/qa/find.py [--part 1..5] [--shots DIR]
+  python scripts/qa/find.py [--part 1..6] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -19,6 +19,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--site", default=str(pathlib.Path(__file__).resolve().parents[2] / "site"))
 ap.add_argument("--part", type=int, default=0)
 ap.add_argument("--shots", default="")
+ap.add_argument("--engine", default="chromium", choices=["chromium", "webkit"])  # webkit — the engine of Safari
 args = ap.parse_args()
 
 
@@ -238,9 +239,42 @@ def part3(b, pw, view="full"):
             ctx.close()
 
 
+OVER = """() => { const r = (e) => e.getBoundingClientRect(); const q = [...document.querySelectorAll('.map-ui button')].filter((e) => e.offsetParent && r(e).width);
+  const bad = []; for (let i = 0; i < q.length; i++) { const a = r(q[i]); if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) { if (!q[i].closest('.chips-row')) bad.push(['off', q[i].id]); }
+    for (let j = i + 1; j < q.length; j++) { const b = r(q[j]); if (q[i].contains(q[j]) || q[j].contains(q[i])) continue; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push([q[i].id || q[i].className, q[j].id || q[j].className]); } } return bad; }"""
+
+
+def part6(b, pw):
+    print("the map on small screens, SOS above all: idle, recording, the guard on")
+    for view in ("full", "simple"):
+        ctx, page = page_on(b, pw, "2027-07-10", "Pixel 7", view)
+        page.evaluate("window.__fix(60.1205, 32.3080)")
+        settle(page)
+        for state in ("idle", "recording", "guard"):
+            if state == "recording":
+                page.evaluate("startRec(); trk.cur.start -= 0")
+                for i in range(8):
+                    page.evaluate("(i) => window.__fix(60.1205 + i * 0.02, 32.3080)", i)
+                    page.clock.fast_forward(60000)
+            if state == "guard":
+                page.evaluate("guardStart()")
+            for w, h, name in ((375, 548, "iPhone SE Safari"), (375, 667, "iPhone SE"), (360, 560, "Android 360 Chrome"), (320, 568, "320"), (390, 664, "iPhone 13 Safari"),
+                               (667, 331, "SE on its side"), (740, 360, "Android on its side"), (844, 340, "iPhone 13 on its side"), (768, 1024, "tablet"), (1024, 700, "tablet on its side")):
+                page.set_viewport_size({"width": w, "height": h})
+                for look in ("lociya", "rubka", "plain"):
+                    page.evaluate("(v) => setSetting('look', v)", look)
+                    page.clock.run_for(400)
+                    page.wait_for_timeout(60)
+                    got = page.evaluate(OVER)
+                    if got:
+                        shot(page, f"small_{view}_{state}_{w}x{h}_{look}")
+                    check(not got, f"{view}, {state}, {name}, {look}", got[:5])
+        ctx.close()
+
+
 with sync_playwright() as pw:
-    b = pw.chromium.launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5)):
+    b = getattr(pw, args.engine).launch()
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

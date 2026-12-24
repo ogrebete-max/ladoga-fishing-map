@@ -787,3 +787,6 @@ details.fish-row > summary { color: var(--ink); }
 body[data-layout="compact"] .mu-bl { max-width: calc(100vw - 88px); }
 body.rec-on[data-layout="compact"] .mark-pill span { display: none; }
 body.rec-on[data-layout="compact"] .mark-pill { padding: 0 12px; }
+/* While the track is written or the guard is on there is one button more («Тёмный экран»), and on a low screen SOS came
+   under «+» or «Мой район» (24.12.2026). SOS is above all: «Весь экран» gives its place up. */
+@media (max-height: 700px) { body.dark-btn[data-mode="browse"] #btnFull { display: none; } }

@@ -1,7 +1,7 @@
 """«Лоция», «Рубка» and the former look, day and night: contrast of the text, buttons one over another, words cut off,
 the rescue screens; pictures of every screen. No sound, no network but this PC.
 
-  python scripts/qa/looks.py --part 1..6 [--device phone|land|tablet|pc] [--shots DIR]     1–2 Лоция day/night, 3–4 Рубка, 5–6 the former one
+  python scripts/qa/looks.py --part 1..6 [--device phone|land|tablet|pc] [--engine webkit] [--shots DIR]     1–2 Лоция day/night, 3–4 Рубка, 5–6 the former one
 """
 import argparse
 import datetime as dt
@@ -20,6 +20,7 @@ ap.add_argument("--site", default=str(pathlib.Path(__file__).resolve().parents[2
 ap.add_argument("--part", type=int, default=0)
 ap.add_argument("--shots", default="")
 ap.add_argument("--device", default="", choices=["", "phone", "land", "tablet", "pc"])
+ap.add_argument("--engine", default="chromium", choices=["chromium", "webkit"])  # webkit — the engine of Safari
 args = ap.parse_args()
 
 
@@ -202,7 +203,7 @@ def run(b, pw, look, night):
 
 
 with sync_playwright() as pw:
-    b = pw.chromium.launch()
+    b = getattr(pw, args.engine).launch()
     for n, (look, night) in enumerate((x, y) for x in ("lociya", "rubka", "plain") for y in (False, True)):
         if args.part in (0, n + 1):
             print(look, "night" if night else "day")

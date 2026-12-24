@@ -658,6 +658,15 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- start ---------- */
+// Those who had the app before the looks came see a changed map: told once, with the way back.
+function lookNews() {
+  if (state.settings.look || !oldUser || store.get('ladoga-look-told', false)) { store.set('ladoga-look-told', true); return; }
+  setTimeout(() => {
+    if (nav.on || topLayer()) return; // next time
+    store.set('ladoga-look-told', true);
+    toast('Новый вид — «Лоция». Есть «Рубка» и прежний: Моё → Настройки', { ms: 12000, action: 'Выбрать', onAction: () => showPage('me', 'more') });
+  }, 6000);
+}
 async function boot() {
   layoutClass();
   map.invalidateSize({ pan: false }); // the box of the map is final only now (styles, safe areas)
@@ -708,6 +717,7 @@ async function boot() {
   } else store.set('ladoga-nav', null);
   updateLocateBtn(); updateTrackUi(); updateCompassBtn(); onFilterChange();
   geoAutoStart();
+  lookNews();
   syncChrome();
   refreshLayersSheet(); refreshPage(); // opened while the data was still loading
   loadWeather();

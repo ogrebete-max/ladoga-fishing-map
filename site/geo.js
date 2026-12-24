@@ -1717,6 +1717,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => {
   if (document.hidden) return;
   const dark = $('#btnDark'), wantDark = nav.on || trk.cur?.state === 'rec' || guard.on;
+  document.body.classList.toggle('dark-btn', wantDark);
   if (dark && dark.hidden === wantDark) dark.hidden = !wantDark;
   if (geo.me) refreshMeIcon();
   gpsWatch();
