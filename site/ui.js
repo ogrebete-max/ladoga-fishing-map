@@ -65,6 +65,7 @@ function openLayer(layer, { replace = false, detached = false } = {}) {
   // old one («Сторож места» and «Слои карты» in the navigator, «Показать на карте» — 24.12.2026). It waits its turn.
   if (ui.backPending && Date.now() - ui.backPending < 500) { ui.waiting.push([layer, { detached }]); setTimeout(openWaiting, 600); return layer; }
   layer.id = ++ui.seq;
+  if (ui.tip) { ui.tip = false; $('#toast').classList.remove('show'); }
   const top = topLayer();
   // Where the keyboard was: back there when the layer closes (a closed sheet left the focus nowhere, and Tab started
   // from the end of the page — the desktop keys check, 26.09.2026). A layer that replaces another takes its place.
@@ -489,7 +490,8 @@ function updateHint() {
   if (!n && free && !store.get('ladoga-hint-v2', false) && !(typeof isSimple === 'function' && isSimple())) {
     // Once, and without a card to dismiss: the owner found the big card in the way (24.09.2026).
     store.set('ladoga-hint-v2', true);
-    setTimeout(() => toast('Нажмите на точку — подробности и «Вести». ◎ — где я, ⌂ — ваш район', 6000), 1500);
+    // Over the bare map only: on a small phone it hid «Выход на лёд запрещён» of a page opened meanwhile (25.12.2026).
+    setTimeout(() => { if (!ui.stack.length) { ui.tip = true; toast('Нажмите на точку — подробности и «Вести». ◎ — где я, ⌂ — ваш район', 6000); setTimeout(() => { ui.tip = false; }, 6000); } }, 1500);
   }
   if (!free || !n) { el.hidden = true; return; }
   const key = n ? `n${ui.notices.length}:${n.text}` : 'hint';

@@ -624,6 +624,8 @@ body[data-mode="nav"]:not([data-layout="compact"]) .demo-tag { left: calc(var(--
    only its own action («Отменить», «Показать») is pressable. */
 .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%); pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.show button { pointer-events: auto; }
+/* On a phone over the map: above «Трек» and «Метка», beside ⌂ and ◎ — it lay right on them (25.12.2026). */
+body[data-layout="compact"]:not([data-mode="nav"]):not(.card-open) .toast { bottom: calc(var(--nav-total) + 80px); left: calc(50% - 38px); max-width: calc(100vw - 100px); }
 .toast button { border: 0; background: transparent; color: #74c0fc; font-weight: 800; min-height: 44px; }
 body[data-mode="nav"] .toast { bottom: calc(200px + var(--safe-b)); }
 body:not([data-layout="compact"]) .toast { bottom: 24px; }
