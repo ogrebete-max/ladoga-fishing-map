@@ -452,7 +452,7 @@ label.check.switch input:focus-visible { outline: 3px solid var(--accent); outli
 input[type="range"] { width: 100%; accent-color: var(--accent); height: 44px; }
 input[type="text"], input[type="search"], textarea, select { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .search-input { display: flex; gap: 4px; align-items: center; position: sticky; top: 0; background: var(--bg); padding: 4px 0 8px; z-index: 1; }
-.base-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.base-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .base-tile { height: 72px; border-radius: 12px; border: 2px solid var(--line); background: #2b4a58; display: flex; align-items: flex-end; padding: 6px 8px; font-weight: 700; font-size: 13px; line-height: 1.15; text-align: left; background-size: cover; background-position: center; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; overflow: hidden; overflow-wrap: anywhere; }
 .base-tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .tag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
@@ -500,6 +500,7 @@ label.check.pack input { margin-top: 2px; }
 .rules-table td { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .anchors { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; position: sticky; top: -8px; background: var(--bg); z-index: 1; scrollbar-width: none; }
 .anchors::-webkit-scrollbar { display: none; }
+[id^="r-"] { scroll-margin-top: 60px; } /* under the sticky row of buttons */
 .anchors a, .anchors button { flex: none; border: 0; min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 20px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
 
 /* weather */
@@ -625,7 +626,9 @@ body[data-mode="nav"]:not([data-layout="compact"]) .demo-tag { left: calc(var(--
 .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%); pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.show button { pointer-events: auto; }
 /* On a phone over the map: above «Трек» and «Метка», beside ⌂ and ◎ — it lay right on them (25.12.2026). */
-body[data-layout="compact"]:not([data-mode="nav"]):not(.card-open) .toast { bottom: calc(var(--nav-total) + 80px); left: calc(50% - 38px); max-width: calc(100vw - 100px); }
+/* Over an open sheet: at the top, on the dimmed map — at the bottom it hid the telephones of SOS and the buttons. */
+body[data-layout="compact"].modal-open .toast, body[data-layout="compact"][data-mode="nav"].modal-open .toast { bottom: auto; top: calc(var(--safe-t, 0px) + 8px); left: 50%; max-width: 94vw; }
+body[data-layout="compact"]:not([data-mode="nav"]):not(.card-open):not(.modal-open) .toast { bottom: calc(var(--nav-total) + 80px); left: calc(50% - 38px); max-width: calc(100vw - 100px); }
 .toast button { border: 0; background: transparent; color: #74c0fc; font-weight: 800; min-height: 44px; }
 body[data-mode="nav"] .toast { bottom: calc(200px + var(--safe-b)); }
 body:not([data-layout="compact"]) .toast { bottom: 24px; }
@@ -770,6 +773,7 @@ details.about h4 { margin: 14px 0 4px; font-size: 1em; }
 /* What matters most is dark red at night too: white on the light red was 2,8 : 1 (24.12.2026) */
 html[data-theme="night"] .btn.danger, html[data-theme="night"] .schip.danger, html[data-theme="night"] .nav-banner.danger { background: #b00020; color: #fff; border-color: #ff6b5e; }
 .nav-banner .nbb-a { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.sos-two { display: grid; gap: 16px; margin: 4px 0 12px; } .sos-two .btn { width: 100%; }
 .fall-steps { margin: 6px 0 0; padding-left: 22px; } .fall-steps li { margin: 4px 0; }
 /* The alarm of «Сторож»: 112 across the whole sheet, the answer under it */
 .modal.guard-alarm .modal-foot { flex-direction: column; } .modal.guard-alarm .modal-foot .btn { width: 100%; }

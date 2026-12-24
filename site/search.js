@@ -90,7 +90,7 @@ function searchPlaces(q) {
     return [{ type: 'coord', i: `${c.lat.toFixed(6)},${c.lon.toFixed(6)}`, name: fmtDM(c.lat, c.lon), icon: 'location-on',
       note: far ? 'далеко от Ладоги — проверьте числа' : `показать, сохранить или вести · ${fmtDec(c.lat, c.lon)}` }];
   }
-  let words = plain(q).split(' ').filter(Boolean);
+  let words = plain(q).split(' ').filter(Boolean).map((w) => (/^(бензин|азс|топливо|горючее)/.test(w) ? 'заправка' : w));
   if (words.join('').length < 2) return [];
   const me = geo.me, mid = map.getCenter(), from = me || { lat: mid.lat, lon: mid.lng };
   const out = [];
@@ -110,9 +110,11 @@ function searchPlaces(q) {
       add(hit == null ? null : (hit > 2 ? 3 : 0) + (pier ? 1 : 0), { type: 'marker', i: idx, name, note: 'спуск на воду', icon: 'anchor' }, m);
     });
   }
-  const all = plain(q).split(' ').filter(Boolean);
+  const all = plain(q).split(' ').filter(Boolean).map((w) => (/^(бензин|азс|топливо|горючее)/.test(w) ? 'заправка' : w));
+  // The names of fish are short: «щюка», «лещь», «судка» are a letter off too.
+  const fishTypo = (name) => all.length === 1 && [4, 5].includes(all[0].length) && plain(name).split(' ').some((w) => w.length >= 4 && (near1(all[0], w) || (w.length === all[0].length && [...w].sort().join('') === [...all[0]].sort().join('')))) ? 2 : null;
   (typeof speciesList === 'function' ? speciesList() : []).forEach((s) => {
-    const hit = textHit(all, plain(s.name_ru));
+    const hit = textHit(all, plain(s.name_ru)) ?? fishTypo(s.name_ru);
     if (hit != null) out.push({ type: 'fish', i: s.name_ru, name: s.name_ru, note: 'когда, где и на что ловить', icon: 'set-meal', hit: hit - 1, d: 0 });
   });
   // A fish that is caught here but has no page of its own (карась, линь, краснопёрка): its catches on the map.
@@ -121,7 +123,7 @@ function searchPlaces(q) {
   state.R.forEach((r) => (r.fish || []).forEach((f) => { caught[f] = (caught[f] || 0) + 1; }));
   Object.keys(caught).forEach((f) => {
     if (inGuide.has(plain(f).split(' ')[0])) return;
-    const hit = textHit(all, plain(f));
+    const hit = textHit(all, plain(f)) ?? fishTypo(f);
     if (hit != null) out.push({ type: 'catch', i: f, name: f, note: `${caught[f]} ${plural(caught[f], 'улов', 'улова', 'уловов')} — показать на карте`, icon: 'set-meal', hit: hit - 1, d: 0 });
   });
   if (textHit(all, 'что умеет программа справка помощь инструкция') != null && all.join('').length > 4) out.push({ type: 'about', i: 0, name: 'Что умеет программа', note: 'все возможности', icon: 'star', hit: -1, d: 0 });

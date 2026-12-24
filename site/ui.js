@@ -439,6 +439,8 @@ function renderChips() {
   // The simple view (simple.js): one line of the day — can one go out, the bans, the ice — instead of the weather chip.
   if (typeof isSimple === 'function' && isSimple()) chips.push(dayChipHtml());
   else if (wx?.fc?.current) {
+    // The ban of the ice first, as in the simple view: the full one said only «3 м/с · 1°» (25.12.2026).
+    if (iceMonthNow() && iceBans().length) chips.push(`<button type="button" class="schip danger" data-chip="wx">${ic('warning')}Выход на лёд запрещён · ${esc(iceBanNames().replace(/,.*$| и ещё.*$/, ''))}</button>`);
     const warns = wxWarnings(wx);
     const danger = warns.find((w) => w.level === 'danger'), warn = warns.find((w) => w.level === 'warn');
     const c = wx.fc.current;
@@ -706,7 +708,7 @@ function lookNews() {
   setTimeout(() => {
     if (nav.on || topLayer()) return; // next time
     store.set('ladoga-look-told', true);
-    toast('Новый вид — «Лоция». Есть «Рубка» и прежний: Моё → Настройки', { ms: 12000, action: 'Выбрать', onAction: () => showPage('me', 'more') });
+    toast('Новое оформление — «Лоция». Есть «Рубка» и прежнее: Моё → Настройки', { ms: 12000, action: 'Выбрать', onAction: () => showPage('me', 'more') });
   }, 6000);
 }
 async function boot() {

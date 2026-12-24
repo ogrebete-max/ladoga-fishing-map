@@ -1127,7 +1127,7 @@
   {
    "latitude": 60.222483,
    "longitude": 31.975183,
-   "kind": "launch",
+   "kind": "landmark",
    "confidence_class": "A",
    "coord_precision_m": 20,
    "fish": [],
@@ -1517,7 +1517,7 @@
   {
    "latitude": 60.222333,
    "longitude": 31.9755,
-   "kind": "launch",
+   "kind": "landmark",
    "confidence_class": "A",
    "coord_precision_m": 30,
    "fish": [],
@@ -1537,7 +1537,7 @@
   {
    "latitude": 60.22725,
    "longitude": 31.981806,
-   "kind": "launch",
+   "kind": "landmark",
    "confidence_class": "A",
    "coord_precision_m": 30,
    "fish": [],
@@ -1557,7 +1557,7 @@
   {
    "latitude": 60.136611,
    "longitude": 32.226111,
-   "kind": "launch",
+   "kind": "landmark",
    "confidence_class": "A",
    "coord_precision_m": 30,
    "fish": [],

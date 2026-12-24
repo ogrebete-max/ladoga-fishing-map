@@ -208,6 +208,7 @@ function onFix(pos) {
   if (nav.on) navOnFix(); else followMe();
   if (typeof trackOnFix === 'function') trackOnFix(geo.me);
   guardOnFix(geo.me);
+  if (iceFall.wait) iceFallMark();
   if (geo.mobWait) mobFix(acc <= 50 && (!p.ts || t - p.ts < 10000));
   updateCardLive();
   if (typeof sosRefresh === 'function') sosRefresh();
@@ -644,7 +645,12 @@ function stopNav() {
 // Back / Esc in navigation asks first: a stray swipe must not drop the route.
 function navGuard() {
   if (ui.endingNav) return true;
-  setTimeout(() => confirmEndNav(true), 0);
+  // Back into the history at once: the second «Назад» closes the question. It left the program instead (25.12.2026).
+  setTimeout(() => {
+    const navL = ui.stack.find((l) => l.kind === 'nav');
+    if (navL && !navL.attached) { navL.attached = true; history.pushState({ l: attachedCount() }, '', baseUrl()); }
+    confirmEndNav(false);
+  }, 0);
   return false;
 }
 function confirmEndNav(detached = false) {
@@ -1331,8 +1337,8 @@ function handleNavAction(act, el) {
     case 'mob-done': mobDone(); break;
     case 'ice-fall': openIceFall(); break;
     case 'guard-sheet': closeTop(); openGuardSheet(); break;
-    case 'guard-off': closeTop(); guardStop(); break;
-    case 'guard-reset': closeTop(); guard.was = null; guard.w = new DriftWatch(guard.r); guardSave(); renderChips(); toast('Сторож: запоминаю новое место'); break;
+    case 'guard-off': guardClose(); guardStop(); break;
+    case 'guard-reset': guardClose(); guard.was = null; guard.w = new DriftWatch(guard.r); guardSave(); renderChips(); toast('Сторож: запоминаю новое место'); break;
     case 'guard-ice': closeTop(); setTimeout(guardAlarm, 60); break;
     case 'demo': startDemo(); break;
     case 'nav-orient': {
@@ -1760,7 +1766,10 @@ document.addEventListener('visibilitychange', () => {
   // Fixes sometimes freeze after the page comes back: start the watch again — only for navigation or a recording.
   if (busy && geo.watchId != null) restartWatch();
   if (!busy && geo.follow !== 'free') setFollow('free');
-  if (gap > 30000 && (nav.on || trk.cur?.state === 'rec')) {
+  if (gap > 60000 && guard.on) {
+    const t = `Телефон был заблокирован ${fmtDur(gap)}: сторож в это время не следил. Сверьтесь с берегом`;
+    say(t, { force: true }); toast(t, 9000);
+  } else if (gap > 30000 && (nav.on || trk.cur?.state === 'rec')) {
     toast(`${fmtDur(gap)} телефон был заблокирован или приложение свёрнуто — трек в это время не писался. Чтобы писать с погашенным экраном, включайте «Тёмный экран» (кнопка с луной), а не блокировку.`, 9000);
     logEvent('gap', { ms: gap, nav: nav.on, rec: trk.cur?.state === 'rec' });
     if (typeof trackOnResume === 'function') trackOnResume(gap);
@@ -1773,6 +1782,7 @@ setInterval(() => {
   document.body.classList.toggle('dark-btn', wantDark);
   if (dark && dark.hidden === wantDark) dark.hidden = !wantDark;
   if (geo.me) refreshMeIcon();
+  sosRefresh();
   gpsWatch();
   if (nav.on) {
     updateNavFields();

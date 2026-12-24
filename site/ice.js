@@ -83,12 +83,26 @@ function onFootNow() {
 /* ---------- «Провалился под лёд» ----------
    On the ice «Человек за бортом» led straight back to the hole, with a green «Вы на месте» (a tester, 24.12.2026). Here
    nothing leads anywhere: the place is marked, 112 and the co-ordinates stay on the screen, and what to do. */
-const iceRescueTime = () => iceMonthNow() && navigationState().closed;
+// From November to May whatever the navigation: on 22 April and 2 May people still stand on the ice, and the only button
+// left was «Человек за бортом», which led back to the hole (25.12.2026). Which of the two is first — by the navigation.
+const iceRescueTime = () => [11, 12, 1, 2, 3, 4, 5].includes(new Date().getMonth() + 1);
+const iceFall = { t: 0, wait: 0 };
+// The place is marked by the first good fix, also when the satellites come a minute later; opened again within the hour,
+// the sheet does not make a second mark where one stands by then.
+function iceFallMark() {
+  const me = geo.me, now = Date.now();
+  if (!iceFall.wait || !me || me.est || me.acc > 50 || now - me.t > 10000) return;
+  const late = now - iceFall.wait > 60000;
+  iceFall.wait = 0; iceFall.t = now;
+  addMine({ lat: me.lat, lon: me.lon, name: `Провал под лёд ${fmtTime(now)}${late ? ' (примерно)' : ''}`, tag: 'other' });
+  if (topLayer()?.key === 'ice-fall') renderModalBody(topLayer(), true);
+}
 function openIceFall() {
   const top = topLayer(), me = geo.me && Date.now() - geo.me.t < 60000 ? geo.me : null;
+  if (Date.now() - iceFall.t > 3600000) iceFall.wait = Date.now();
   unlockAudio();
   geoStart({});
-  if (me) addMine({ lat: me.lat, lon: me.lon, name: `Провал под лёд ${fmtTime(Date.now())}`, tag: 'other' });
+  iceFallMark();
   say('Звоните 112. Не подходите к краю', { force: true });
   logEvent('ice_fall', { gps: !!me });
   $('#toast').classList.remove('show');
@@ -106,6 +120,6 @@ function openIceFall() {
         <li>Повернитесь туда, откуда пришли: там лёд держал. Обопритесь на край и выбирайтесь на него лёжа.</li>
         <li>Не вставайте — отползайте от полыньи.</li></ol></div>
       <div class="card" id="sosWhere">${sosWhereHtml()}</div>
-      <p class="small muted">${me ? 'Место отмечено на карте.' : 'Место не отмечено: GPS ещё не нашёл вас.'} Программа к полынье не ведёт.</p>`,
+      <p class="small muted">${iceFall.t && !iceFall.wait ? `Место отмечено на карте в ${fmtTime(iceFall.t)}.` : 'Место отмечу, как только GPS вас найдёт: держите экран включённым.'} Программа к полынье не ведёт.</p>`,
   }, { replace: top?.kind === 'modal' });
 }

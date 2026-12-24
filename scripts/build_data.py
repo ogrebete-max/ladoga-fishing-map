@@ -160,7 +160,7 @@ def baseline_reports():
     rows = list(csv.DictReader(open(BASELINE / "ladoga_reports.csv", encoding="utf-8-sig")))
     for row in rows:
         src = row["source"]
-        src = "Прежнее исследование (ChatGPT)" if src.startswith("Предыдущее") else canon_source(src)
+        src = "Сводка прежних отчётов" if src.startswith("Предыдущее") else canon_source(src)
         comment = row["comment"]
         yield {
             "lat": float(row["latitude"]), "lon": float(row["longitude"]),
@@ -176,10 +176,10 @@ def baseline_reports():
     # Two geographic landmarks the previous research kept apart from the reports.
     yield {"lat": 60.25366, "lon": 32.07901, "kind": "landmark", "cls": "C", "prec": 500, "fish": [], "date": "",
            "title": "о. Птинов", "comment": "Остров-ориентир в Волховской губе; вокруг него свалы и банки.",
-           "src": "Прежнее исследование (ChatGPT)", "url": "", "sid": "landmark-ptinov", "agent": "baseline"}
+           "src": "Сводка прежних отчётов", "url": "", "sid": "landmark-ptinov", "agent": "baseline"}
     yield {"lat": 60.29833, "lon": 32.10667, "kind": "landmark", "cls": "C", "prec": 1500, "fish": [], "date": "",
            "title": "Варецкие банки", "comment": "Протяжённая гряда мелей к северу от Птинова; точка — условный центр.",
-           "src": "Прежнее исследование (ChatGPT)", "url": "", "sid": "landmark-varetskie", "agent": "baseline"}
+           "src": "Сводка прежних отчётов", "url": "", "sid": "landmark-varetskie", "agent": "baseline"}
 
 
 SOURCE_NAMES = [

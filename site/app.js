@@ -168,6 +168,8 @@ function fmtDist(m) {
   if (m < 1000) return `${Math.round(m)} м`;
   return `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} км`;
 }
+// The same for the screen: the letter stays with its figures («E» was left at the end of the line on a narrow phone).
+const dmHtml = (lat, lon) => fmtDM(lat, lon).replace(/([NSEW]) /g, '$1&nbsp;');
 function fmtDM(lat, lon) {
   const part = (v, pos, neg) => {
     const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60;
@@ -1500,6 +1502,8 @@ function activeParts(text, date = new Date()) {
     const toFreeze = p.match(/с\s+(\d{1,2}\s+[а-яё]+)\s+до\s+ледостава/i);
     const plain = p.match(/(\d{1,2}\s+[а-яё]+)\s*[–—-]\s*(\d{1,2}\s+[а-яё]+)/);
     if (fromIce) range = [ICE_BREAKUP, monthDay(fromIce[1])];
+    // Not frozen by the satellite after the usual date: the ban of the motors goes on.
+    else if (toFreeze && [12, 1, 2].includes(date.getMonth() + 1) && Math.abs(Date.now() - date) < 86400000 && ['water', 'mix'].includes(typeof lakeIce === 'function' && lakeIce()?.kind)) { out.push(p); continue; }
     else if (toFreeze) range = [monthDay(toFreeze[1]), FREEZE_UP];
     else if (plain) { // «15 мая – 15 июня и 1 октября – 30 ноября»: only the first of the two was seen (25.12.2026)
       const all = [...p.matchAll(/(\d{1,2}\s+[а-яё]+)\s*[–—-]\s*(\d{1,2}\s+[а-яё]+)/g)].map((m) => [monthDay(m[1]), monthDay(m[2])]);
@@ -1613,10 +1617,22 @@ function openIceZone(z) {
 }
 // The places where fishing itself is closed the whole year (a reserve, a kilometre from the mouth of a salmon river).
 const TRADE_AREA = /^\[Промысел\]|справочно/i;
+// Metres from a place to a line [[lat, lon], …] (short distances: a flat sheet is enough).
+function nearLine(p, l) {
+  const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 111320;
+  let best = Infinity;
+  for (let i = 1; i < l.length; i++) {
+    const ax = (l[i - 1][1] - p.lon) * kx, ay = (l[i - 1][0] - p.lat) * ky, bx = (l[i][1] - p.lon) * kx, by = (l[i][0] - p.lat) * ky;
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
 function areaBans(p) {
   return (state.ctx.regulations?.prohibited_areas || []).filter((a) => !TRADE_AREA.test(`${a.name} ${a.applies_to}`)
     && ((Array.isArray(a.polygon) && a.polygon.length > 2 && pointInPoly(p, a.polygon))
-      || (a.zones || []).some((z) => z.lat != null && distM(p, { lat: +z.lat, lon: +z.lon }) <= (z.radius_m || 1000))));
+      || (a.zones || []).some((z) => z.lat != null && distM(p, { lat: +z.lat, lon: +z.lon }) <= (z.radius_m || 1000))
+      || (a.river || []).some((l) => nearLine(p, l) <= (a.near_m || 300))));
 }
 function areaBanCard(p, prec = 0) {
   const a = areaBans(p).sort((x, y) => (x.limited ? 1 : 0) - (y.limited ? 1 : 0))[0];
@@ -1637,6 +1653,7 @@ function drawRules() {
     if (Array.isArray(a.line) && a.line.length > 1) shapes.push(L.polyline(a.line, { ...style, weight: 3 }));
     for (const z of a.zones || []) if (z.lat != null) shapes.push(L.circle([z.lat, z.lon], { ...style, radius: z.radius_m || 1000 }));
     if (!shapes.length) for (const r of a.reference_points || []) if (r.lat != null) shapes.push(L.circle([r.lat, r.lon], { ...style, radius: 500 }));
+    for (const l of a.river || []) shapes.push(L.polyline(l, { ...style, weight: 6, opacity: 0.45 }));
     if (!shapes.length) continue;
     shapes.forEach((s) => s.addTo(layers.rules));
     const plate = (at, name) => {
@@ -1647,6 +1664,7 @@ function drawRules() {
     // Each mouth has its own plate: one for both stood on the land between them.
     const named = (a.zones || []).filter((z) => z.lat != null && z.name);
     if (named.length > 1) { for (const z of named) plate([z.lat, z.lon], z.name.replace(/\s*\(.*$/, '')); continue; }
+    if (a.river) { const l = a.river[a.river.length - 1]; plate(l[Math.floor(l.length * 0.8)], a.tag || a.name); continue; }
     // The bounds without the map: a circle's own getBounds() asks the map, and the layer is drawn before it is put on
     // the map when «Запретные районы» is switched on — it threw and nothing was drawn (26.09.2026, the toggle audit).
     const bounds = L.latLngBounds([]);

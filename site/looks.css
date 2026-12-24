@@ -17,7 +17,7 @@ html[data-look="rubka"] { --mix1: rgba(255, 255, 255, 0.8); --mix2: #666f64; --m
 html[data-theme="night"][data-look="rubka"] { --mix1: rgba(67, 82, 90, 0.8); --mix2: #976b1b; --mix3: #da9b27; }
 html[data-look] .rec-dot { background: var(--route); }
 html[data-look] :is(.track-pill.rec, .schip.rec, .nbtn.rec) { background: var(--rec); color: var(--on-rec); border-color: var(--rec); }
-html[data-look] .track-pill.rec .rec-dot { background: var(--on-rec); }
+html[data-look] .track-pill.rec .rec-dot { background: #e5383b; box-shadow: 0 0 0 2px #fff; }
 html[data-look] #navTrack svg.i { color: var(--route); }
 html[data-look] #navTrack.rec svg.i { color: var(--on-rec); }
 html[data-look] :is(.track-pill.paused, .nbtn.paused) { background: var(--warn-bg); color: var(--warn-ink); }
@@ -34,12 +34,12 @@ html[data-look] .tile-btn { width: 72px; padding-left: 0; padding-right: 0; }
 html[data-look] .tile-btn span { font-size: 11.5px; letter-spacing: -.02em; }
 html[data-look] .card-actions .main { min-width: 104px; padding: 0 10px; }
 html[data-look] .card-actions { gap: 5px; }
-html[data-look] .depth-level .lvl-val { color: var(--on-accent); }
+html[data-look] .depth-level .lvl-val:not(.shallow) { color: var(--on-accent); }
 html[data-look] .nav-bottom.stale .nb-field.shallow b { color: #fff; }
 html[data-look] .schip svg.i { width: 19px; height: 19px; }
 html[data-theme="night"][data-look] :is(.nbtn.rec, .track-pill.rec) { background: var(--surface); color: var(--ink); border: 2px solid var(--accent); box-shadow: none; }
 html[data-theme="night"][data-look] #navTrack.rec svg.i { color: var(--accent); }
-html[data-theme="night"][data-look] .track-pill.rec .rec-dot { background: var(--accent); }
+html[data-theme="night"][data-look] .track-pill.rec .rec-dot { background: #ff5a4f; box-shadow: none; }
 html[data-theme="night"][data-look] .nbtn.end { border-color: var(--line); }
 @media (prefers-contrast: more) {
 html[data-look][data-look][data-look] { --ink-2: var(--ink); --muted: var(--ink); }

@@ -110,6 +110,9 @@ async function saveCurTrack(force = false) {
 window.addEventListener('pagehide', () => saveCurTrack(true));
 function startRec({ auto = false } = {}) {
   if (trk.cur) { if (!auto) openRecSheet(); return; }
+  // On the ice the guard comes on by itself with a track, and tells a walk from a floe by the steps: an iPhone gives them
+  // only when asked in a tap.
+  if (!auto && isIceMonth(new Date().getMonth() + 1)) askMotion();
   const now = Date.now();
   trk.cur = { id: `t${now}`, name: '', state: 'rec', start: now, end: now, dist: 0, dur: 0, moving: 0, vmax: 0, segs: [[]], color: TRACK_COLOR, auto };
   trk.durBefore = 0; trk.activeSince = now; trk.lastFixT = 0;
@@ -147,7 +150,17 @@ function newSegment() {
 // way back can follow them (the first version wrote a point every 5 s: 56 m apart at 40 km/h cut the bends).
 // Slow or standing (fishing, drifting): ≥ 10 m and the GPS error, so a still boat does not scribble.
 function trackOnFix(me) {
-  if (geo.carPending && me.acc <= 60) { geo.carPending = false; setCar(me); toast('Машина отмечена — «К машине» над картой', 4000); }
+  // Asked at the car, found on the ice: twelve minutes later the mark stood 800 m from the car (25.12.2026).
+  if (geo.carPending && me.acc <= 60) {
+    const min = Math.round((Date.now() - geo.carPending) / 60000), soon = Date.now() - geo.carPending < 90000;
+    geo.carPending = 0;
+    if (soon) { setCar(me); toast('Машина отмечена — «К машине» над картой', 4000); }
+    else openModal({
+      key: 'car-late', title: 'Машина здесь?',
+      body: () => `<p style="margin-top:0">Вы просили отметить машину ${min} мин назад, а GPS нашёл место только сейчас.</p>`,
+      foot: () => '<button type="button" class="btn" data-act="car-here" data-sure="1">Да, машина здесь</button><button type="button" class="btn ghost" data-act="close-top">Нет, не отмечать</button>',
+    });
+  }
   const t = trk.cur;
   if (!t || t.state !== 'rec' || me.est || (typeof DEMO !== 'undefined' && DEMO.on)) return;
   const now = me.t;
@@ -576,7 +589,11 @@ function handleTrackAction(act, el) {
     case 'track-continue': closeTop(); resumeRec(); break;
     case 'track-discard': { const id = trk.cur?.id; closeTop(); if (id) deleteTrack(id); break; }
     case 'track-open': if (t) openTrackCard(t.id); break;
-    case 'track-show': if (t) openTrackCard(t.id, { replace: true }); break;
+    case 'track-show':
+      if (!t) break;
+      // From the menu of the card itself: the card is there under it, a second one meant a second «Назад» (25.12.2026).
+      if (ui.stack[ui.stack.length - 2]?.key === `track:${t.id}`) { closeTop(); const b = trackBounds(t); if (b) setTimeout(() => map.fitBounds(b, fitPadding()), 60); } else openTrackCard(t.id, { replace: true });
+      break;
     case 'track-menu': if (t) openTrackMenu(t.id); break;
     case 'track-share': if (t) shareFile(`ladoga_${fileStamp(t.start)}.gpx`, trackGpx(t)); break;
     case 'track-rename': if (t) openRename(t.name || defaultTrackName(t), (name) => { t.name = name; retitle(`track:${t.id}`, name); trackStore.put(t); refreshPage('me'); refreshCard(); }, { replace: true }); break;
@@ -641,7 +658,7 @@ function markCarHere() {
     else toast('Машина отмечена — «К машине» над картой', 4000);
     return;
   }
-  geo.carPending = true;
+  geo.carPending = Date.now();
   geoStart({});
   toast('Отмечу машину, как только GPS найдёт место', 4000);
 }

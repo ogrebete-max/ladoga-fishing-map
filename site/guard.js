@@ -11,16 +11,23 @@
 class DriftWatch {
   constructor(r = 50) { this.r = r; this.reset(); }
   reset() {
-    Object.assign(this, { anchor: null, bin: null, bins: [], first: [], d: 0, checkT: 0, alarmT: 0, alarmD: 0, alarmed: false, moveT: 0, fast: 0, leaps: [], walk: null, tail: false, home: null, steps: 0, asked: false, wasShaky: false, mean: null, v: 0, dir: null });
+    Object.assign(this, { anchor: null, bin: null, bins: [], first: [], d: 0, checkT: 0, checkD: 0, alarmT: 0, alarmD: 0, alarmed: false, moveT: 0, fast: 0, leaps: [], walk: null, tail: false, home: null, steps: 0, asked: false, wasShaky: false, mean: null, v: 0, dir: null, slow: [], gap: null, gapD: null, slept: null, stroll: null });
   }
   // f: { lat, lon, acc, kmh, t }; steps — a running count; sensor — the motion sensor is there and may be believed;
   // water — a boat at anchor: it swings, so its place is the middle of the first quarter of an hour (on the ice — of three minutes).
-  // Returns null or 'anchor' | 'check' | 'ask' | 'alarm' | 'moved' | 'back' | 'settled' | 'shaky' | 'left'.
+  // Returns null or 'anchor' | 'check' | 'ask' | 'alarm' | 'moved' | 'back' | 'settled' | 'shaky' | 'left' | 'gap'.
   fix(f, steps = 0, sensor = false, water = false) {
     // Going somewhere: a snowmobile, a boat under way — or on foot, when there is no sensor to tell by.
     // At anchor 3–6 km/h is a boat torn off by the wind, not one under way: the guard kept silent there (25.12.2026).
     const going = f.kmh != null && (f.kmh > 6 || (!sensor && !water && f.kmh > 3));
     this.fast = going ? this.fast + 1 : 0;
+    // On foot, and no sensor to count the steps (an iPhone that was not asked): a way of up to two minutes is taken out
+    // whole and the old place stays. It was forgotten at every eighth metre walked, and the floe went off unnoticed (25.12.2026).
+    if (this.fast >= 3 && !sensor && !water && f.kmh <= 6 && this.anchor && this.prev) {
+      if (!this.stroll) this.stroll = { from: this.prev, t: f.t };
+      this.bin = null; this.moveT = f.t;
+      if (f.t - this.stroll.t < 120000) return null;
+    }
     if (this.fast >= 3) {
       const a = this.alarmed, from = this.anchor || this.from;
       this.reset(); this.alarmed = a; this.fast = 3; this.moveT = f.t;
@@ -49,12 +56,27 @@ class DriftWatch {
       this.mean = { ...this.anchor, n: 1, t0: p.t };
       return 'anchor';
     }
+    if (this.stroll) {
+      const s = this.stroll.from, h = this.home, la = p.lat - s.lat, lo = p.lon - s.lon;
+      this.stroll = null;
+      // A new hole: the place is there, if nothing was suspected before. (Each walk leaves some metres; ten of them made an alarm.)
+      if (metres(s, p).d > 40 && this.d < this.r / 2) { this.anew(p); this.prev2 = null; this.prev = p; return 'moved'; }
+      this.shift(la, lo);
+      if (h) this.home = { ...h, lat: h.lat + la, lon: h.lon + lo };
+      this.prev2 = null; this.prev = { ...p, t: this.prev.t };
+    }
     const dt = Math.max(1, (p.t - this.prev.t) / 1000), m = metres(this.prev, p), rough = Math.max(8, p.acc / 2);
     const pace = p.steps / Math.min(dt, 12);
     // A leap of GPS — nobody walks or floats like that (over a gap in the fixes too: a floe goes on moving after it and is
     // found then). It is taken out; when the place comes back, the old anchor is right again. Ten seconds may hold a part
     // of the leap: the pieces before and after belong to it too.
-    if (dt <= 25 ? m.d / dt > 1.8 && m.d > 1.5 * rough : m.d > Math.max(25, this.r / 2)) {
+    // The phone was locked, or no satellites, for more than a minute: at the pace of a floe this is a question to the person,
+    // not a leap to be taken out without a word — half a kilometre was (25.12.2026).
+    if (dt > 60 && m.d > Math.max(25, this.r / 2) && m.d / dt < 2.5 && !this.leaps.length && !this.walk) {
+      if (!this.home) this.home = { lat: this.anchor.lat, lon: this.anchor.lon, t: p.t };
+      this.gap = { min: Math.max(1, Math.round(dt / 60)), n: 0 };
+      this.bins = []; this.mean = null; this.tail = false;
+    } else if (dt <= 25 ? m.d / dt > 1.8 && m.d > 1.5 * rough : m.d > Math.max(25, this.r / 2)) {
       if (!this.home || p.t - this.home.t > 600000) this.home = { lat: this.anchor.lat, lon: this.anchor.lon, t: p.t };
       const a = !this.tail && !this.walk && this.prev2 && metres(this.prev2, this.prev).d > rough ? this.prev2 : this.prev;
       this.shift(p.lat - a.lat, p.lon - a.lon);
@@ -96,15 +118,32 @@ class DriftWatch {
     while (this.bins.length > 2 && p.t - this.bins[0].t > 200000) this.bins.shift();
     if (this.shaky !== this.wasShaky) { this.wasShaky = this.shaky; if (this.shaky) return 'shaky'; }
     const lim = this.r + p.acc / 2 + Math.max(0, p.acc - 10); // a poor sky wanders wider
+    if (this.gap) {
+      if (++this.gap.n < 3) return null; // the first places after a sleep are poor
+      this.slept = this.gap; this.gap = null; this.gapD = this.d;
+      if (this.d > lim) { this.checkT = p.t; this.checkD = this.d; this.asked = true; return 'gap'; }
+    }
+    const w = this.way(p.t);
+    // After an alarm the place stands for ten minutes: the floe has stopped, or it was GPS after all. From here anew.
+    // (Three minutes were not enough: a floe at 0,2 km/h goes 10 m in them, and it was called «больше не движется».)
+    if (this.alarmed) {
+      const q = this.slow;
+      if (!q.length || p.t - q[q.length - 1].t >= 60000) q.push({ t: p.t, x: e.x, y: e.y });
+      while (q.length > 1 && p.t - q[1].t >= 660000) q.shift();
+      // The middle of three places then against three now: single ones wander by ten metres under a poor sky.
+      const mid = (l) => [l.reduce((n, b) => n + b.x, 0) / l.length, l.reduce((n, b) => n + b.y, 0) / l.length];
+      if (p.t - q[0].t >= 600000 && q.length >= 6 && w.acc <= 25) {
+        const a = mid(q.slice(0, 3)), z = mid(q.slice(-3));
+        if (this.d > 0.7 * lim && Math.hypot(z[0] - a[0], z[1] - a[1]) < 10 + w.acc / 3) { this.reset(); return 'settled'; }
+      }
+    } else this.slow = [];
     if (this.d <= lim) {
+      if (this.d < 0.7 * lim) this.gapD = null;
       if (this.d < 0.7 * lim && this.checkT) { this.checkT = 0; this.asked = false; if (this.alarmed) { this.alarmed = false; return 'back'; } }
       return null;
     }
-    const w = this.way(p.t);
     this.v = w.v; this.dir = w.dir;
-    if (!this.checkT) { this.checkT = p.t; return 'check'; }
-    // After an alarm the place stands for five minutes: the floe has stopped, or it was GPS after all. From here anew.
-    if (this.alarmed && p.t - this.alarmT0 > 300000 && w.net < 10 && w.acc <= 25) { this.reset(); return 'settled'; }
+    if (!this.checkT) { this.checkT = p.t; this.checkD = this.d; return 'check'; }
     const over = p.t - this.checkT, leapt = this.leaps.some((t) => p.t - t < (this.shaky ? 180000 : 60000));
     // Slow steps that could have made this way. One stands now and so does the place — it was a walk, the new place is
     // kept without a word. The place goes on without a step — it is the ice. Neither yet: wait, then ask.
@@ -118,16 +157,19 @@ class DriftWatch {
         return 'ask';
       }
     }
-    const sure = (over >= 20000 && !leapt && !this.shaky && w.acc <= 15 && w.straight >= 0.7 && w.net >= 25)
-      || (over >= 90000 && !leapt && !this.shaky && w.acc <= 20 && w.straight >= 0.5) || (over >= 240000 && !leapt);
+    // Asked already (a gap), and it goes no farther: ten minutes for an answer, or for the GPS to come back.
+    const waits = this.gapD != null && this.d < this.gapD + this.r / 3;
+    const sure = waits ? over >= 600000 && !leapt
+      : (over >= 20000 && !leapt && !this.shaky && w.acc <= 15 && w.straight >= 0.7 && w.net >= 25)
+        || (over >= 90000 && !leapt && !this.shaky && w.acc <= 20 && w.straight >= 0.5 && w.net >= 12) || (over >= (this.d >= this.checkD + 8 ? 240000 : 900000) && !leapt); // about the limit, and no farther: it may be the wander of GPS
     if (!sure) return null;
-    // Once more in a minute while it goes on, in five when it stands.
-    if (this.alarmed && p.t - this.alarmT < (this.d - this.alarmD > this.r / 3 ? 60000 : 300000)) return null;
+    // Once more in a minute while it goes on, in ten when it stands.
+    if (this.alarmed && p.t - this.alarmT < (this.d - this.alarmD > this.r / 3 ? 60000 : 600000)) return null;
     if (!this.alarmed) this.alarmT0 = p.t;
     this.alarmed = true; this.alarmT = p.t; this.alarmD = this.d;
     return 'alarm';
   }
-  anew(p) { this.anchor = { lat: p.lat, lon: p.lon, t: p.t }; this.mean = null; this.home = null; this.bins = []; this.checkT = 0; this.steps = 0; this.asked = false; this.d = 0; }
+  anew(p) { this.anchor = { lat: p.lat, lon: p.lon, t: p.t }; this.mean = null; this.home = null; this.bins = []; this.checkT = 0; this.steps = 0; this.asked = false; this.d = 0; this.slow = []; this.gap = null; this.gapD = null; }
   shift(la, lo) {
     this.anchor.lat += la; this.anchor.lon += lo; this.mean = null;
   }
@@ -202,9 +244,15 @@ function guardWas(me) {
   if (d <= guard.r + me.acc) { Object.assign(guard.w.anchor, a); guard.w.mean = null; return; }
   // Faster than any floe: they drove. This is the new place, or the shore — then there is nothing to watch.
   if (d > min * 90 + 100) { if (depthAt(me)) toast('Сторож: запоминаю новое место'); else guardStop(); return; }
-  Object.assign(guard.w.anchor, a); guard.w.mean = null; guard.w.d = d; guard.w.asked = true;
+  Object.assign(guard.w.anchor, a); guard.w.mean = null; guard.w.d = d; guard.w.asked = true; guard.w.gapD = d;
   guardAsk(`Программа была закрыта ${min} мин. За это время место сдвинулось на`);
   logEvent('guard_was', { d: Math.round(d), min });
+}
+// The sheet of the guard and any of its own under it.
+function guardClose() {
+  let n = 0;
+  for (let i = ui.stack.length - 1; i >= 0 && /^guard/.test(ui.stack[i].key || ''); i -= 1) n += 1;
+  if (n > 1) closeLayers(n); else closeTop();
 }
 function guardStop() {
   guard.on = false; guard.blind = false; guard.autoOff = true; guard.was = null;
@@ -221,13 +269,14 @@ function guardOnFix(me) {
   guard.seenT = Date.now();
   const ev = guard.w.fix({ lat: me.lat, lon: me.lon, acc: me.acc, kmh: geo.sog == null ? null : geo.sog * 3.6, t: me.t }, lost.steps, guardSensor(), !isIceMonth(new Date().getMonth() + 1));
   if (ev === 'anchor' && guard.was) guardWas(me);
-  if (ev === 'anchor' || ev === 'moved' || ev === 'settled' || Date.now() - (guard.savedT || 0) > 60000) guardSave();
+  if (ev === 'anchor' || ev === 'moved' || ev === 'settled' || ev === 'gap' || Date.now() - (guard.savedT || 0) > 60000) guardSave();
   if (ev === 'alarm') guardAlarm();
   else if (ev === 'ask') guardAsk();
+  else if (ev === 'gap') guardAsk(`Сторож не видел места ${guard.w.slept.min} мин. За это время оно сдвинулось на`);
   else if (ev === 'shaky') { say('GPS скачет, возможно помехи. Сторож может ошибиться: поглядывайте на берег', { force: true }); toast('GPS скачет — «Сторож» может ошибиться, поглядывайте на берег', 9000); }
   else if (ev === 'back') { say('Место вернулось: похоже, ошибался GPS. Сторож следит дальше', { force: true }); const t = topLayer(); if (t?.key === 'guard-alarm') closeTop(); }
   else if (ev === 'left') guardLeft();
-  else if (ev === 'settled') say('Место больше не движется. Сторож запомнил новое', { force: true });
+  else if (ev === 'settled') { say('Место не движется уже десять минут. Сторож запомнил новое', { force: true }); if (topLayer()?.key === 'guard-alarm') closeTop(); toast('Место не движется уже 10 минут. Сторож запомнил новое', 9000); }
   if (ev) { logEvent(`guard_${ev}`, { d: Math.round(guard.w.d), acc: Math.round(me.acc), v: Math.round(guard.w.v * 100) / 100, leaps: guard.w.leaps.length }); renderChips(); }
 }
 // Standing on the ice over the water for three minutes with the navigator or the track on: it comes on by itself
@@ -244,31 +293,40 @@ const guardText = () => {
   const w = guard.w;
   return guard.blind ? 'нет GPS!' : !w.anchor ? 'запоминаю место' : w.shaky ? 'GPS скачет' : w.checkT && !w.alarmed ? 'проверяю' : `${Math.round(w.d)} м${w.doubt ? ' · GPS неточный' : ''}`;
 };
+// One sheet of the guard at a time: seven minutes on a floe piled up five, and «Выключить» showed the one below.
+const guardOver = () => ({ replace: /^guard-(ask|alarm)$/.test(topLayer()?.key || '') });
 function guardAlarm() {
   const me = geo.me, w = guard.w, d = w.d;
-  const ice = isIceMonth(new Date().getMonth() + 1), doubt = w.doubt;
+  // In April with the navigation open, and in May and November, both walk and go by boat here: the words are for both.
+  const mo = new Date().getMonth() + 1, ice = isIceMonth(mo) || iceRescueTime(), boats = ice && (!isIceMonth(mo) || !navigationState().closed), doubt = w.doubt;
   const to = ['северу', 'северо-востоку', 'востоку', 'юго-востоку', 'югу', 'юго-западу', 'западу', 'северо-западу'][Math.round((bearing(w.anchor, me)) / 45) % 8];
   hideSaver();
   navigator.vibrate?.([500, 200, 500, 200, 500]);
   beep('hazard'); setTimeout(() => beep('hazard'), 900);
   say(doubt ? `Внимание! Место сдвинулось на ${sayDist(d)} к ${to}, но GPS сейчас неточный. Сверьтесь с берегом: ${ice ? 'движется ли лёд' : 'держит ли якорь'}`
-    : ice ? `Внимание! Похоже, лёд движется. Место сдвинулось на ${sayDist(d)} к ${to}. Если вы на льду, звоните 112` : `Внимание! Вас сносит: ${sayDist(d)} к ${to}. Проверьте якорь`, { force: true });
+    : ice ? `Внимание! Похоже, лёд движется. Место сдвинулось на ${sayDist(d)} к ${to}. Если вы на льду, звоните 112${boats ? '. Если на якоре, он не держит' : ''}` : `Внимание! Вас сносит: ${sayDist(d)} к ${to}. Проверьте якорь`, { force: true });
   logEvent('guard_alarm', { d: Math.round(d), acc: Math.round(me.acc), v: Math.round(w.v * 100) / 100 });
   openModal({
     key: 'guard-alarm', title: doubt ? 'Место сдвинулось — проверьте' : ice ? 'Похоже, лёд движется' : 'Вас сносит',
     body: () => `<p style="margin-top:0"><b>Место сдвинулось на ${fmtDist(d)} к ${to}</b>${w.v > 0.05 ? `, скорость около ${fmtM(w.v * 3.6)} км/ч` : ''}. Точность GPS ±${Math.round(me.acc)} м.</p>
       ${doubt ? '<div class="card small warn-card"><b>GPS сейчас неточный</b> — это может быть ошибка. Выберите на берегу две приметы, одну за другой: разъезжаются — вы движетесь.</div>' : ''}
-      ${ice ? '<p>Посмотрите на берег и на трещины вокруг. Если льдину оторвало — не прыгайте через воду, отойдите от края к середине, звоните 112 и ждите спасателей.</p>' : '<p>Проверьте якорь. На берег или мель несёт — заводите мотор.</p>'}
-      <p>Координаты для 112:<br><b class="coord">${fmtDM(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>
+      ${ice ? '<p>Посмотрите на берег и на трещины вокруг. Если льдину оторвало — не прыгайте через воду, отойдите от края к середине, звоните 112 и ждите спасателей.</p>' + (boats ? '<p>Вы на лодке — проверьте якорь.</p>' : '') : '<p>Проверьте якорь. На берег или мель несёт — заводите мотор.</p>'}
+      <p>Координаты для 112:<br><b class="coord">${dmHtml(me.lat, me.lon)}</b><br><span class="coord small">${fmtDec(me.lat, me.lon)}</span></p>
       <button type="button" class="btn small ghost" data-act="guard-off">Выключить сторож</button>`,
     cls: 'guard-alarm',
     foot: () => `${ice ? '<a class="btn danger" href="tel:112">Позвонить 112</a>' : ''}<button type="button" class="btn ghost" data-act="guard-reset">${ice ? 'Это я сам перешёл' : 'Это я сам отошёл'}</button>`,
-  });
+  }, guardOver());
 }
 // Slow steps could have made this way: a question, no siren.
 // Under way faster than any floe or dragging anchor. On the water it may still be a gale: said loud enough to wake.
 function guardLeft() {
   const ice = isIceMonth(new Date().getMonth() + 1);
+  // No sensor, and slowly: a floe at 4 km/h and a person at 4 km/h look the same.
+  if (ice && !guardSensor() && (geo.sog || 0) * 3.6 <= 6) {
+    const t = 'Вы идёте? Сторож запомнит новое место, когда остановитесь. Если вы стоите — лёд движется, звоните 112';
+    beep('arrive'); say(t, { force: true }); toast(t, 12000);
+    return;
+  }
   if (!ice) { hideSaver(); beep('arrive'); navigator.vibrate?.([300, 150, 300]); }
   if (!ice || !guard.leftSaid) say(ice ? 'Вы поехали. Сторож запомнит новое место, когда остановитесь' : 'Лодка быстро идёт от места стоянки. Если это не вы, вас несёт', { force: true });
   toast(ice ? 'Вы поехали. Сторож запомнит новое место, когда остановитесь' : 'Лодка ушла от места стоянки. Сторож запомнит новое, когда встанете', { ms: 9000, action: 'Выключить', onAction: guardStop });
@@ -282,7 +340,7 @@ function guardAsk(since = '') {
     key: 'guard-ask', title: 'Это вы перешли?',
     body: () => `<p style="margin-top:0">${since || 'Место сдвинулось на'} <b>${fmtDist(d)}</b>. ${since ? '' : 'По шагам похоже, что вы перешли сами, но точно сказать нельзя.'}</p><p>Если вы всё время были у лунки — движется лёд.</p>`,
     foot: () => '<button type="button" class="btn" data-act="guard-reset">Да, я перешёл</button><button type="button" class="btn danger" data-act="guard-ice">Нет, я стоял</button>',
-  });
+  }, guardOver());
 }
 function openGuardSheet() {
   const w = guard.w;
@@ -290,7 +348,8 @@ function openGuardSheet() {
     key: 'guard', title: 'Сторож места',
     body: () => `${guard.blind ? '<div class="card warn-card"><b>Спутников нет.</b> Сторож сейчас не предупредит — следите сами, не движется ли место.</div>' : ''}<p>${w.anchor ? `От места <b>${Math.round(w.d)} м</b>, тревога — после ${guard.r} м.${w.checkT && !w.alarmed ? ' <b>Проверяю: место сдвинулось или ошибся GPS.</b>' : ''}` : 'Запоминаю место: постойте полминуты.'}</p>
       ${!guard.blind && w.anchor && w.doubt ? '<div class="card small warn-card"><b>GPS сейчас неточный.</b> Сторож может ошибиться или опоздать — поглядывайте на берег.</div>' : ''}
-      <p class="small">Предупредит, если лёд понесло или якорь ползёт. Скачок GPS и переход к другой лунке за тревогу не считает. Работает, пока приложение открыто: экран можно погасить кнопкой с луной, но не блокируйте телефон кнопкой.</p>
+      ${!guard.blind && isIceMonth(new Date().getMonth() + 1) && !guardSensor() ? '<div class="card small warn-card"><b>Датчик шагов телефона не отвечает.</b> Ваши переходы сторож видит только по GPS и может опоздать с тревогой.</div>' : ''}
+      <p class="small">Предупредит, если лёд понесло или якорь ползёт. Скачок GPS и переход к другой лунке за тревогу не считает. Если вы всё время ходите, тревога может запоздать. Работает, пока приложение открыто: экран можно погасить кнопкой с луной, но не блокируйте телефон кнопкой.</p>
       <div class="small muted">Тревога, если место сдвинулось больше чем на</div>
       ${seg('guardR', [[30, '30 м'], [50, '50 м'], [100, '100 м']], state.settings.guardR || 50)}
       ${sw('guardAuto', 'Включать самому на льду', 'Стоите на льду три минуты с навигатором или записью трека — «Сторож» включится сам')}`,

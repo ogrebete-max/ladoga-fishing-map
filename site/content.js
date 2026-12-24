@@ -55,6 +55,11 @@ function pointAccuracyHtml(rs) {
   // The figure of the record itself: «±1 км» stood on all of them, from ±15 m to ±4,8 km (24.12.2026).
   if (best === 'C' && prec > 50) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${Number.isFinite(prec) ? near(prec) : '1 км'}:</b> известно по описанию, а не по GPS. На месте ищите по глубине и приметам.</p>`;
   if (best === 'A' && prec > 50 && Number.isFinite(prec)) return `<p class="small" style="margin:6px 0 0">📍 <b>Место примерное, ±${near(prec)}.</b></p>`;
+  // The same figures to the sixth digit in reports of different days: a mark of the area, not the hole where it bit (25.12.2026).
+  const same = {};
+  for (const { r } of rs) if (r.cls === 'A') (same[`${r.lat},${r.lon}`] = same[`${r.lat},${r.lon}`] || new Set()).add(r.date);
+  const many = Math.max(0, ...Object.values(same).map((s) => s.size));
+  if (best === 'A' && many >= 3 && CATCH_KINDS.has(rs[0].r.kind)) return `<p class="small muted" style="margin:6px 0 0">📍 Одни и те же координаты в отчётах за ${many} ${plural(many, 'день', 'дня', 'дней')}: это метка места, ищите рыбу вокруг.</p>`;
   if (best === 'A') return CATCH_KINDS.has(rs[0].r.kind) ? '<p class="small muted" style="margin:6px 0 0">📍 Точные координаты рыбака (GPS).</p>' : '';
   return '';
 }
@@ -382,7 +387,7 @@ function officialWarnings() {
   return (ice ? [ice] : []).concat((state.live?.mchs?.warnings || []).filter((w) => {
     const to = Date.parse(w.valid_to || ''), from = Date.parse(w.published || w.valid_from || '');
     return Number.isFinite(to) ? to > now : Number.isFinite(from) && now - from < 36 * 3600000;
-  }).map((w) => ({ title: String(w.title || 'предупреждение').replace(/^ПРЕДУПРЕЖДЕНИЕ\s*/i, 'предупреждение ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), text: w.text || '', url: w.url, emergency: w.level === 'emergency' })));
+  }).map((w) => ({ title: String(w.title || 'предупреждение').replace(/^ПРЕДУПРЕЖДЕНИЕ\s*/i, 'предупреждение ').toLowerCase().replace(/\s+на территории ленинградск.*$/, '').replace(/^./, (c) => c.toUpperCase()), text: w.text || '', url: w.url, emergency: w.level === 'emergency' })));
 }
 // What is closed today, short: each fish ban on its own line, the motor-boat bans of the districts in one.
 function bansTodayCard(bans) {
@@ -435,7 +440,7 @@ function todaySummaryHtml(bans) {
   } else rows.push(`<div class="muted">${navigator.onLine ? 'Прогноз загружается…' : 'Прогноз загрузится, когда появится интернет'}</div>`);
   const fish = banNames(bans);
   const motor = motorBanParts(bans.filter(isMotorBan)).seasonal.size > 0;
-  rows.push(`<div><b>${isIceMonth(mo) ? 'Запреты на лов' : 'Запреты'}</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : isIceMonth(mo) ? 'нет' : 'на любительский лов нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
+  rows.push(`<div><b>Запреты на лов</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : 'нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
   const bite = condSpecies(mo).filter((c) => c.act >= 2 && !offNow(c.s, mo)).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
   if (bite.length) rows.push(`<div><b>Клюёт</b> ${esc(bite.join(', '))}</div>`);
   return `<div class="card today-sum">${rows.join('')}</div>`;
@@ -473,7 +478,7 @@ function todayHtml() {
   const cards = `
     ${navigator.onLine && !regionSaved() && !later('ladoga-later-download') ? `<div class="card">
       <b>Скачайте район для работы без сети</b>
-      <p class="small">На воде связь пропадает. ~${PACKS[0].estMB() + (PACKS[1].estMB() || 30)} МБ, лучше по Wi‑Fi.</p>
+      <p class="small">${isIceMonth(mo) ? 'На озере' : 'На воде'} связь пропадает. ~${PACKS[0].estMB() + (PACKS[1].estMB() || 30)} МБ, лучше по Wi‑Fi.</p>
       <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-page-link="me" data-sub="offline">${ic('download')}Скачать</button><button type="button" class="btn ghost" data-act="later" data-key="ladoga-later-download">Позже</button></div>
     </div>` : ''}
     ${!installed && !later('ladoga-later-install') ? `<div class="card">
@@ -929,7 +934,9 @@ function rulesHtml() {
   const seasons = cs.filter((c) => !isMotorBan(c) && !forbidden.includes(c));
   const motors = cs.filter(isMotorBan);
   const sizes = g.size_limits || [], bags = g.bag_limits || [];
-  const species = [...new Set([...sizes.map((x) => x.species), ...bags.map((x) => x.species)])];
+  // «Как мерить рыбу» is no fish, and the sizes of the net fishermen are not for a person with a rod.
+  const species = [...new Set([...sizes.filter((x) => x.min_cm).map((x) => x.species), ...bags.map((x) => x.species)])];
+  const measure = sizes.find((x) => /^Как мерить/.test(x.species))?.note;
   const amateurAreas = (g.prohibited_areas || []).filter((a) => !/^\[Промысел\]|справочно/i.test(`${a.name} ${a.applies_to}`));
   const tradeAreas = (g.prohibited_areas || []).filter((a) => !amateurAreas.includes(a));
   const anchors = [['r-today', 'Сегодня'], ['r-sizes', 'Размеры'], ['r-seasons', 'Сроки'], ['r-areas', 'Запретные места'], ['r-boat', 'Лодка'], ['r-ice', 'Лёд']];
@@ -939,13 +946,14 @@ function rulesHtml() {
     <div class="card small">Выжимка из Правил рыболовства Западного бассейна (приказ № 620 в ред. № 747, действует с 01.09.2024 до 01.09.2027). Перед поездкой сверяйтесь с текстом: ${safeUrl(g.url) ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">официальная публикация</a>` : ''}${(g.consolidated_text_urls || []).filter(safeUrl).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">${i ? 'Гарант' : 'КонсультантПлюс'}</a>`).join('')}.</div>
     ${(state.fresh?.notices || []).length ? `<details class="card small"><summary><b>Новое от ведомств</b> <span class="muted">${state.fresh.checked?.notices ? `· проверено ${esc(fmtDay(Date.parse(state.fresh.checked.notices)))}` : ''}</span></summary>
       ${state.fresh.notices.slice(0, 10).map((n) => `<div style="margin:6px 0">${esc(fmtDate(n.date))} · <b>${esc(n.src || '')}</b>: ${safeUrl(n.url) ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</div>`).join('')}
-      <p class="muted" style="margin-bottom:0">Сервер раз в неделю проверяет сайты Росрыболовства, Правительства и МЧС Ленобласти, Волго-Балта и публикацию правовых актов. Новое появляется здесь со ссылкой; сами правила в приложении обновляются после проверки.</p></details>` : ''}
+      <p class="muted" style="margin-bottom:0">Сервер регулярно проверяет сайты Росрыболовства, Правительства и МЧС Ленобласти, Волго-Балта и публикацию правовых актов. Новое появляется здесь со ссылкой; сами правила в приложении обновляются после проверки.</p></details>` : ''}
     <h3 id="r-today">Действует сегодня</h3>
     ${now.length ? `<div class="card small danger-card">${now.map(banLine).join('')}</div>` : '<p class="small">Сегодня сезонных запретов на любительский лов в этом районе нет — действуют только общие правила ниже.</p>'}
     <h3 id="r-sizes">Размер и норма вылова</h3>
     <table class="rules-table"><tr><th>Рыба</th><th>Не меньше</th><th>В сутки</th></tr>
       ${species.map((sp) => { const sz = sizes.find((x) => x.species === sp); const bg = bags.find((x) => x.species === sp); return `<tr><td>${esc(sp)}</td><td>${sz ? `${esc(sz.min_cm)} см` : '—'}</td><td>${bg ? esc(bg.limit) : '—'}</td></tr>`; }).join('')}
     </table>
+    ${measure ? `<p class="small muted">Как мерить: ${esc(measure)}.</p>` : ''}
     ${bags.filter((b) => b.note).map((b) => `<p class="small muted">${esc(b.species)}: ${esc(b.note)}</p>`).join('')}
     ${fold('Запретные сроки', 'когда и какую рыбу ловить нельзя, запрещённые виды', `${seasons.map((c) => `<div class="card small"><b>${esc(c.species)}</b>: ${esc(c.dates)}<br><span class="muted">${esc(c.area || '')}${c.article ? ` · ${esc(c.article)}` : ''}</span>${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</div>`).join('')}
     ${forbidden.length ? `<h3>Ловить нельзя никогда</h3>${forbidden.map((c) => `<div class="small" style="margin:4px 0">• ${esc(c.species)} <span class="muted">(${esc(c.area || '')})</span></div>`).join('')}<p class="small muted">Случайно пойманную рыбу запрещённых видов и меньше разрешённого размера сразу отпускают.</p>` : ''}
@@ -1218,7 +1226,7 @@ function aboutHtml() {
       ${ul(['<b>«Держать точку»</b> — показывает, насколько вас снесло;', '<b>«Сторож места»</b> — тревога, если лёд понесло или якорь ползёт. На льду включается сам. Скачок GPS и переход к другой лунке отличает;', '<b>«Тёмный экран»</b> — бережёт заряд, а навигатор и голос работают. Кнопкой телефон не блокируйте: iPhone тогда останавливает программу.'])}
       <div class="card small warn-card">К новой точке навигатор ведёт <b>по прямой</b>, а не по фарватеру. Предупредит, если на пути мель или берег, но обходить их — вам: фарватеры показаны жёлтой линией. В протоках и тростнике глубин на картах нет — там он о мели не предупреждает.</div>
       <div class="btns">${go('demo', 'Попробовать дома, без GPS', 'navigation')}</div>`, true)}
-    ${part('location-on', 'Карта и места', `${count('fishing')} с лишним рыбных мест, ${count('launch')} с лишним спусков`, ul(['места из отчётов рыбаков, у каждого — ссылка на источник и насколько точно место;', 'спуски для лодок и парковки, базы, магазины, заправки;', 'мели, банки, маяки, опасные места, случаи на льду;', 'поиск по названию, рыбе и координатам — поймёт и с опечаткой;', '<b>кнопка «Метка»</b> — сохраняет место, где вы стоите;', 'отбор по рыбе, месяцу и сезону;', 'спутник, схема, топокарта, старая армейская карта.']))}
+    ${part('location-on', 'Карта и места', `${count('fishing')} с лишним рыбных мест, ${count('launch')} с лишним спусков`, ul(['места из отчётов рыбаков, у каждого — ссылка на источник и насколько точно место;', 'спуски для лодок и парковки, базы, магазины, заправки;', 'мели, банки, маяки, опасные места, случаи на льду;', 'поиск по названию, рыбе и координатам — поймёт и с опечаткой;', '<b>кнопка «Метка»</b> — сохраняет место, где вы стоите;', 'отбор по рыбе, месяцу и сезону;', 'спутник, схема, «Топо», старая армейская карта.']))}
     ${part('water', 'Глубины', 'морские карты и карта дна цветом', `${ul(['навигационные карты с цифрами глубин;', 'цветная карта дна: светлое — мелко, тёмное — глубоко;', 'глубина в любой точке карты;', 'свои замеры: впишите глубину в метку или загрузите файл с эхолота;', 'точки можно перенести в эхолот или Navionics файлом GPX.'])}<div class="btns">${go('depth', 'Глубины и эхолот')}</div>`)}
     ${part('sunny', 'Сегодня', 'можно ли выходить', `${ul(['ветер, порывы, волна у берега, туман, гроза;', 'выберите лодку — программа скажет, можно ли на ней выходить;', 'предупреждения МЧС, уровень и температура воды;', 'что сегодня запрещено;', 'свежие отчёты, посты и видео рыбаков.'])}<div class="btns">${go('today', 'Открыть «Сегодня»')}</div>`)}
     ${part('ac-unit', 'Лёд', 'запреты, снимки, опасные места', ul(['запреты выхода на лёд по посёлкам;', 'снимки льда со спутника, их можно сохранить с собой;', 'где раньше проваливались и отрывало льдины;', 'признаки опасности по погоде: оттепель, дождь, отжимной ветер;', 'свои замеры: толщина, какой лёд, вода на льду.']))}
@@ -1261,7 +1269,7 @@ function openDepthHelp() {
     title: 'Глубины и эхолот',
     body: () => `
       <p class="small">Глубины в приложении (включаются в «Слоях»): <b>навигационные карты ГУНиО</b> 1:10 000–1:125 000 — резкие, с отметками глубин (цифры видны при приближении — когда линейка внизу показывает 300 м и меньше); <b>цветная заливка и линии глубин через 1 м</b> — модель дна, построенная по 18 тыс. отметкам глубин, распознанным с этих карт (ошибка в среднем 0,3 м, в 90 % мест до 1 м); линии глубин, снятые с карт. У каждой точки, в навигаторе и под лодкой показана глубина по этой модели.</p>
-      <div class="card small warn-card">Глубины на картах — от среднего многолетнего уровня озера. В 2026 году вода примерно на 0,9 м ниже, значит реально мельче. Съёмка 1930–80-х годов; не для судовождения.</div>
+      <div class="card small warn-card">Глубины на картах — от среднего многолетнего уровня озера. ${levelNow() < -0.1 ? `Сейчас вода примерно на ${fmtM(-levelNow())} м ниже, значит реально мельче.` : ''} Съёмка 1930–80-х годов; не для судовождения.</div>
       ${state.ctx.depth?.community ? '<p class="small"><b>Любительские карты глубин Garmin</b> (freegpsmap 2007, С. Новиков 2005) — 25 тыс. отметок и 800 линий глубин, оцифрованных рыбаками с тех же карт ГУНиО. Совпадают с картами в пределах 15–20 м и дополняют их там, где этих линий нет: бухта Петрокрепость, исток Невы, глубокая часть. Отметки видны подписями при сильном приближении, камни — ✚.</p>' : ''}
       <p class="small"><b>Garmin Quickdraw</b> (глубины с эхолотов рыбаков в ActiveCaptain) выгрузить нельзя: Garmin показывает их только внутри своих приложений после входа в аккаунт, открытой выгрузки нет. Можно держать ActiveCaptain рядом и переносить туда наши точки файлом GPX. А <b>свои замеры</b> — глубину по вашему эхолоту в метках или файл CSV/GPX с глубинами — можно загрузить сюда: «Моё › Точки › Мои замеры глубин».</p>
       <div class="btns"><button type="button" class="btn small" data-act="gpx-filter">GPX: точки по фильтру</button><a class="btn small ghost" href="downloads/ladoga_points.gpx" download>GPX: все точки</a>${d.isobaths ? '<a class="btn small ghost" href="downloads/ladoga_isobaths_model.gpx" download>Линии глубин (модель) в GPX</a>' : ''}</div>
@@ -1284,7 +1292,7 @@ function shownLine() {
   const total = state.M.length;
   if (catchFilterOn()) {
     const n = state.shown.catches;
-    return n ? `${n} ${plural(n, 'место', 'места', 'мест')} ловли по отбору` : 'Таких отчётов нет — уберите рыбу или месяц';
+    return n ? `${n} ${plural(n, 'место', 'места', 'мест')} ловли по отбору` : state.f.kinds.has('fishing') ? 'Таких отчётов нет — уберите рыбу или месяц' : 'Отчёты выключены — включите «Рыболовные отчёты» ниже';
   }
   return `Показано ${state.shown.markers} из ${total} ${plural(total, 'точки', 'точек', 'точек')}`;
 }
@@ -1331,7 +1339,7 @@ function layersTabHtml() {
       <button type="button" class="btn small ghost" data-act="preset" data-preset="clean">${ic('map')}Чистая карта</button>
     </div>
     <h3 style="margin-top:4px">Основная карта</h3>
-    <div class="base-tiles">${Object.entries(BASES).map(([k, b]) => `<button type="button" class="base-tile ${state.base === k ? 'on' : ''}" data-act="base-set" data-base="${k}" style="${baseThumb(k) ? `background-image:url('${baseThumb(k)}')` : ''}" title="${esc(b.full || b.name)}">${esc(b.name)}</button>`).join('')}</div>
+    <div class="base-tiles">${Object.entries(BASES).map(([k, b]) => `<button type="button" class="base-tile ${state.base === k ? 'on' : ''}" data-act="base-set" data-base="${k}" style="${baseThumb(k) ? `background-image:url('${baseThumb(k)}')` : ''}" title="${esc(b.full || b.name)}">${esc(b.name.replace('ГосГисЦентр', 'ГГЦ'))}</button>`).join('')}</div>
     ${state.base === 'arch' ? `<div class="small muted" style="margin-top:6px">Снимки какого выпуска</div>
       <div class="seg">${Object.keys(WB_YEARS).sort().reverse().map((y) => `<button type="button" data-act="wb-year" data-val="${y}" class="${wbYear() === +y ? 'on' : ''}">${y}</button>`).join('')}</div>
       <p class="small muted" style="margin:4px 0 0">Снимки выпуска сделаны в разные годы, чаще летом: где на свежем снимке весна или дымка, протоки в тростнике на летнем видны яснее. Протоки со временем зарастают — верьте свежему снимку и своим трекам. Только с интернетом.</p>` : ''}
@@ -1339,15 +1347,15 @@ function layersTabHtml() {
     ${depthLevelHtml()}
     ${hasCharts ? `<label class="check switch"><span><b>Навигационные карты ГУНиО</b><br><span class="small muted">цифры глубин, линии глубин, камни, створы; цифры читаются при приближении</span></span><input type="checkbox" data-overlay="charts" ${o.charts ? 'checked' : ''}></label>
       <div class="small muted">Прозрачность карт</div>
-      <input type="range" id="chartOpacity" min="0.3" max="1" step="0.05" value="${state.chartOpacity}">` : ''}
+      <input type="range" id="chartOpacity" aria-label="Прозрачность карт" min="0.3" max="1" step="0.05" value="${state.chartOpacity}">` : ''}
     ${state.ctx.depth?.shade?.url ? `<label class="check switch"><span><b>Цветная заливка глубин</b><br><span class="small muted">модель дна по отметкам глубин карт: от светлого мелководья к тёмной глубине</span></span><input type="checkbox" data-overlay="shade" ${o.shade ? 'checked' : ''}></label>` : ''}
     ${state.ctx.depth?.isolines ? `<label class="check switch"><span><b>Линии глубин через 1 м</b><br><span class="small muted">1–8, 10, 12, 15, 20… м по той же модели, с подписями глубин</span></span><input type="checkbox" data-overlay="gridIso" ${o.gridIso ? 'checked' : ''}></label>` : ''}
     ${state.ctx.depth?.chart_isobaths ? `<label class="check switch"><span>Линии глубин 2–30 м, снятые с карт</span><input type="checkbox" data-overlay="chartIso" ${o.chartIso ? 'checked' : ''}></label>` : ''}
     <label class="check switch"><span><b>Мои замеры глубин</b><br><span class="small muted">глубины из ваших меток и загруженных файлов эхолота, зелёные подписи</span></span><input type="checkbox" data-overlay="myDepth" ${o.myDepth ? 'checked' : ''}></label>
-    ${state.ctx.depth?.vvp ? `<label class="check switch"><span><b>Глубины ВВП 2023 — устье Волхова</b><br><span class="small muted">300 свежих отметок фарватера и бара (электронная карта ВВП 2023 по схеме Волго-Балта); фарватер и устье на 1,4–1,8 м глубже старых карт. Числа приведены к нулю карт — сейчас мельче на ${fmtM(-levelNow())} м</span></span><input type="checkbox" data-overlay="vvp" ${o.vvp ? 'checked' : ''}></label>` : ''}
+    ${state.ctx.depth?.vvp ? `<label class="check switch"><span><b>Глубины ВВП 2023 — устье Волхова</b><br><span class="small muted">300 свежих отметок фарватера и бара (электронная карта ВВП 2023 по схеме Волго-Балта); фарватер и устье на 1,4–1,8 м глубже старых карт. Числа приведены к нулю карт${levelNow() < -0.05 ? ` — сейчас мельче на ${fmtM(-levelNow())} м` : ''}</span></span><input type="checkbox" data-overlay="vvp" ${o.vvp ? 'checked' : ''}></label>` : ''}
     ${state.ctx.depth?.community ? `<label class="check switch"><span>Любительские карты глубин Garmin<br><span class="small muted">freegpsmap 2007, С. Новиков 2005: оцифровка тех же карт ГУНиО, дополняет их в бухте Петрокрепость, у истока Невы и в глубокой части; отметки подписями при приближении, камни ✚</span></span><input type="checkbox" data-overlay="community" ${o.community ? 'checked' : ''}></label>` : ''}
     ${(state.ctx.depth?.overlays || []).length ? `<label class="check switch"><span>Старая армейская карта 1:100 000<br><span class="small muted">Генштаб 1970–80-х, справочно: навигационные карты и модель дна точнее</span></span><input type="checkbox" data-overlay="genshtab" ${o.genshtab ? 'checked' : ''}></label>
-      ${o.genshtab ? `<input type="range" id="genshtabOpacity" min="0.25" max="1" step="0.05" value="${state.genshtabOpacity}">` : ''}` : ''}
+      ${o.genshtab ? `<input type="range" id="genshtabOpacity" aria-label="Прозрачность армейской карты" min="0.25" max="1" step="0.05" value="${state.genshtabOpacity}">` : ''}` : ''}
     <button type="button" class="btn small ghost" data-act="depth-help">Глубины и эхолот — как пользоваться</button>
     <h3>Спутник</h3>
     <label class="check switch"><span><b>Снимок из космоса (NASA)</b><br><span class="small muted">последний снимок района: зимой радар, с февраля и обычный; кромка льда, разводья, отрыв</span></span><input type="checkbox" data-overlay="satDay" ${o.satDay ? 'checked' : ''}></label>
@@ -1367,7 +1375,7 @@ function layersTabHtml() {
     ${extra.length ? `<h3>Старые и специальные карты</h3>
       ${extra.map(([k, ov]) => `<label class="check switch"><span>${esc(ov.name)}${ov.note ? `<br><span class="small muted">${esc(ov.note)}</span>` : ''}</span><input type="checkbox" data-overlay="${k}" ${o[k] ? 'checked' : ''}></label>`).join('')}
       <div class="small muted">Прозрачность старых карт</div>
-      <input type="range" id="overlayOpacity" min="0.2" max="1" step="0.05" value="${state.overlayOpacity}">` : ''}`;
+      <input type="range" id="overlayOpacity" aria-label="Прозрачность слоя" min="0.2" max="1" step="0.05" value="${state.overlayOpacity}">` : ''}`;
 }
 // Day ◀ ▶, ice/water colours, and the picture kept for the ice without signal.
 function satControlsHtml() {
@@ -1431,7 +1439,7 @@ function filterTabHtml() {
       ${['A', 'B', 'C'].map((c) => `<label class="check"><input type="checkbox" data-cls="${c}" ${f.cls.has(c) ? 'checked' : ''}> <span class="badge ${c}">${c}</span> <span class="small">${esc(CLASS_TEXT[c])}</span></label>`).join('')}
       <h3>Свежесть</h3>
       <div class="small" id="yearLabel">${f.yearMin ? `отчёты с ${f.yearMin} года` : 'все годы'}</div>
-      <input type="range" id="yearMin" min="${minY - 1}" max="${maxY}" step="1" value="${f.yearMin || minY - 1}">
+      <input type="range" id="yearMin" aria-label="Отчёты начиная с года" min="${minY - 1}" max="${maxY}" step="1" value="${f.yearMin || minY - 1}">
       <h3>Источник</h3>
       <div class="chips">${[...srcCounts.entries()].sort((a, b) => b[1] - a[1]).map(([s, n]) => `<button type="button" class="chip ${f.sources.has(s) ? 'on' : ''}" data-src="${esc(s)}">${esc(s)} <span class="n">${n}</span></button>`).join('')}</div>
       <label class="check"><input type="checkbox" id="coreOnly" ${f.core ? 'checked' : ''}> Только до 55 км от Новой Ладоги</label>
@@ -1578,18 +1586,28 @@ function sosWhereHtml() {
   return `
         <b>Где я — продиктуйте спасателям</b>
         ${me && Date.now() - me.t > 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>${me.est ? `Спутников нет ${fmtDur(Date.now() - me.t)}.</b> Место примерное: посчитано ${me.est === 'boat' ? 'по ходу и курсу лодки' : 'по вашим шагам'}.` : `Это место ${fmtDur(Date.now() - me.t)} назад.</b> Уточняю, где вы сейчас…`}</p>` : ''}
-        ${me ? `<div class="coord big" style="margin-top:4px">${fmtDM(me.lat, me.lon)}</div>
+        ${me ? `<div class="coord big" style="margin-top:4px">${dmHtml(me.lat, me.lon)}</div>
           <div class="coord">${fmtDec(me.lat, me.lon)} · ${me.est ? 'примерно' : 'точность'} ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
           <div style="margin-top:4px"><b>${esc(sectorName(me))}</b>; до Новой Ладоги ${fmtDist(distM(me, { lat: 60.1037, lon: 32.294 }))}</div>
           <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-copy">${ic('content-copy')}Скопировать</button><button type="button" class="btn ghost" data-act="sos-share">${ic('share')}Отправить координаты</button></div>`
-        : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>`}`;
+        : geo.watchId != null ? `<p class="small" style="margin:4px 0"><b>Ищу спутники…</b> Выйдите под открытое небо, это до двух минут. Координаты появятся здесь сами.</p>${lastPlaceHtml()}`
+        : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>${lastPlaceHtml()}`}`;
+}
+// No satellites yet: the end of the last track, if it is of today — better than nothing for the rescuers, and its age is said.
+function lastPlaceHtml() {
+  const t = (trk.list || []).find((x) => x.segs?.some((s) => s.length));
+  const p = t && t.segs.filter((s) => s.length).pop().slice(-1)[0];
+  if (!p || Date.now() - p[2] > 12 * 3600000) return '';
+  return `<p class="small" style="margin:8px 0 0">Последнее известное место, <b>${fmtDur(Date.now() - p[2])} назад</b>:<br><b class="coord">${dmHtml(p[0], p[1])}</b></p>`;
 }
 let sosDrawnT = 0;
 function sosRefresh() {
   const el = $('#sosWhere');
   if (!el || Date.now() - sosDrawnT < 2000) return;
   sosDrawnT = Date.now();
-  el.innerHTML = sosWhereHtml();
+  // Only when something is new: a button swapped under the finger does not get its tap.
+  const html = sosWhereHtml();
+  if (el.lastHtml !== html) { el.lastHtml = html; el.innerHTML = html; }
 }
 function openSos() {
   if (geo.me || store.get('ladoga-geo-on', false)) geoStart({});
@@ -1606,9 +1624,12 @@ function openSos() {
       return `
       <a class="btn sos-call" href="tel:112">${ic('phone-in-talk')}Позвонить 112</a>
       <p class="small muted">112 работает без SIM-карты и без денег на счёте, через любую сеть, которая ловит.</p>
-      ${iceRescueTime() ? `<button type="button" class="btn danger" data-act="ice-fall" style="width:100%">${ic('warning')}Провалился под лёд — что делать</button>
-      <button type="button" class="btn ghost" data-act="mob" style="width:100%">С лодки: человек за бортом</button>`
-      : `<button type="button" class="btn danger" data-act="mob" style="width:100%">${ic('warning')}Человек за бортом — вести назад к месту</button>`}
+      <div class="sos-two">${(() => {
+        const ice = `<button type="button" class="btn danger" data-act="ice-fall">${ic('warning')}Провалился под лёд — что делать</button>`;
+        const mob = (main) => `<button type="button" class="btn ${main ? 'danger' : 'ghost'}" data-act="mob">${main ? ic('warning') : ''}${main ? 'Человек за бортом — вести назад к месту' : 'С лодки: человек за бортом'}</button>`;
+        // The navigation closed — nobody is in a boat: the ice first. Open in spring or autumn — both may be, both red.
+        return !iceRescueTime() ? mob(true) : isIceMonth(new Date().getMonth() + 1) && navigationState().closed ? ice + mob(false) : mob(true) + ice;
+      })()}</div>
       <div class="card" id="sosWhere">${sosWhereHtml()}</div>
       <h3>Телефоны</h3>
       ${phones.flatMap((p) => phoneList(p.phone).map((one) => `<a class="phone-row" href="${esc(telHref(one))}"><b>${esc(one)}</b><span>${esc(p.name || '')}</span></a>`)).join('')}
@@ -1804,7 +1825,7 @@ function handleAction(act, el) {
     case 'wb-year': state.wbYear = +d.val; store.set('ladoga-wb-year', state.wbYear); BASES.arch.layer = null; if (state.base === 'arch') setBase('arch'); if (topLayer()?.key === 'layers') renderModalBody(topLayer(), true); break;
     case 'pack-clear': store.set(`ladoga-pack-${d.season}`, []); refreshPage(); break;
     case 'sos': openSos(); break;
-    case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})`, 'Координаты'); break;
+    case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})${geo.me.est ? `, примерно, ±${Math.round(geo.me.acc)} м` : ''}${Date.now() - geo.me.t > 60000 ? `, ${fmtDur(Date.now() - geo.me.t)} назад` : ''}`, 'Координаты'); break;
     case 'sos-share': if (geo.me) {
       const txt = `Нужна помощь. Я на Ладоге: ${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)}), ${sectorName(geo.me)}${geo.me.est ? `. Место примерное, ±${Math.round(geo.me.acc)} м: спутников нет` : Date.now() - geo.me.t > 60000 ? `. Место было ${fmtDur(Date.now() - geo.me.t)} назад` : ''}`;
       if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else copy(txt, 'Текст');
