@@ -20,7 +20,7 @@ function updateCardLive() {
   if (el && el.dataset.lat) el.innerHTML = cardFromMe({ lat: +el.dataset.lat, lon: +el.dataset.lon });
 }
 function onDepthReady() { shallowOnDepthReady(); updateCardLive(); if (typeof updateNavFields === 'function') updateNavFields(true); }
-const fromMeLine = (p) => `<p class="fromme" id="cardFromMe" data-lat="${p.lat}" data-lon="${p.lon}">${cardFromMe(p)}</p>`;
+const fromMeLine = (p, prec = 0) => `<p class="fromme" id="cardFromMe" data-lat="${p.lat}" data-lon="${p.lon}">${cardFromMe(p)}</p>${areaBanCard(p, prec)}`;
 const moreToggle = () => `<button type="button" class="more-toggle" data-act="card-more">Подробнее ${ic('keyboard-arrow-down')}</button>`;
 const selectRing = (lat, lon) => {
   layers.select.clearLayers();
@@ -65,7 +65,7 @@ function pointBodyHtml(idx) {
     .sort((a, b) => (b.ok - a.ok) || String(b.r.date || '').localeCompare(String(a.r.date || '')));
   const fav = state.fav.has(pointKey(m.lat, m.lon));
   const launch = nearestLaunch(m);
-  return `${fromMeLine(m)}${WATER_KINDS.has(m.kind) ? iceBanCard(m) : ''}
+  return `${fromMeLine(m, Math.min(...rs.map(({ r }) => +r.prec || 0)))}${WATER_KINDS.has(m.kind) ? iceBanCard(m) : ''}
     <div class="card-actions">
       <button type="button" class="btn main" data-act="nav">${ic('navigation')}Вести</button>
       <button type="button" class="tile-btn ${fav ? 'on' : ''}" data-act="fav">${ic(fav ? 'star-fill' : 'star')}<span>${fav ? 'Сохранено' : 'Сохранить'}</span></button>
@@ -130,7 +130,7 @@ function openPointMenu(p, title) {
 /* ---------- area (season zone) card ---------- */
 function openZoneCard(z, opts = {}) {
   const mo = state.seasonMonth;
-  const { open, closed } = zoneSpecies(z, mo);
+  const { open, closed, dull } = zoneSpecies(z, mo);
   const st = placeStats(z);
   const src = [].concat(z.sources || [], z.source_url || []).filter(safeUrl);
   const [la, lo] = zoneAnchor(z);
@@ -147,8 +147,9 @@ function openZoneCard(z, opts = {}) {
         <button type="button" class="tile-btn ${isHome ? 'on' : ''}" data-act="set-home" data-zone-id="${esc(z.id || '')}">${ic('home')}<span>${isHome ? 'Мой район' : 'Сделать моим'}</span></button>
         <button type="button" class="tile-btn" data-act="share-here" data-lat="${la}" data-lon="${lo}" data-name="${esc(z.name || 'Район')}">${ic('share')}<span>Поделиться</span></button>
       </div>
-      ${open.length ? `<p><b>В ${MONTHS_IN[mo - 1]} ловят:</b> ${open.map((s) => `${esc(shortName(s))} ${dots(activity(s, mo))}`).join(', ')}</p>` : ''}
-      ${closed.length ? `<p class="small"><b>Есть, но ловить нельзя:</b> ${closed.map((s) => esc(shortName(s))).join(', ')}</p>` : ''}
+      ${open.length ? `<p><b>В ${MONTHS_IN[mo - 1]} ловят:</b> ${open.map((s) => `${esc(shortName(s))} ${dots(activity(s, mo))}${esc(banNote(s, mo))}`).join(', ')}</p>` : ''}
+      ${closed.length ? `<p class="small"><b class="v-bad">Ловить нельзя:</b> ${closed.map((s) => esc(shortName(s) + (s.protected ? ' (охраняется)' : banNote(s, mo)))).join(', ')}</p>` : ''}
+      ${dull.length ? `<p class="small muted">Почти не ловятся: ${dull.map((s) => esc(shortName(s))).join(', ')}</p>` : ''}
       ${moreToggle()}
       ${z.description || z.note ? `<p class="small">${esc(z.description || z.note)}</p>` : ''}
       ${st.n ? `<p class="small"><b>Отчётов на карте внутри:</b> ${st.n} — ${st.fish.slice(0, 6).map(([f, c]) => `${esc(f)} ${c}`).join(', ')}</p>` : ''}
@@ -286,7 +287,7 @@ function wxOver(a, b) {
 }
 function seasonLine(c, mo) {
   const v = c.act, prev = activity(c.s, (mo + 10) % 12 + 1), next = activity(c.s, mo % 12 + 1);
-  const ban = bansToday().find((b) => !isMotorBan(b) && b.species.toLowerCase().includes(c.key.toLowerCase().slice(0, 4)));
+  const ban = fishBan(c.s);
   if (ban) return `<b class="v-bad">запрет</b>: ${esc(ban.now)}${ban.area ? ` <span class="muted">(${esc(ban.area)})</span>` : ''}`;
   if (c.s.protected) return '<b class="v-bad">охраняется — ловить нельзя</b>';
   const word = ['не сезон', 'слабо', 'хорошо', 'пик'][v];
@@ -432,10 +433,10 @@ function todaySummaryHtml(bans) {
     rows.push(`<div><b>Ветер</b> ${rumb(o.dir)} ${o.wind} м/с, порывы ${o.gust}${v ? ` — <b class="${['v-ok', 'v-warn', 'v-bad'][v.level]}">${BOATS[boat].of} ${v.word}</b>` : shut ? ' — <b class="v-bad">навигация закрыта, на лодке нельзя</b>' : simple ? '' : ' <span class="muted">(лодку — в «Условиях дня»)</span>'}</div>`);
     if (simple && !boat && !shut) rows.push(`<div class="small">На чём вы выходите? Скажу, можно ли:</div><div class="seg boat-seg">${Object.entries(BOATS).map(([k, b]) => `<button type="button" data-set="boat" data-val="${k}">${b.name}</button>`).join('')}</div>`);
   } else rows.push(`<div class="muted">${navigator.onLine ? 'Прогноз загружается…' : 'Прогноз загрузится, когда появится интернет'}</div>`);
-  const fish = [...new Set(bans.filter((b) => !isMotorBan(b)).map((b) => String(b.species || 'все виды').replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()).filter(Boolean))];
+  const fish = banNames(bans);
   const motor = motorBanParts(bans.filter(isMotorBan)).seasonal.size > 0;
   rows.push(`<div><b>${isIceMonth(mo) ? 'Запреты на лов' : 'Запреты'}</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : isIceMonth(mo) ? 'нет' : 'на любительский лов нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
-  const bite = condSpecies(mo).filter((c) => c.act >= 2).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
+  const bite = condSpecies(mo).filter((c) => c.act >= 2 && !offNow(c.s, mo)).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
   if (bite.length) rows.push(`<div><b>Клюёт</b> ${esc(bite.join(', '))}</div>`);
   return `<div class="card today-sum">${rows.join('')}</div>`;
 }
@@ -737,12 +738,13 @@ function placesHtml() {
       const st = placeStats(z);
       const max = Math.max(1, ...st.months);
       const nowSp = sp.filter((s) => (s.zones || []).some((x) => x.zone_id === z.id && monthList(x.months).includes(mo)));
-      const bites = nowSp.filter((s) => activity(s, mo) > 0), banned = nowSp.filter((s) => !(activity(s, mo) > 0));
+      const banned = nowSp.filter((s) => offNow(s, mo)), bites = nowSp.filter((s) => activity(s, mo) > 0 && !banned.includes(s)), dull = nowSp.filter((s) => !bites.includes(s) && !banned.includes(s));
       return `<div class="card">
         <h4>${esc(z.name || 'Район')}</h4>
         <div class="small muted">${z.depth_m ? `глубины ${esc(z.depth_m)} м · ` : ''}${monthsText(z.months) ? `сезон: ${esc(monthsText(z.months))}` : ''}</div>
         ${bites.length ? `<div class="small" style="margin-top:4px">В ${MONTHS_IN[mo - 1]} ловят: ${bites.map((s) => esc(shortName(s))).join(', ')}</div>` : ''}
-        ${banned.length ? `<div class="small muted">Есть, но ловить нельзя: ${banned.map((s) => esc(shortName(s))).join(', ')}</div>` : ''}
+        ${banned.length ? `<div class="small"><b class="v-bad">Ловить нельзя:</b> ${banned.map((s) => esc(shortName(s) + (s.protected ? ' (охраняется)' : banNote(s, mo)))).join(', ')}</div>` : ''}
+        ${dull.length ? `<div class="small muted">Почти не ловятся: ${dull.map((s) => esc(shortName(s))).join(', ')}</div>` : ''}
         ${st.n ? `<div class="small" style="margin-top:4px"><b>${st.n} ${plural(st.n, 'отчёт', 'отчёта', 'отчётов')} на карте:</b> ${st.fish.slice(0, 6).map(([f, c]) => `${esc(f)} ${c}`).join(', ')}</div>
           <div class="bars" style="height:26px">${st.months.map((v, k) => `<div class="${k + 1 === mo ? 'cur' : ''}" style="height:${v ? Math.max(8, (v / max) * 100) : 4}%;${v ? '' : 'opacity:.3'}" title="${MONTHS_FULL[k]}: ${v}"></div>`).join('')}</div>
           <div class="bars-labels">${MONTHS.map((m) => `<span>${m[0]}</span>`).join('')}</div>` : ''}
@@ -786,6 +788,7 @@ function seasonHtml() {
     ${sp.length ? '' : '<p class="muted">Справка по видам ещё собирается.</p>'}
     ${catchable.map(({ s, v }) => `<div class="card">
         <h4><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${speciesColor(s)}"></span> ${esc(s.name_ru)} <span class="muted small">${dots(v)} ${ACT[v]}</span></h4>
+        ${banDays(s, mo).n ? `<div class="small v-bad"><b>${offNow(s, mo) ? 'Сейчас ловить нельзя' : 'Часть месяца закрыта'}:</b> запрет ${esc(banDays(s, mo).text)}</div>` : ''}
         ${methodFor(s, ice) ? `<div class="small">${esc(methodFor(s, ice))}</div>` : ''}
         ${zonesFor(s, mo).map((z) => `<div class="small muted">• ${esc(z.name || '')}${z.note ? ` — ${esc(z.note)}` : ''}</div>`).join('')}
         <div class="btns" style="margin:6px 0 0"><button type="button" class="btn small ghost" data-act="filter-fish" data-name="${esc(speciesKey(s))}">${ic('map')}На карте</button></div>
@@ -1766,6 +1769,7 @@ function handleAction(act, el) {
     case 'gpx-here': download(`ladoga_${(+d.lat).toFixed(4)}_${(+d.lon).toFixed(4)}.gpx`, gpx([{ lat: +d.lat, lon: +d.lon, name: d.name || 'Ладога' }])); break;
     case 'gpx-filter': { const w = filteredWaypoints(); if (w.length) download('ladoga_filtered.gpx', gpx(w)); else toast('По отбору нет ни одного места'); break; }
     case 'gpx-mine': download('ladoga_my_points.gpx', gpx(state.mine.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name, desc: mineDesc(p), t: p.t, type: TAGS[p.tag]?.label })))); break;
+    case 'area-rule': { const a = state.ctx.regulations?.prohibited_areas?.[+d.i]; if (a) openRuleCard(a, a.name); break; }
     case 'new-point': openNewPoint(+d.lat, +d.lon, { replace: true }); break;
     case 'mine-open': { const p = findMine(d.id); if (p) openMineCard(p); break; }
     case 'mine-nav': { const p = findMine(d.id); if (p) startNav({ lat: p.lat, lon: p.lon, title: p.name }); break; }

@@ -264,6 +264,7 @@ body:not([data-layout="compact"]) .card-head .grip { display: none; }
 .tile-btn.on { background: var(--accent); color: var(--on-accent); border-radius: 12px; }
 body:not([data-layout="compact"]) .more-toggle { display: none !important; }
 /* What the place is, in two lines, before «Подробнее»: under it the short card showed only numbers (25.12.2026). */
+.in-text { display: inline-block; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; padding: 8px 6px; margin: -8px -6px; }
 .essence { margin: 8px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .fcard[data-size="full"] .essence, body:not([data-layout="compact"]) .essence { display: none; }
 .more-toggle { width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--accent); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; }

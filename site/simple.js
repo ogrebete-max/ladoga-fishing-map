@@ -43,7 +43,7 @@ function dayVerdict() {
   const danger = warns.find((w) => w.level === 'danger'), warn = warns.find((w) => w.level === 'warn');
   const mchs = typeof officialWarnings === 'function' ? officialWarnings() : [];
   const bans = bansToday();
-  const fish = [...new Set(bans.filter((b) => !isMotorBan(b)).map((b) => String(b.species || 'все виды').replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()).filter(Boolean))];
+  const fish = banNames(bans);
   const motor = motorBanParts(bans.filter(isMotorBan)).seasonal.size > 0;
   const o = state.wx?.fc ? wxOver(now, now + 3 * 3600000) : null;
   const d = { ice, warns, danger, warn, mchs, fish, motor, o, wave: null, level: null, word: '', short: '' };
@@ -117,7 +117,7 @@ function daySheetHtml() {
   }
   for (const w of d.mchs) rows.push(`<div class="card small wx-${w.emergency ? 'danger' : 'warn'}">${ic('warning')} <b>МЧС: ${esc(w.title)}</b></div>`);
   rows.push(`<div class="day-row"><b>Запреты</b><span>${d.fish.length ? `<span class="v-bad">ловить нельзя: ${esc(d.fish.join(', '))}</span>` : 'на любительский лов сегодня нет'}${d.motor ? '<br><span class="v-bad">с моторной лодки ловить нельзя в части районов</span>' : ''}</span></div>`);
-  const bite = condSpecies(new Date().getMonth() + 1).filter((c) => c.act >= 2).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
+  const bite = condSpecies(new Date().getMonth() + 1).filter((c) => c.act >= 2 && !offNow(c.s, new Date().getMonth() + 1)).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
   if (bite.length) rows.push(`<div class="day-row"><b>Клюёт</b><span>${esc(bite.join(', '))}</span></div>`);
   rows.push(`<div class="btns"><button type="button" class="btn small ghost" data-act="day-weather">${ic('sunny')}Погода по часам</button><button type="button" class="btn small ghost" data-page-link="rules">${ic('gavel')}Правила: размеры и нормы</button></div>`);
   return rows.join('');
@@ -141,7 +141,7 @@ function whereHtml() {
   const zones = (state.ctx.season_zones || []).map((z, i) => {
     const [la, lo] = zoneAnchor(z);
     return { z, i, open: zoneSpecies(z, mo).open, d: distM(p, { lat: la, lon: lo }) };
-  }).filter((x) => x.open.length).sort((a, b) => a.d - b.d).slice(0, 5);
+  }).filter((x) => x.open.length && !areaBans({ lat: zoneAnchor(x.z)[0], lon: zoneAnchor(x.z)[1] }).some((a) => !a.limited)).sort((a, b) => a.d - b.d).slice(0, 5);
   const mine = state.mine.filter((m) => m.lat != null).map((m) => ({ m, d: distM(p, m) })).sort((a, b) => a.d - b.d).slice(0, 5);
   const launches = ice ? [] : state.M.map((m, idx) => ({ m, idx })).filter((x) => x.m.kind === 'launch')
     .map((x) => ({ ...x, d: distM(p, x.m) })).sort((a, b) => a.d - b.d).slice(0, 3);

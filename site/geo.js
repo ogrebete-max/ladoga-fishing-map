@@ -792,11 +792,9 @@ function pointInPoly(p, poly) {
 }
 function placeNotes(me) {
   const out = [];
-  for (const a of state.ctx.regulations?.prohibited_areas || []) {
-    if (/^\[Промысел\]|справочно/i.test(`${a.name} ${a.applies_to}`)) continue;
-    let inside = Array.isArray(a.polygon) && a.polygon.length > 2 && pointInPoly(me, a.polygon);
-    for (const z of a.zones || []) if (z.lat != null && distM(me, { lat: +z.lat, lon: +z.lon }) <= (z.radius_m || 1000)) inside = true;
-    if (inside) out.push({ key: `ban:${a.name}`, text: `Запретный район: ${a.name}${a.period ? ` — ${a.period}` : ''}`, say: `Вы в запретном районе: ${a.name}` });
+  for (const a of areaBans(me)) {
+    if (a.limited) out.push({ key: `ban:${a.name}`, text: a.short, say: a.short });
+    else out.push({ key: `ban:${a.name}`, text: `Ловить здесь нельзя. ${a.short || a.name}`, say: `Здесь ловить нельзя. ${(a.short || a.name).replace(/\s*\([^)]*\)/g, '')}` });
   }
   const m = new Date().getMonth() + 1;
   if (m >= 11 || m <= 4) {

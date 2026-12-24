@@ -497,6 +497,7 @@ function openNewPoint(lat, lon, opts = {}) {
   openModal({
     key: 'new-point', title: 'Новая точка', tag: 'other', lat, lon,
     body: () => `<p class="coord" style="margin-top:0">${fmtDM(lat, lon)}<br><span class="small muted">${fmtDec(lat, lon)}${geo.me ? ` · ${fmtDist(distM(geo.me, { lat, lon }))} от вас` : ''}${depthAt({ lat, lon }) ? ` · глубина по карте ${esc(depthAt({ lat, lon }).text)}` : ''}</span></p>
+      ${areaBanCard({ lat, lon })}
       <div class="tag-grid">${Object.entries(TAGS).map(([k, t]) => `<button type="button" data-tag="${k}" class="${k === 'other' ? 'on' : ''}"><span class="tag-dot" style="background:${t.color}"></span>${t.label}</button>`).join('')}</div>
       <input type="text" id="npName" placeholder="Название (можно не писать)" autocomplete="off">
       <input type="text" id="npDepth" inputmode="decimal" placeholder="Глубина по эхолоту, м (можно не писать)" autocomplete="off" style="margin-top:8px">

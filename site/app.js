@@ -1308,9 +1308,9 @@ const shortName = (s) => String(s.name_ru || '').replace(/\s*\(.*\)/, '').replac
 function activity(s, mo) { return +(s.activity_by_month || [])[mo - 1] || 0; }
 function zoneSpecies(z, mo) {
   const sp = speciesList().filter((s) => (s.zones || []).some((sz) => sz.zone_id === z.id && (!monthList(sz.months).length || monthList(sz.months).includes(mo))));
-  const open = sp.filter((s) => activity(s, mo) > 0).sort((a, b) => activity(b, mo) - activity(a, mo));
-  const closed = sp.filter((s) => activity(s, mo) === 0);
-  return { open, closed };
+  const closed = sp.filter((s) => offNow(s, mo)), may = sp.filter((s) => !closed.includes(s));
+  const open = may.filter((s) => activity(s, mo) > 0).sort((a, b) => activity(b, mo) - activity(a, mo));
+  return { open, closed, dull: may.filter((s) => !open.includes(s)) };
 }
 // A species zone borrows the outline of the season zone it refers to (zone_id), keeping its own months and note.
 function speciesZoneGeo(z) {
@@ -1433,7 +1433,7 @@ function zoneBounds(z) {
    fish that bite then. A banner on the map steps through the year (‹ ›) or plays it. */
 function seasonSummary(mo) {
   const sp = speciesList();
-  const best = sp.filter((s) => activity(s, mo) >= 2).sort((a, b) => activity(b, mo) - activity(a, mo)).map(shortName);
+  const best = sp.filter((s) => activity(s, mo) >= 2 && !offNow(s, mo)).sort((a, b) => activity(b, mo) - activity(a, mo)).map(shortName);
   const n = state.R.filter((r) => CATCH_KINDS.has(r.kind) && monthOf(r) === mo).length;
   return { best, n };
 }
@@ -1501,7 +1501,10 @@ function activeParts(text, date = new Date()) {
     const plain = p.match(/(\d{1,2}\s+[а-яё]+)\s*[–—-]\s*(\d{1,2}\s+[а-яё]+)/);
     if (fromIce) range = [ICE_BREAKUP, monthDay(fromIce[1])];
     else if (toFreeze) range = [monthDay(toFreeze[1]), FREEZE_UP];
-    else if (plain) range = [monthDay(plain[1]), monthDay(plain[2])];
+    else if (plain) { // «15 мая – 15 июня и 1 октября – 30 ноября»: only the first of the two was seen (25.12.2026)
+      const all = [...p.matchAll(/(\d{1,2}\s+[а-яё]+)\s*[–—-]\s*(\d{1,2}\s+[а-яё]+)/g)].map((m) => [monthDay(m[1]), monthDay(m[2])]);
+      range = all.find((r) => r[0] && r[1] && inRange(r, date)) || null;
+    }
     if (range && range[0] && range[1] && inRange(range, date)) out.push(p);
   }
   return out;
@@ -1536,6 +1539,29 @@ function bansToday(date = new Date()) {
   }
   return out;
 }
+// Is this very fish closed on the day; `banDays` — on how many days of the month. The pages said «Клюёт: судак» and led to
+// it on the days when it may not be caught (25.12.2026).
+function fishBan(s, date = new Date()) {
+  const key = speciesKey(s).toLowerCase().slice(0, 4);
+  return bansToday(date).find((b) => !isMotorBan(b) && !/спиннинг|раки/i.test(b.species) && b.species.toLowerCase().includes(key)) || null;
+}
+const banDaysKept = new Map();
+function banDays(s, mo) {
+  const y = new Date().getFullYear(), key = `${y}:${mo}:${speciesKey(s)}`;
+  if (!banDaysKept.has(key)) {
+    const last = new Date(y, mo, 0).getDate(), hit = [];
+    for (let d = 1; d <= last; d++) { const b = fishBan(s, new Date(y, mo - 1, d, 12)); if (b) hit.push([d, b]); }
+    banDaysKept.set(key, { n: hit.length, all: hit.length === last, text: hit[0] ? hit[0][1].now : '' });
+  }
+  return banDaysKept.get(key);
+}
+// May not be caught: protected, or closed today — for another month, closed all of it.
+const offNow = (s, mo) => !!s.protected || (mo === new Date().getMonth() + 1 ? !!fishBan(s) : banDays(s, mo).all);
+// « (запрет 1 мая – 15 июня)» after the name of a fish that is closed for a part of the month.
+const banNote = (s, mo) => { const b = banDays(s, mo); return b.n ? ` (запрет ${b.text})` : ''; };
+// «судак, лещ, хариус, спиннинг на Свири»: each once.
+const banNames = (bans) => [...new Set(bans.filter((b) => !isMotorBan(b)).flatMap((b) => String(b.species || 'все виды').replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase().split(/\s*,\s*/)
+  .map((x) => (x === 'спиннинг' && /Свирь/.test(b.area || '') ? 'спиннинг на Свири' : x))).filter(Boolean))].sort((a, b) => /хариус|раки/.test(a) - /хариус|раки/.test(b));
 const isMotorBan = (c) => /маломерных судов с моторами/i.test(c.species || '');
 function banLine(c) {
   const motor = isMotorBan(c);
@@ -1584,6 +1610,19 @@ function openIceZone(z) {
     onShow: () => { layers.select.clearLayers(); L.circle([z.lat, z.lon], { radius: z.r, color: '#fab005', weight: 3, fill: false, interactive: false }).addTo(layers.select); },
     onClose: () => layers.select.clearLayers(),
   });
+}
+// The places where fishing itself is closed the whole year (a reserve, a kilometre from the mouth of a salmon river).
+const TRADE_AREA = /^\[Промысел\]|справочно/i;
+function areaBans(p) {
+  return (state.ctx.regulations?.prohibited_areas || []).filter((a) => !TRADE_AREA.test(`${a.name} ${a.applies_to}`)
+    && ((Array.isArray(a.polygon) && a.polygon.length > 2 && pointInPoly(p, a.polygon))
+      || (a.zones || []).some((z) => z.lat != null && distM(p, { lat: +z.lat, lon: +z.lon }) <= (z.radius_m || 1000))));
+}
+function areaBanCard(p, prec = 0) {
+  const a = areaBans(p).sort((x, y) => (x.limited ? 1 : 0) - (y.limited ? 1 : 0))[0];
+  if (!a) return '';
+  const head = a.limited ? 'Здесь можно не всё' : prec > 300 ? 'Рядом запретный район' : 'Ловить здесь нельзя';
+  return `<div class="card small danger-card area-ban">${ic('warning')} <b>${head}.</b> ${esc(a.short || a.name)} <button type="button" class="in-text" data-act="area-rule" data-i="${state.ctx.regulations.prohibited_areas.indexOf(a)}">Правило</button></div>`;
 }
 function drawRules() {
   layers.rules.clearLayers();
