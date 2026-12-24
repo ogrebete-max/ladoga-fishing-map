@@ -66,7 +66,9 @@ ln -sfn "$BASE/live/live.json" "$BASE/releases/$STAMP/data/live.json"
 ln -sfn "$BASE/live/reports.json" "$BASE/releases/$STAMP/data/reports.json"
 ln -sfn "releases/$STAMP" "$BASE/current.new"
 mv -T "$BASE/current.new" "$BASE/current"
-ls -1dt "$BASE"/releases/* | tail -n +4 | xargs -r rm -rf
+# Keep three releases, newest by name (the name is the time). Not by folder time: rsync gives a release the time of
+# src/site, so releases with no change in site/ tie, and the one just switched on could be the one removed.
+ls -1d "$BASE"/releases/* | sort -r | tail -n +4 | { grep -vxF "$(readlink -f "$BASE/current")" || true; } | xargs -r rm -rf
 # The collector: an unprivileged user, the systemd unit and timer from scripts/live (refreshed when they change).
 if [[ -f "$SRC/scripts/live/fetch_live.py" ]]; then
   id ladoga-live >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ladoga-live
