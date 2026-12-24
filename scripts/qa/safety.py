@@ -2,7 +2,7 @@
 """The things a person on the water or on the ice must be able to trust (review of 24.12.2026): each check failed
 before the fix. The phone's clock is moved by hand, so it takes under a minute. No sound, no network but this PC.
 
-  python scripts/qa/safety.py [--part 1|2|3] [--rev COMMIT] [--site DIR]     # without --part the three run one after another;
+  python scripts/qa/safety.py [--part 1|2|3|4] [--rev COMMIT] [--site DIR]     # without --part they run one after another;
                                                              # DIR: another copy of site/, e.g. the release before
 """
 import argparse
@@ -179,6 +179,24 @@ with sync_playwright() as pw:
         page.evaluate(FIX, [60.306, 32.2, 6, 3, 0])
         m = page.evaluate("state.mine.filter((m) => /за бортом/.test(m.name)).map((m) => m.lat)")
         check(m == [60.306], "marked by the first good fix", m)
+        ctx.close()
+    if args.part in (0, 4):
+        print("8. Tracks and marks are not lost")
+        ctx, page = page_on(b, pw, "2027-06-20")
+        T = "{ id: '%s', name: '%s', state: 'done', start: Date.now(), end: Date.now(), dist: 100, dur: 1000, segs: [[[60.3, 32.2, 1, 5, 1], [60.301, 32.2, 2, 5, 1]]] }"
+        page.evaluate("async () => { const run = trackStore.run; let n = 0; trackStore.run = function (m, f) { if (m === 'readwrite' && n++ < 2) return Promise.reject(new Error('lost')); return run.call(this, m, f); };"
+                      f" await trackStore.put({T % ('ta', 'A')}); await trackStore.put({T % ('tb', 'B')}); }}")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("typeof state !== 'undefined' && state.M && state.M.length > 0", timeout=60000)
+        page.clock.run_for(3000)
+        got = page.evaluate("trk.list.map((t) => t.id).sort()")
+        check(got == ["ta", "tb"], "both tracks are there after the database failed once", got)
+        got = page.evaluate("""() => { localStorage.setItem('ladoga-live', JSON.stringify('x'.repeat(400000))); let n = 0;
+          try { for (;; n++) localStorage.setItem('ladoga-test-fill' + n, 'y'.repeat(100000)); } catch { /* full */ }
+          try { for (let k = 0; ; k++) localStorage.setItem('ladoga-test-small' + k, 'y'.repeat(200)); } catch { /* full */ }
+          state.mine = Array.from({ length: 200 }, (_, i) => ({ id: 'm' + i, lat: 60.3, lon: 32.2, name: 'Метка ' + i, t: 1 })); saveMine();
+          return (JSON.parse(localStorage.getItem('ladoga-mine') || '[]')).length; }""")
+        check(got == 200, "marks are kept when the storage is full of saved reports", got)
         ctx.close()
     b.close()
 

@@ -29,18 +29,35 @@ const trackStore = {
       tx.onabort = () => rej(tx.error);
     });
   },
-  async all() {
-    if (!this.fb) { try { return (await this.run('readonly', (s) => s.getAll())) || []; } catch { this.fb = true; } }
-    return store.get('ladoga-tracks-fb', []);
+  // The database once more on a fresh connection: iPhone drops it when the app comes back from the background.
+  async tryRun(mode, fn) {
+    try { return await this.run(mode, fn); } catch { this.p = null; }
+    return this.run(mode, fn);
   },
+  spare() { const l = store.get('ladoga-tracks-fb', []); return Array.isArray(l) ? l : []; },
+  // The tracks of the database and of the spare place together. One failure used to send every later track to the spare
+  // place, and it was never read again: the tracks were gone after the next start (24.12.2026).
+  async all() {
+    const spare = this.spare();
+    let list;
+    try { list = (await this.tryRun('readonly', (s) => s.getAll())) || []; this.fb = false; } catch { this.fb = true; return spare; }
+    const size = (t) => (t.segs || []).reduce((n, sg) => n + sg.length, 0);
+    for (const t of spare) {
+      const k = list.findIndex((x) => x.id === t.id);
+      if (k >= 0 && size(list[k]) >= size(t)) { this.unspare(t.id); continue; }
+      if (k >= 0) list[k] = t; else list.push(t);
+      try { await this.run('readwrite', (s) => s.put(t)); this.unspare(t.id); } catch { /* stays in the spare place */ }
+    }
+    return list;
+  },
+  unspare(id) { const l = this.spare(); if (l.some((x) => x.id === id)) store.set('ladoga-tracks-fb', l.filter((x) => x.id !== id)); },
   async put(t) {
-    if (!this.fb) { try { await this.run('readwrite', (s) => s.put(t)); return; } catch { this.fb = true; } }
-    const l = store.get('ladoga-tracks-fb', []).filter((x) => x.id !== t.id);
-    l.push(t); store.set('ladoga-tracks-fb', l);
+    try { await this.tryRun('readwrite', (s) => s.put(t)); this.fb = false; this.unspare(t.id); return true; } catch { this.fb = true; }
+    return store.set('ladoga-tracks-fb', [...this.spare().filter((x) => x.id !== t.id), t]);
   },
   async del(id) {
-    if (!this.fb) { try { await this.run('readwrite', (s) => s.delete(id)); return; } catch { this.fb = true; } }
-    store.set('ladoga-tracks-fb', store.get('ladoga-tracks-fb', []).filter((x) => x.id !== id));
+    this.unspare(id);
+    try { await this.tryRun('readwrite', (s) => s.delete(id)); } catch { this.fb = true; }
   },
 };
 

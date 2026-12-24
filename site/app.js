@@ -53,7 +53,19 @@ const HOME_DEFAULT = { name: 'Вся южная Ладога', ...REGION };
 
 const store = {
   get(key, fallback) { try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+  // → was it kept. Full storage (it is shared with the other programs of this address): our own copies that the network
+  // brings again make room; if a mark or a track still does not fit, the person is told — it was lost silently before.
+  set(key, value) {
+    const text = JSON.stringify(value);
+    try { localStorage.setItem(key, text); return true; } catch { /* full, or a private mode */ }
+    try {
+      for (const k of Object.keys(localStorage)) if (k !== key && (k === 'ladoga-live' || k.startsWith('ladoga-wx-'))) localStorage.removeItem(k);
+      localStorage.setItem(key, text);
+      return true;
+    } catch { /* no */ }
+    if (/^ladoga-(mine|tracks-fb|car|fav)$/.test(key)) setTimeout(() => { if (typeof toast === 'function') toast('Память телефона для карты заполнена: последнее не сохранилось. Скачайте копию: «Моё» → GPX', 9000); }, 0);
+    return false;
+  },
 };
 
 const state = {
@@ -574,7 +586,7 @@ function markerIcon(m, rs) {
     const sub = state.R[m.r[0]].sub || '';
     const glyph = SERVICE_GLYPH[sub] || { launch: '⚓', ice_incident: '!', hazard: '' }[kind] || '';
     const label = ['structure', 'hazard', 'landmark'].includes(kind) ? `<span class="poi-label">${esc(poiLabel(state.R[m.r[0]]))}</span>` : '';
-    return L.divIcon({ className: 'hit poi', html: `<div class="shape ${kind} ${sub}">${glyph}</div>${label}`, iconSize: [44, 44], iconAnchor: [22, 22] });
+    return L.divIcon({ className: 'hit poi', html: `<div class="shape ${esc(kind)} ${esc(sub)}">${glyph}</div>${label}`, iconSize: [44, 44], iconAnchor: [22, 22] });
   }
   const counts = {};
   for (const i of rs) for (const f of state.R[i].fish || []) counts[f] = (counts[f] || 0) + 1;
@@ -1529,6 +1541,12 @@ const TAGS = {
   other: { label: 'Другое', color: '#495057', glyph: '★' },
 };
 function saveMine() { store.set('ladoga-mine', state.mine); }
+// The map open twice (two tabs, or a tab and the icon): a mark made in one is known to the other, which used to write
+// its own older list over it.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'ladoga-mine' || !e.newValue) return;
+  try { const l = JSON.parse(e.newValue); if (Array.isArray(l)) { state.mine = l; if (typeof drawMine === 'function') drawMine(); } } catch { /* not ours */ }
+});
 // «32 см · 3 дн. назад»: an ice measurement is only as good as its age.
 function iceMarkText(p) {
   if (!p.ice) return '';

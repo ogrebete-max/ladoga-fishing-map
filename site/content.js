@@ -86,12 +86,12 @@ function reportHtml(r, ok) {
   const extra = [r.depth && `глубина ${r.depth}`, r.method && r.method, r.catch && `улов: ${r.catch}`].filter(Boolean).join(' · ');
   const links = [safeUrl(r.url) && `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.srcd || r.src)}</a>`, safeUrl(r.orig) && `<a href="${esc(r.orig)}" target="_blank" rel="noopener">первоисточник</a>`].filter(Boolean).join(' · ') || esc(r.srcd || r.src);
   return `<div class="report ${ok ? '' : 'dim'}">
-    <div><b>${esc((r.fish || []).join(', ') || r.title || KINDS[r.kind].short)}</b> · ${esc(fmtDate(r.date))}${age ? ` <span class="age ${isFresh(r) ? 'fresh' : ''}">${age}</span>` : ''}${r.season ? ` · ${r.season === 'ice' ? '❄ лёд' : '🌊 вода'}` : ''} <span class="badge ${r.cls}" title="${esc(CLASS_TEXT[r.cls])}">${r.cls}</span></div>
+    <div><b>${esc((r.fish || []).join(', ') || r.title || KINDS[r.kind].short)}</b> · ${esc(fmtDate(r.date))}${age ? ` <span class="age ${isFresh(r) ? 'fresh' : ''}">${age}</span>` : ''}${r.season ? ` · ${r.season === 'ice' ? '❄ лёд' : '🌊 вода'}` : ''} <span class="badge ${esc(r.cls)}" title="${esc(CLASS_TEXT[r.cls])}">${r.cls}</span></div>
     ${r.title && (r.fish || []).length ? `<div class="small">${esc(r.title)}</div>` : ''}
     ${r.comment ? `<div>${esc(r.comment)}</div>` : ''}
     ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
     ${r.why && (stale || r.months) ? `<div class="small ${stale ? 'stale-note' : ''}">${stale ? 'Устарело: ' : ''}${esc(r.why)}</div>` : ''}
-    <div class="meta">${links}${r.prec ? ` · точность ±${r.prec} м` : ''}${r.raw ? ` · в источнике: <span class="coord">${esc(r.raw)}</span>` : ''}</div>
+    <div class="meta">${links}${r.prec ? ` · точность ±${esc(r.prec)} м` : ''}${r.raw ? ` · в источнике: <span class="coord">${esc(r.raw)}</span>` : ''}</div>
   </div>`;
 }
 // «Ещё» of a point: routes by car, other apps, GPX for a sonar, my own point here.
@@ -537,7 +537,7 @@ function waterIceHtml(ice) {
     const when = review.obs_date || review.date;
     const places = (review.places || []).filter((p) => p.label || p.cm?.length);
     out.push(`<details class="card small" ${ice ? 'open' : ''}><summary><b>Обзор льда МЧС${when ? `, ${esc(fmtDate(String(when).slice(0, 10)))}` : ''}</b></summary>
-      ${places.length ? `<div class="ice-places">${places.map((p) => `<button type="button" class="chip" data-act="ice-place" data-lat="${p.lat}" data-lon="${p.lon}" data-name="${esc(`${p.name}: ${p.label || ''}`)}">${esc(p.name)} <b>${esc(p.label || '')}</b></button>`).join('')}</div>` : ''}
+      ${places.length ? `<div class="ice-places">${places.map((p) => `<button type="button" class="chip" data-act="ice-place" data-lat="${esc(p.lat)}" data-lon="${esc(p.lon)}" data-name="${esc(`${p.name}: ${p.label || ''}`)}">${esc(p.name)} <b>${esc(p.label || '')}</b></button>`).join('')}</div>` : ''}
       <p>${esc(review.text)}</p>${review.forecast ? `<p><b>Прогноз:</b> ${esc(review.forecast)}</p>` : ''}
       ${safeUrl(review.url || fcUrl) ? `<a href="${esc(review.url || fcUrl)}" target="_blank" rel="noopener">источник</a> · ` : ''}<span class="muted">данные на дату наблюдения; лёд меняется за часы; при запрете выхода на лёд — не выходить</span></details>`);
   }
@@ -559,7 +559,7 @@ function waterIceHtml(ice) {
   out.push(`<p class="small"><b>Уровень:</b> ${lv < 0 ? `ниже среднего многолетнего на ${fmtM(-lv)} м` : `выше среднего на ${fmtM(lv)} м`} (${esc(levelSourceText())}) — все глубины на картах сейчас ${lv < 0 ? 'меньше' : 'больше'} на столько же; навигатор это учитывает.${g && Number.isFinite(+g.anomaly_m) ? ` По спутнику (${esc(fmtDate(String(g.date || '').slice(0, 10)))}) — на ${fmtM(Math.abs(g.anomaly_m))} м ${g.anomaly_m < 0 ? 'ниже' : 'выше'} обычного для ${MONTHS_GEN[new Date(g.date || Date.now()).getMonth()]} за 1993–2020.` : ''}${m?.text ? ` МЧС: ${esc(String(m.text).slice(0, 220))}` : ''} При южном ветре у южного берега ещё мельче (сгон до 0,6 м), при северном — глубже.</p>`);
   if (fair?.expected_cm) out.push(`<p class="small"><b>Судовой ход ${esc(String(fair.name).replace(/^Ст\.?\s*Ладога\s*-\s*Устье$/i, 'Старая Ладога — устье Волхова'))}:</b> ожидается ${fmtM(fair.expected_cm / 100)} м при гарантированной ${fmtM((fair.guaranteed_cm || 0) / 100)} м (Волго-Балт${vb.decade ? `, ${['', 'I', 'II', 'III'][vb.decade]} декада` : ''}).</p>`);
   const nw = live.level?.meteonw;
-  if (nw?.petrokrepost_cm) out.push(`<p class="small muted">Петрокрепость: ${nw.petrokrepost_cm} см над нулём поста (Северо-Западное УГМС, ${esc(fmtTime(Date.parse(nw.time)))}${safeUrl(nw.url) ? `, <a href="${esc(nw.url)}" target="_blank" rel="noopener">meteo.nw.ru</a>` : ''}).</p>`);
+  if (nw?.petrokrepost_cm) out.push(`<p class="small muted">Петрокрепость: ${esc(nw.petrokrepost_cm)} см над нулём поста (Северо-Западное УГМС, ${esc(fmtTime(Date.parse(nw.time)))}${safeUrl(nw.url) ? `, <a href="${esc(nw.url)}" target="_blank" rel="noopener">meteo.nw.ru</a>` : ''}).</p>`);
   if (ice) out.push(`<div class="btns"><button type="button" class="btn small ghost" data-act="sat-open">${ic('layers')}Спутник: лёд сегодня</button></div>`);
   return out.join('');
 }

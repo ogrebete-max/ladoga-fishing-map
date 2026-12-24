@@ -131,6 +131,31 @@ def short_hash(s, n=10):
 
 # ------------------------------------------------------------------------------------------------- HTTP
 
+def relay_clean(rec):
+    """A record from the relay branch as plain facts: known kinds of values only, no markup, links only to the web. The
+    page shows them on the address other programs share, so nothing in them may become a tag or a script."""
+    out = {}
+    for k, v in rec.items():
+        if k == "added" or not re.fullmatch(r"[a-z_]{1,20}", str(k)):
+            continue
+        if isinstance(v, str):
+            v = re.sub(r"[<>\x00-\x1f]", " ", v)[:600]
+            if k in ("url", "orig") and not re.match(r"https?://[^\s\"']+$", v):
+                continue
+            if k in ("cls", "kind", "sub", "season") and not re.fullmatch(r"[A-Za-z_-]{0,30}", v):
+                continue
+        elif isinstance(v, list):
+            v = [re.sub(r"[<>\x00-\x1f]", " ", x)[:80] for x in v if isinstance(x, str)][:30]
+        elif isinstance(v, dict):  # «ice»: {cm, flags}
+            v = {a: b for a, b in relay_clean(v).items() if not isinstance(b, dict)}
+        elif not (v is None or isinstance(v, (bool, int, float))):
+            continue
+        if k == "prec" and not isinstance(v, (int, float)):
+            continue
+        out[k] = v
+    return out
+
+
 class FetchError(Exception):
     pass
 
@@ -531,7 +556,7 @@ class Store:
                 continue
             if not rx.in_bbox(float(rec["lat"]), float(rec["lon"])):
                 continue
-            rec = {k: v for k, v in rec.items() if k != "added"}
+            rec = relay_clean(rec)
             n += self.add_post([rec], "tg")
         return n
 
