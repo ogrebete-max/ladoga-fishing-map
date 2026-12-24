@@ -538,6 +538,17 @@ $('#pageTabs').addEventListener('click', (e) => {
   s.sub = b.dataset.sub; ui.sub[s.page] = s.sub;
   renderPage(s, true);
 });
+// The second tap of a double tap on ✕ fell on what was under it: «Слои» closed, and SOS opened (25.12.2026). For half a
+// second after a closing tap the same place of the screen takes no more taps.
+(() => {
+  let shut = null;
+  const eat = (e) => {
+    if (shut && Date.now() - shut.t < 450 && Math.hypot(e.clientX - shut.x, e.clientY - shut.y) < 40) { e.stopPropagation(); e.preventDefault(); return; }
+    if (e.type === 'click' && e.target.closest?.('#pageClose, #cardClose, #modalClose, #modalScrim, [data-act="close-top"]')) shut = { t: Date.now(), x: e.clientX, y: e.clientY };
+  };
+  window.addEventListener('click', eat, true);
+  window.addEventListener('dblclick', eat, true);
+})();
 $('#pageClose').addEventListener('click', closeTop);
 $('#cardClose').addEventListener('click', () => {
   const s = surfaceLayer();

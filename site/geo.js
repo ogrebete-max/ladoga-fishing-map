@@ -613,9 +613,13 @@ function navSave() {
 function navResume(s, rec) {
   if (rec && trk.cur?.state === 'paused') resumeRec();
   if (s.mob) { startNav(s, { quiet: true, mob: { ...s.mob, sayT: s.mob.t } }); return; }
+  goOn(s);
+}
+// A way kept from before: by its track, or — no track any more — straight to the place.
+function goOn(s) {
   const id = s.retrace?.id, t = id && (trk.cur?.id === id ? trk.cur : trk.list.find((x) => x.id === id));
   if (t) startRetrace(t, { title: s.title, then: s.retrace.then || undefined, forward: s.retrace.forward });
-  if (!nav.on) startNav(s, { ask: false });
+  if (!t || !nav.retrace) startNav(s, { ask: false });
 }
 function stopNavState() {
   layers.nav.clearLayers(); layers.navHazards.clearLayers();
@@ -1649,7 +1653,9 @@ function mobMark(p, rough) {
   if (typeof addMine === 'function') addMine({ lat: p.lat, lon: p.lon, name: `Человек за бортом ${fmtTime(t)}`, tag: 'other' });
   // startNav() takes the place of the SOS sheet or the menu it was called from (no loop over closing layers: they close asynchronously).
   $('#toast').classList.remove('show');
-  const prev = nav.on && !nav.mob ? { ...nav.target } : nav.mob?.prev || null;
+  // The way back by the track too: after the rescue it led straight over the shoals instead (found 25.12.2026).
+  const r = nav.on && !nav.mob ? nav.retrace : null;
+  const prev = nav.on && !nav.mob ? { ...nav.target, retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then } : undefined } : nav.mob?.prev || null;
   startNav({ lat: p.lat, lon: p.lon, title: `Человек за бортом ${fmtTime(t)}` }, { quiet: true, mob: { t, rough, prev, sayT: t } });
   navigator.vibrate?.([300, 100, 300]);
   say(rough ? 'Человек за бортом! Место примерное, ищите вокруг' : 'Человек за бортом! Место отмечено. Ведём назад', { force: true });
@@ -1684,7 +1690,7 @@ function mobDone() {
   const prev = nav.mob?.prev;
   logEvent('mob_done', { s: Math.round((Date.now() - (nav.mob?.t || Date.now())) / 1000) });
   nav.mob = null;
-  if (prev) startNav(prev); else endNav();
+  if (prev) goOn(prev); else endNav();
 }
 // «Сторож места» — guard.js; here only its state, for the screen drawn before that file is read.
 const guard = { on: false, r: 50, t0: 0, seenT: 0, blind: false, blindT: 0 };

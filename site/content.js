@@ -11,7 +11,7 @@ const cardFromMe = (p) => {
   const parts = [];
   if (me) { const d = distM(me, p), b = bearing(me, p); parts.push(`<b>${fmtDist(d)}</b> от вас · ${Math.round(b)}° ${rumb(b)}`); }
   const dep = depthAt(p);
-  if (dep) parts.push(`глубина ${esc(dep.text)} по карте${dep.value != null ? `, сейчас ≈ ${fmtM(Math.max(0, dep.value + levelNow()))}` : ''}`);
+  if (dep) parts.push(`глубина ${esc(dep.text)} по карте${dep.value != null ? `, сейчас ≈ ${fmtM(Math.max(0, dep.value + levelNow()))} м` : ''}`);
   return parts.length ? parts.join(' · ') : '<span class="muted">Нажмите ◎ — покажу, сколько до места.</span>';
 };
 // Distance, course and depth in the open card follow the boat.

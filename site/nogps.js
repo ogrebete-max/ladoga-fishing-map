@@ -190,6 +190,10 @@ function gpsWatch() {
   motionWatch();
   if (DEMO.on || !geo.me || !lost.sure || geo.watchId == null) return;
   const now = Date.now(), age = now - lost.sure.t, jump = jumpOn();
+  // The phone was locked, or the app put away: nothing was lost, it just was not asked. The seconds of silence are
+  // counted from the return — «Нет сигнала GPS» was said at every unlocking (found 25.12.2026).
+  if (now - (lost.tickT || 0) > 5000) lost.awakeT = now;
+  lost.tickT = now;
   if (guard.on) guardBlind(now);
   if (age < 10000 && !jump) {
     if (age > 2000) boatStep(now);
@@ -203,7 +207,7 @@ function gpsWatch() {
   if (!active) return;
   // Under way 15 s without a fix is 100 m blind; standing or on foot a phone may be silent longer — it is asked again first.
   const wait = lost.kmh > 5 && !lost.dr?.foot ? 15000 : 40000;
-  if ((jump || age > wait) && (!lost.told || now - lost.toldT > 300000)) {
+  if ((jump || Math.min(age, now - lost.awakeT) > wait) && (!lost.told || now - lost.toldT > 300000)) {
     const again = lost.told;
     lost.told = true; lost.toldT = now; lost.voiceT = now; nav.gpsLost = nav.on;
     beep('hazard'); navigator.vibrate?.([200, 100, 200]);
@@ -236,7 +240,7 @@ function voiceReckoned(now) {
 }
 // «Сторож места» lives by the fixes: when they are gone it says so instead of keeping quiet.
 function guardBlind(now) {
-  const quiet = now - Math.max(guard.seenT || 0, guard.t0);
+  const quiet = now - Math.max(guard.seenT || 0, guard.t0, lost.awakeT || 0);
   if (quiet < 75000) {
     if (guard.blind) { guard.blind = false; say('Сторож снова видит место', { force: true }); renderChips(); }
     return;

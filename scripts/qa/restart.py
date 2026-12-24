@@ -168,9 +168,40 @@ def part3(b, pw):
         ctx.close()
 
 
+def part4(b, pw):
+    print("4. A man overboard on the way back by the track: after the rescue the track again; and the phone unlocked: no false «Нет сигнала»")
+    ctx, page = page_on(b, pw, "2027-07-10")
+    page.evaluate("startNav({ lat: 60.125, lon: 32.33, title: 'Банка' }, { ask: false })")
+    at = go(page, (60.105, 32.316), 0, 5, 45)
+    at = go(page, at, 60, 5, 40)
+    page.evaluate("closeAll?.()")
+    page.evaluate("startRetrace(retraceTrack())")
+    at = go(page, at, 240, 5, 15)
+    was = page.evaluate("nav.target.title")
+    page.evaluate("mobMark(geo.me, false)")
+    at = go(page, at, 240, 3, 10)
+    page.evaluate("document.querySelector('[data-act=mob-done]').click()")
+    settle(page)
+    got = page.evaluate("[!!nav.retrace, nav.target?.title, !!nav.mob]")
+    check(got == [True, was, False], "back along the track, not straight over the shoals", [was, got])
+    go(page, at, 240, 5, 5)
+    page.evaluate("window.__said = []; Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!window.__hid }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__hid ? 'hidden' : 'visible' }); window.__hid = true; document.dispatchEvent(new Event('visibilitychange'))")
+    page.clock.fast_forward(240000)
+    page.evaluate("window.__hid = false; document.dispatchEvent(new Event('visibilitychange'))")
+    page.clock.run_for(4000)
+    page.wait_for_timeout(100)
+    said = page.evaluate("window.__said.join(' | ')")
+    check("Нет сигнала" not in said and "Пропал" not in said, "unlocked after four minutes: no «Нет сигнала GPS»", said)
+    page.clock.run_for(45000)
+    page.wait_for_timeout(100)
+    said = page.evaluate("window.__said.join(' | ')")
+    check("сигнал" in said, "but if none come after that, it is said", said)
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4)):
         if args.part in (0, n):
             f(b, pw)
     b.close()
