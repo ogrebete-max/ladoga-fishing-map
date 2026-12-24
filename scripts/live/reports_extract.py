@@ -432,7 +432,8 @@ def parse_date_any(s, default_year=None):
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m:
         return mkdate(m.group(1), m.group(2), m.group(3))
-    m = re.search(r"(?<!\d)(\d{1,2})[.-](\d{1,2})[.-](\d{4}|\d{2})(?!\d)", s)
+    m = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)", s) or \
+        re.search(r"(?<!\d)(\d{1,2})-(\d{1,2})-(\d{4})(?!\d)", s)  # «03-12-2026», the orders of Шлиссельбург
     if m:
         return mkdate(m.group(3), m.group(2), m.group(1))
     m = re.search(r"(?<!\d)(\d{1,2})\s+" + MONTH_RE + r"(?:\s+(\d{4}))?", s, re.I)
@@ -979,13 +980,14 @@ def feed_item(msg, channel, why):
 
 def feed_key(text):
     """The same post in two channels, or twice in one: its first words without the date, the header and the marks."""
-    words = [w for w in re.findall(r"[а-яё]{4,}", (text or "").lower())
+    text = re.split(r"#|Отч[её]ты Рыбалка|Мы здесь", text or "")[0]  # the channel's footer is not the post
+    words = [w for w in re.findall(r"[а-яё]{4,}", text.lower())
              if w not in ("автор", "фидер", "спиннинг", "зимняя", "удочка", "ладожское", "озеро", "отчёты", "рыбалка", "южный", "берег")]
     return hashlib.sha1(" ".join(words[:14]).encode()).hexdigest()[:12] if len(words) >= 4 else ""
 
 
-YT_CHANNELS = {"UCwfK3xsibRqj7i2Vp0fKyLw": "FedDerAll", "UC5L5_BCn6F8cvFOzf3ytndg": "Рыбалка и Парус с Вадимом",
-               "UC3DT784TMpWunmJ294jdm1w": "Dmitri Butvilovski", "UCSNRHh4XAdcTiZIIwuMNO9A": "Лещовый канал",
+YT_CHANNELS = {"UCwfK3xsibRqj7i2Vp0fKyLw": "FedDerAll", "UC5L5_BCn6F8cvFOzf3ytndg": "Рыбалка и Парус",
+               "UC3DT784TMpWunmJ294jdm1w": "канал об окуне на Ладоге", "UCSNRHh4XAdcTiZIIwuMNO9A": "Лещовый канал",
                "UC5sJd4RZfoYyPeKaLFCnPTw": "СЕВЕРО-ЗАПАД"}
 YT_ABOUT = re.compile(r"ладо[гж]|волхов|(?<![а-яё])свир|крениц|дубно|кобон|глубок(?:ая|ой|ую)|птинов|назия|леднево", re.I)
 

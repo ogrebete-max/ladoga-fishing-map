@@ -554,8 +554,9 @@ class Store:
 
     def add_feed(self, rec, key=""):
         """A line of the feed: once by its id, once by the first words of the post (the channels copy each other)."""
-        if not rec or any(x["id"] == rec["id"] for x in self.feed) or (key and key in self.feed_keys):
-            return 0
+        line = lambda x: [x.get(k) for k in ("date", "water", "place", "fish", "catch", "depth", "method", "ice", "says", "title")]
+        if not rec or (key and key in self.feed_keys) or any(x["id"] == rec["id"] or line(x) == line(rec) for x in self.feed):
+            return 0  # two posts of a day with the same facts would read as the same line
         if key:
             self.feed_keys = (self.feed_keys + [key])[-600:]
         self.feed.append(rec)
@@ -964,6 +965,11 @@ def collect_notices(ctx, targets):
             ts.update(error=msg)
             errors[tid] = msg
             continue
+        if resp.status != 304 and not items and t.get("place"):  # the site was rebuilt: silence would look like «no ban»
+            ts.update(error="the page is open, but no order is found on it")
+            getattr(ctx.http, "validators", {}).pop(resp.url, None)  # or «not modified» would hide it tomorrow
+            errors[tid] = ts["error"]
+            continue
         checked += 1
         new = 0
         oldest = ctx.now.date() - dt.timedelta(days=int(t.get("max_age_days") or NOTICE_MAX_AGE_DAYS))
@@ -1126,6 +1132,8 @@ def run(out_dir, name="reports", now=None, http=None, force=False, only=None, bu
         "incidents": newest_first(store.incidents),
         "notices": store.notices,
         "feed": store.feed,
+        "ice_pages": {t["place"]: iso(dt.datetime.fromtimestamp(ok, MSK)) if ok else None
+                      for t in targets or [] for ok in [((state.get("notices") or {}).get(t["id"]) or {}).get("ok")] if t.get("place") and now.month in (t.get("season") or range(1, 13))},
         "navigation": state.get("navigation") or {},
     }
     data = dumps(out)

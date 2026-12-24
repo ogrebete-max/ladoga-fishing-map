@@ -499,7 +499,7 @@ function iceBans(now = new Date()) {
   if (now.getMonth() >= 5 && now.getMonth() <= 8) return [];
   const last = {};
   for (const n of state.fresh?.notices || []) {
-    if (n.topic !== 'ice' || !n.place || !n.date || n.date < from || !/запре|ограничен|отмен|снят/i.test(n.title) || !/л[её]д|ледов/i.test(n.title)) continue;
+    if (n.topic !== 'ice' || !n.place || !n.date || n.date < from || !/запре|ограничен|отмен|снят/i.test(n.title) || !/л[её]д|льд|ледов/i.test(n.title)) continue;
     if (!last[n.place] || n.date > last[n.place].date) last[n.place] = n;
   }
   // «О признании утратившим силу… запрета» lifts it; «О запрете… и отмене прошлогоднего…» does not.
@@ -508,9 +508,9 @@ function iceBans(now = new Date()) {
 function iceBansHtml() {
   const list = iceBans();
   if (!list.length) return '';
-  return `<div class="card small danger-card"><b>Выход на лёд запрещён</b> — действующие распоряжения этой зимы:
+  return `<div class="card small danger-card"><b>Выход на лёд запрещён</b> — распоряжения этой зимы:
     ${list.map((n) => `<div class="ban-line">• ${safeUrl(n.url) ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.place)}</a>` : esc(n.place)} <span class="muted">от ${esc(fmtDate(n.date))}</span></div>`).join('')}
-    <div class="muted" style="margin-top:6px">Условия (например, толщина льда) — в самом документе. Если вашего посёлка здесь нет, это не значит, что запрета нет.</div></div>`;
+    <div class="muted" style="margin-top:6px">До какого числа и при каком льде — в самом документе. Если вашего посёлка здесь нет, это не значит, что запрета нет.</div></div>`;
 }
 function freshHtml() {
   const list = freshReports(7);

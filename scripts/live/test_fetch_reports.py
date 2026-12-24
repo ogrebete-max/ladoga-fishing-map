@@ -784,6 +784,35 @@ class SelfUpdate(unittest.TestCase):
         self.assertTrue(ok["Сбор свежих отчётов на сервере"])
         self.assertFalse(ok["Отчёты рыбаков (fisher.spb.ru)"])
         self.assertFalse(ok["Предупреждения МЧС"])  # no live.json at all
+        self.assertFalse(ok["Запреты выхода на лёд: страницы поселений"])
+        self.assertFalse(ok["Что пишут рыбаки (посты без точного места)"])
+        good = {"ice_pages": {"Паша": "2026-12-23T07:12:00+03:00", "Иссад": "2026-12-10T07:12:00+03:00"}, "feed": [{"date": "2026-12-20"}]}
+        ok = {name: ok for name, _, _, ok in health.check(None, good, lim, now)}
+        self.assertEqual((ok["Запреты выхода на лёд: Паша"], ok["Запреты выхода на лёд: Иссад"]), (True, False))
+        self.assertTrue(ok["Что пишут рыбаки (посты без точного места)"])
+        self.assertNotIn("Запреты выхода на лёд: Паша", [r[0] for r in health.check(None, good, lim, now.replace(month=7))])
+
+    def test_rebuilt_page_is_an_error(self):
+        """A settlement's page that opens but shows no orders any more must not pass for «no ban»."""
+        t = {"id": "p", "url": "https://p.example/", "type": "html", "item": r'<li>(?P<date>\S+) <a href="(?P<url>[^"]+)">(?P<title>[^<]+)</a>',
+             "base": "https://p.example/", "topic": "ice", "place": "Паша", "every_days": 0}
+        for body, want in ((b"<h1>new site</h1>", ["p"]), ('<li>03-12-2026 <a href="/1">О запрете выхода на лёд</a>'.encode(), [])):
+            store, state = fr.Store({}, {}, fr.Known(), D("2026-12-24")), {}
+            ctx = fr.Ctx(at(2026, 12, 24), state, FakeHttp({t["url"]: body}), store, True, 1e12, D("2026-11-01"), lambda *_: None)
+            _, _, errors = fr.collect_notices(ctx, [t])
+            self.assertEqual(list(errors), want)
+        self.assertEqual([(n["date"], n["place"]) for n in store.notices], [("2026-12-03", "Паша")])
+
+    def test_dates_of_orders(self):
+        self.assertEqual(rx.parse_date_any("03-12-2026"), D("2026-12-03"))
+        self.assertEqual(rx.parse_date_any("10-12.12.26"), D("2026-12-12"))  # a range is not the year 2012
+        self.assertIsNone(rx.parse_date_any("10-12-26"))
+
+    def test_same_line_once(self):
+        store = fr.Store({}, {}, fr.Known(), D("2026-12-24"))
+        a = {"id": "tg:a/1", "date": "2026-12-20", "water": "Ладога", "fish": ["Окунь"], "url": "u1"}
+        self.assertEqual([store.add_feed(a, "k1"), store.add_feed(dict(a, id="tg:b/7", url="u2"), "k2"),
+                          store.add_feed(dict(a, id="tg:b/8", place="Креницы"), "k3")], [1, 0, 1])
 
 
 if __name__ == "__main__":

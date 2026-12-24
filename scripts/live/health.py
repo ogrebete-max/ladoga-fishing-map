@@ -39,6 +39,18 @@ def check(live, reports, limits, now):
                 t = when((data.get("checked") or {}).get(key))
             age = (now - t).total_seconds() / 86400 if t else None
             out.append((lim["name"], t, age, age is not None and age <= lim["days"]))
+    lim = limits.get("ice_pages") or {}
+    if now.month in lim.get("months", []):  # one settlement at a time: its silence would look like «no ban here»
+        pages = (reports or {}).get("ice_pages") or {"страницы поселений": None}
+        for place, s in sorted(pages.items()):
+            t = when(s)
+            age = (now - t).total_seconds() / 86400 if t else None
+            out.append((f"{lim['name']}: {place}", t, age, age is not None and age <= lim["days"]))
+    lim = limits.get("feed") or {}
+    if now.month in lim.get("months", []):
+        t = when(max((str(x.get("date")) for x in (reports or {}).get("feed") or []), default=""))
+        age = (now - t).total_seconds() / 86400 if t else None
+        out.append((lim["name"], t, age, age is not None and age <= lim["days"]))
     for key, msg in sorted(((reports or {}).get("errors") or {}).items()):
         if key.startswith("notices:"):
             out.append((f"{key}: {msg}", None, None, None))  # told, but one page out of eight is no alarm
