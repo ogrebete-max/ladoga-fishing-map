@@ -20,7 +20,7 @@ import quiet  # noqa: F401 — no sound from tests
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ap = argparse.ArgumentParser()
 ap.add_argument("--base", default="http://127.0.0.1:8794/")
-ap.add_argument("--days", default="2026-12-10,2027-01-20,2027-03-20,2027-04-15,2027-05-10,2027-06-25,2027-08-15")
+ap.add_argument("--days", default="2026-12-10,2027-01-20,2027-02-20,2027-03-20,2027-04-15,2027-05-10,2027-06-25,2027-08-15")
 ap.add_argument("--out", default="")
 args = ap.parse_args()
 
