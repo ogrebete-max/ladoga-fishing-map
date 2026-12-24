@@ -264,6 +264,7 @@ function onGeoError(err) {
   if (err.code === 1) {
     const wasOn = geo.watchId != null;
     geoStop();
+    if (typeof trackDenied === 'function') trackDenied();
     if (wasOn || nav.on) showLocationHelp(platformInfo().inApp ? 'inapp' : 'denied');
   } else if (!geo.me) {
     // POSITION_UNAVAILABLE or TIMEOUT: the watch keeps running and answers once the phone finds itself.
@@ -1776,6 +1777,8 @@ setInterval(() => {
   if (nav.on) {
     updateNavFields();
     const ar = +state.settings.autoReturn;
+    // A sheet read for longer than the countdown: the map ran away the second it was closed (25.12.2026).
+    if (!navCalm()) nav.lastTouch = Date.now();
     if (ar && geo.follow === 'free' && navCalm() && Date.now() - nav.lastTouch > ar * 1000) recenter(true);
   }
   if (typeof updateTrackUi === 'function') updateTrackUi();

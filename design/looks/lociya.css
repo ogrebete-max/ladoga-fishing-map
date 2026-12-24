@@ -45,5 +45,6 @@ body[data-mode="nav"][data-layout="compact"] .nb-field { padding-left: 7px; padd
 /* the frame on wide screens: along the edge of the map, not across the instruments */
 body:not([data-layout="compact"]) :is(.nav-top, .panel-head)::after, body:not([data-layout="compact"]) :is(.nav-bottom, .fcard)::before { display: none; }
 body:not([data-layout="compact"]) .fcard { padding-top: 0; } body:not([data-layout="compact"]) .panel-head { border-bottom: 1px solid var(--frame); }
+body:not([data-layout="compact"]) .nav-bar { padding-right: 6px; } body[data-layout="land"] { --rail-w: 68px; }
 body:not([data-layout="compact"]) .nav-bar::before { top: 0; bottom: 0; left: auto; right: 0; width: 6px; height: auto; border-width: 0 1px; background: repeating-linear-gradient(0deg, var(--frame) 0 20px, var(--paper) 20px 40px); }
 .btn.sos-call { box-shadow: none !important; border: 0; }

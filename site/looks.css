@@ -94,6 +94,8 @@ html[data-theme="night"][data-look="lociya"] .nt-arrow { background-image: url("
 :where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-top, .panel-head)::after, :where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-bottom, .fcard)::before { display: none; }
 :where(html[data-look="lociya"]) body:not([data-layout="compact"]) .fcard { padding-top: 0; }
 :where(html[data-look="lociya"]) body:not([data-layout="compact"]) .panel-head { border-bottom: 1px solid var(--frame); }
+:where(html[data-look="lociya"]) body:not([data-layout="compact"]) .nav-bar { padding-right: 6px; }
+:where(html[data-look="lociya"]) body[data-layout="land"] { --rail-w: 68px; }
 :where(html[data-look="lociya"]) body:not([data-layout="compact"]) .nav-bar::before { top: 0; bottom: 0; left: auto; right: 0; width: 6px; height: auto; border-width: 0 1px; background: repeating-linear-gradient(0deg, var(--frame) 0 20px, var(--paper) 20px 40px); }
 :where(html[data-look="lociya"]) .btn.sos-call { box-shadow: none !important; border: 0; }
 html[data-look="rubka"] :is(.panel-head h1, .modal-head h2, h3, .nav-bar .lbl, .subtabs button, .nbtn, .nb-cap, .btn, .tile-btn span, .fab.compass span, .zoom-auto, .nt-voice, .pill, .go-btn) { font-family: var(--cond); font-weight: 700; }

@@ -126,6 +126,18 @@ function startRec({ auto = false } = {}) {
   if (geo.me) trackOnFix(geo.me);
   drawCurTrack(); updateTrackUi(); refreshPage('me');
 }
+// No permission for the place: a track without one point would «wait for GPS» for ever (25.12.2026).
+function trackDenied() {
+  const t = trk.cur;
+  if (!t || t.state !== 'rec') return;
+  if (t.segs.some((s) => s.length)) { pauseRec(); return; }
+  const i = trk.list.indexOf(t);
+  if (i >= 0) trk.list.splice(i, 1);
+  trk.cur = null; trk.durBefore = 0; trk.activeSince = 0;
+  trackStore.del(t.id);
+  $('#toast').classList.remove('show');
+  drawCurTrack(); updateTrackUi(); wakeUpdate(); refreshPage('me');
+}
 function newSegment() {
   const t = trk.cur;
   if (t && t.segs[t.segs.length - 1].length) t.segs.push([]);

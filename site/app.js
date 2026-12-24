@@ -1628,10 +1628,10 @@ function drawRules() {
   layers.rules.clearLayers();
   if (!state.overlays.rules) return;
   for (const a of state.ctx.regulations?.prohibited_areas || []) {
-    const trade = /^\[Промысел\]|справочно/i.test(`${a.name} ${a.applies_to}`);
-    const color = trade ? '#868e96' : '#e03131';
-    const style = { color, weight: 2, fillColor: color, fillOpacity: trade ? 0.04 : 0.12, dashArray: trade ? '4 6' : null, interactive: false };
-    const label = a.name.replace(/^\[Промысел\]\s*/, trade ? 'Промысел: ' : '');
+    // The bans of the net fishermen are not for a person with a rod: ten grey plates lay over the few that are (25.12.2026).
+    if (TRADE_AREA.test(`${a.name} ${a.applies_to}`)) continue;
+    const color = a.limited ? '#d9480f' : '#e03131';
+    const style = { color, weight: 2, fillColor: color, fillOpacity: 0.12, interactive: false };
     const shapes = [];
     if (Array.isArray(a.polygon) && a.polygon.length > 2) shapes.push(L.polygon(a.polygon, style));
     if (Array.isArray(a.line) && a.line.length > 1) shapes.push(L.polyline(a.line, { ...style, weight: 3 }));
@@ -1639,14 +1639,19 @@ function drawRules() {
     if (!shapes.length) for (const r of a.reference_points || []) if (r.lat != null) shapes.push(L.circle([r.lat, r.lon], { ...style, radius: 500 }));
     if (!shapes.length) continue;
     shapes.forEach((s) => s.addTo(layers.rules));
+    const plate = (at, name) => {
+      const tag = L.marker(at, { icon: L.divIcon({ className: 'zone-tag-wrap', html: `<button type="button" class="zone-tag" style="--zc:${color}">${a.limited ? 'Не всё можно' : 'Запрет'}: ${esc(name)}</button>`, iconSize: null }), zIndexOffset: -400 });
+      tag.on('click', () => openRuleCard(a, a.name));
+      tag.addTo(layers.rules);
+    };
+    // Each mouth has its own plate: one for both stood on the land between them.
+    const named = (a.zones || []).filter((z) => z.lat != null && z.name);
+    if (named.length > 1) { for (const z of named) plate([z.lat, z.lon], z.name.replace(/\s*\(.*$/, '')); continue; }
     // The bounds without the map: a circle's own getBounds() asks the map, and the layer is drawn before it is put on
     // the map when «Запретные районы» is switched on — it threw and nothing was drawn (26.09.2026, the toggle audit).
     const bounds = L.latLngBounds([]);
     for (const s of shapes) bounds.extend(s instanceof L.Circle ? s.getLatLng().toBounds(2 * s.getRadius()) : s.getBounds());
-    const c = bounds.getCenter();
-    const tag = L.marker(c, { icon: L.divIcon({ className: 'zone-tag-wrap', html: `<button type="button" class="zone-tag" style="--zc:${color}">Запрет: ${esc(label.slice(0, 34))}</button>`, iconSize: null }), zIndexOffset: -400 });
-    tag.on('click', () => openRuleCard(a, label));
-    tag.addTo(layers.rules);
+    plate(bounds.getCenter(), a.tag || a.name.replace(/\s*\(.*$/, '').split(':')[0]);
   }
 }
 
