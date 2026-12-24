@@ -1104,6 +1104,9 @@ function moreHtml() {
       <div style="margin-top:12px"><b>Оформление</b></div>
       ${seg('look', Object.entries(LOOKS).map(([k, x]) => [k, x[0]]), lookName())}
       <p class="small muted" style="margin:6px 0 0">Лоция — как лист морской карты. Рубка — как приборы на катере.</p>
+      <div style="margin-top:12px"><b>Тема</b></div>
+      ${seg('theme', [['day', 'Светлая'], ['night', 'Тёмная'], ['system', 'Авто'], ['sun', 'По солнцу']], s.theme)}
+      <p class="small muted" style="margin:6px 0 0">Авто — как настроен телефон или компьютер${s.theme === 'system' ? `, сейчас он ${document.documentElement.dataset.theme === 'night' ? 'тёмный' : 'светлый'}` : ''}. По солнцу — темнеет после заката.</p>
     </div>`;
   const demo = `
     <div class="card small">
@@ -1112,8 +1115,6 @@ function moreHtml() {
       <button type="button" class="btn" data-act="demo">${ic('navigation')}Запустить демо</button>
     </div>`;
   const screen = `
-    <div class="small muted">Тема</div>
-    ${seg('theme', [['system', 'Как в системе'], ['sun', 'По солнцу'], ['day', 'День'], ['night', 'Ночь']], s.theme)}
     ${sw('keepAwake', 'Не гасить экран', 'Пока приложение открыто. В навигации и при записи трека экран не гаснет всегда.')}`;
   const voice = `
     ${sw('voice', 'Голосовые подсказки', 'Сколько до точки, «правее/левее», повороты на обратном пути, мель впереди, «вы на месте» — можно не смотреть на экран. В навигации — кнопка «Голос» справа вверху')}
@@ -1179,7 +1180,7 @@ function moreHtml() {
     ${sources.length ? `<details><summary class="small">Что проверено при сборе: использовано ${used.length}, без данных ${sources.length - used.length}</summary>${sources.map((x) => `<div class="small" style="margin:4px 0">${safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name)} <span class="muted">— ${esc(x.status)}${x.note ? `: ${esc(x.note)}` : ''}</span></div>`).join('')}</details>` : ''}
     <p class="small muted">Карта: Leaflet (BSD), leaflet-rotate (GPL-3.0), Leaflet.markercluster (MIT), Leaflet.heat (BSD). Подложки: Esri World Imagery, OpenStreetMap, OpenTopoMap, nakarte.me; снимок дня — NASA EOSDIS GIBS. Навигационные карты ГУНиО МО, Генштаб — сканы из открытых архивов. Волна у берега — формулы SPM-1984, глубины озера вне карт — GLDB v2 (Choulga et al., CC BY). Уровень и сводки — Волго-Балт, G-REALM (NASA/USDA), ГУ МЧС по ЛО, Северо-Западное УГМС, температура воды — MUR SST (NASA JPL). Не для судовождения.</p>`;
   return `${view}${help}
-    ${fold('Экран и голос', 'день и ночь, голос подсказок, не гасить экран', `${screen}<h3>Голос</h3>${voice}`)}
+    ${fold('Экран и голос', 'голос подсказок, не гасить экран', `${screen}<h3>Голос</h3>${voice}`)}
     ${fold('Навигатор', 'мелководье, масштаб, скорость, мой район, демо', navigator_)}
     ${fold('Файлы и копии', 'сохранить свои точки, GPX для Garmin и Navionics', files)}
     ${fold('О программе', 'глубины и эхолот, клавиши, журнал, откуда данные', program)}`;

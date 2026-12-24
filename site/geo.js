@@ -475,12 +475,8 @@ function placeBoat(z, glide = true) {
   const yShare = rotated ? 0.72 : 0.5;
   const want = L.point((fr.left + fr.right) / 2, fr.top + yShare * (fr.bottom - fr.top));
   const boat = map.latLngToContainerPoint([me.lat, me.lon]);
-  // Never past the edge of the area: Leaflet would pull the map straight back, and the two fought on every fix
-  // (the map jerked once a second when someone was near the edge, e.g. in Saint Petersburg).
   if (boat.distanceTo(want) >= 1 && (z == null || z === map.getZoom())) {
-    const mid = map.getSize().divideBy(2);
-    const to = map._limitCenter(map.containerPointToLatLng(mid.add(boat.subtract(want))), map.getZoom(), map.options.maxBounds);
-    const shift = map.latLngToContainerPoint(to).subtract(mid);
+    const shift = boat.subtract(want).round();
     const far = Math.abs(shift.x) > map.getSize().x || Math.abs(shift.y) > map.getSize().y;
     if (Math.abs(shift.x) >= 1 || Math.abs(shift.y) >= 1) {
       map.panBy(shift, glide && !far ? { animate: true, duration: 0.9, easeLinearity: 1, noMoveStart: true } : { animate: false });
@@ -488,7 +484,7 @@ function placeBoat(z, glide = true) {
   }
   if (!geo.outsideSaid && !MAX_BOUNDS.contains([me.lat, me.lon])) {
     geo.outsideSaid = true;
-    toast('Вы за пределами карты района — она держится у своего края', 5000);
+    toast('Вы за пределами района Ладоги — глубин и точек здесь нет', 5000);
   }
   if (z != null && z !== map.getZoom()) {
     geo.progZoom = true;
@@ -1344,7 +1340,7 @@ function openNavMore() {
       <div class="seg">${[['north', 'Север'], ['course', 'По курсу'], ['compass', 'По компасу']].map(([k, t]) => `<button type="button" data-act="nav-orient" data-val="${k}" class="${cur === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <label class="check switch"><span>Автомасштаб<br><span class="small muted">по скорости и расстоянию до точки — то же, что «Авто» у «+ −»</span></span><input type="checkbox" data-setting="autoZoom" ${state.settings.autoZoom && !nav.autoZoomPaused ? 'checked' : ''}></label>
       ${sw('navShowPoints', 'Показать точки рыбаков')}
-      <label class="check switch"><span>Ночная палитра</span><input type="checkbox" data-night ${document.documentElement.dataset.theme === 'night' ? 'checked' : ''}></label>
+      <label class="check switch"><span>Тёмная тема</span><input type="checkbox" data-night ${document.documentElement.dataset.theme === 'night' ? 'checked' : ''}></label>
       ${sw('sound', 'Звук прибытия и опасности')}
       ${sw('voice', 'Голосовые подсказки', 'до точки, правее/левее, мель, прибытие')}
       ${sw('keepAwake', 'Не гасить экран и после навигации')}

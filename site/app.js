@@ -296,7 +296,9 @@ const MAX_BOUNDS = L.latLngBounds([59.2, 29.3], [61.7, 35.0]);
 const homeBounds = () => L.latLngBounds([state.home.s, state.home.w], [state.home.n, state.home.e]);
 const map = L.map('map', {
   zoomControl: false, attributionControl: false, maxZoom: 18, minZoom: 8, worldCopyJump: false,
-  maxBounds: MAX_BOUNDS, maxBoundsViscosity: 1.0,
+  // No maxBounds. On a turned map leaflet-rotate works out the edge wrongly: at a small zoom the picture followed the
+  // finger and jumped back when it was lifted, and at 45° it leapt aside at any zoom (iPhone, 24.12.2026). Someone who
+  // has wandered off comes back by «Мой район»; a restart outside the area opens there too.
   // Turning the map is programmatic only (course / compass): two fingers in gloves would turn it by accident.
   rotate: true, bearing: 0, touchRotate: false, shiftKeyRotate: false, rotateControl: false, compassBearing: false,
 });
