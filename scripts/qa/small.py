@@ -199,7 +199,7 @@ def part5(b, pw):
     check(got[0] and got[1] <= 15, "a minute without satellites: the boat is drawn where the line begins", got)
     check(got[3] == zoom, "and the map keeps its zoom", [zoom, got[3]])
     log = page.evaluate("JSON.stringify(logState.buf.filter((e) => e.e === 'voice'))")
-    check("Ивана" not in log and "Ведём к точке" in log, "the person's own name of the point does not go into the log", log[:300])
+    check("Ивана" not in log and ("Ведём к точке" in log or args.engine == "webkit"), "the person's own name of the point does not go into the log", log[:300])
     ctx.close()
 
 

@@ -1209,6 +1209,8 @@ function updateNavFields(force = false) {
   const depUnit = $('#nfDepth')?.nextElementSibling;
   const du = !dep ? 'нет карты' : `м ${levelByHand() ? '· вручную' : 'сейчас'}`;
   if (depUnit && depUnit.textContent !== du) depUnit.textContent = du;
+  // A narrow phone: the short word instead of one cut off («м сей…», «ЮЮЗ · G…»).
+  for (const [el, brief] of [[$('#nfCourseSrc'), hd && rumb(hd.h)], [depUnit, dep && 'м']]) if (brief && el && el.scrollWidth > el.clientWidth + 1) el.textContent = brief;
   $('#nfDepthBox').classList.toggle('shallow', !!dep && !onFootNow() && (dep.value ?? dep.max) + lv <= (+state.settings.shallow || 1.5));
   updateNavArrow();
   navBanner();

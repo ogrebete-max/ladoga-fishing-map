@@ -91,8 +91,8 @@ def pull(page, what, moves=((90, 0), (-90, 0), (0, 120), (0, -120), (70, -90)), 
         if real:
             page.evaluate("([x, y]) => { window.__ref = map.containerPointToLatLng([x, y]); }", [x, y])
             at = "(() => { const q = map.latLngToContainerPoint(window.__ref); return [q.x, q.y]; })()"
-            a = page.evaluate(at)
             real("down", x, y)
+            a = page.evaluate(at)  # from the touch on: a second before it the map may still be following the man
             for i in range(1, 7):
                 real("move", x + dx * i / 6, y + dy * i / 6)
                 page.wait_for_timeout(16)

@@ -93,7 +93,9 @@ def part2(b, pw):
     print("2. A place where nobody may fish says so over «Вести», and under way by voice")
     ctx, page = page_on(b, pw, "2027-07-10")
     for name, p, want in (("the reserve", (60.6146, 32.9545), "ловить здесь нельзя"), ("the mouth of the Syas, 600 m out", (60.1590, 32.4800), "ловить здесь нельзя"),
-                          ("the source of the Neva", (59.9529, 31.0315), "здесь можно не всё"), ("off Novaya Ladoga", (60.16, 32.30), "")):
+                          ("the source of the Neva", (59.9529, 31.0315), "здесь можно не всё"), ("off Novaya Ladoga", (60.16, 32.30), ""),
+                          ("the Syas at Syasstroy", (60.13723, 32.52932), "здесь можно не всё"), ("a kilometre and a half from the Syas", (60.1330, 32.4980), ""),
+                          ("the Svir above the reserve", (60.4809, 32.83994), "здесь можно не всё"), ("the bay of the Svir", (60.51888, 32.76), "")):
         page.evaluate("([a, o]) => openNewPoint(a, o)", list(p))
         page.clock.run_for(700)
         page.wait_for_timeout(100)
@@ -118,6 +120,13 @@ def part2(b, pw):
     check("ловить нельзя" in said.lower() and "заповедник" in said.lower(), "in the navigator it is said by voice", said)
     lead = page.evaluate("(() => { const c = map.getCenter; map.getCenter = () => L.latLng(60.55, 32.85); const h = whereHtml(); map.getCenter = c; return [...h.matchAll(/data-zone=\"(\\d+)\"/g)].map((m) => zoneAnchor(state.ctx.season_zones[+m[1]])).filter((a) => areaBans({ lat: a[0], lon: a[1] }).some((x) => !x.limited)).length; })()")
     check(lead == 0, "«Куда плыть?» does not lead into a closed place", lead)
+    page.evaluate("() => { closeAll(); state.overlays.rules = true; applyOverlays(); drawRules(); map.setView([60.12, 32.56], 11, { animate: false }); }")
+    page.clock.run_for(900)
+    page.wait_for_timeout(200)
+    got = page.evaluate("[...document.querySelectorAll('.zone-tag')].map((x) => x.innerText.replace(/\\s+/g, ' '))")
+    check(any("Сясь" in t and "Не всё" in t for t in got) and any("Свирь" in t for t in got), "both rivers are on the map of the bans", got)
+    if args.shots:
+        page.screenshot(path=str(pathlib.Path(args.shots) / f"ban_river_{args.engine}.png"))
     ctx.close()
 
 

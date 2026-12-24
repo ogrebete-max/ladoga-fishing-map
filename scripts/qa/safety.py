@@ -184,7 +184,7 @@ with sync_playwright() as pw:
         page.clock.run_for(2000)
         page.evaluate(FIX, [60.306, 32.2, 6, 3, 0])
         m = page.evaluate("state.mine.filter((m) => /за бортом/.test(m.name)).map((m) => m.lat)")
-        check(m == [60.306], "marked by the first good fix", m)
+        check(len(m) == 1 and 0 <= 60.306 - m[0] < 0.0001, "marked by the first good fix, put back by the two seconds of the way", m)
         ctx.close()
     if args.part in (0, 4):
         print("8. Tracks and marks are not lost")

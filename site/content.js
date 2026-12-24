@@ -128,7 +128,7 @@ function openPointMenu(p, title) {
       <a class="list-row" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">Google Карты</span></span></a>
       <a class="list-row" href="https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(title)}" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">Apple Карты</span></span></a>
       <a class="list-row" href="https://osmand.net/map?pin=${p.lat},${p.lon}#15/${p.lat}/${p.lon}" target="_blank" rel="noopener">${ic('map')}<span class="lr-main"><span class="lr-title">OsmAnd</span></span></a>
-      <a class="list-row" href="geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${encodeURIComponent(title)})">${ic('location-on')}<span class="lr-main"><span class="lr-title">Другое приложение (geo:)</span></span></a>`,
+      <a class="list-row" href="geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${encodeURIComponent(title)})">${ic('location-on')}<span class="lr-main"><span class="lr-title">Другое приложение на телефоне</span></span></a>`,
   });
 }
 
@@ -440,7 +440,7 @@ function todaySummaryHtml(bans) {
   } else rows.push(`<div class="muted">${navigator.onLine ? 'Прогноз загружается…' : 'Прогноз загрузится, когда появится интернет'}</div>`);
   const fish = banNames(bans);
   const motor = motorBanParts(bans.filter(isMotorBan)).seasonal.size > 0;
-  rows.push(`<div><b>Запреты на лов</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : 'нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
+  rows.push(`<div><b>${fish.length ? 'Запреты на лов' : 'Запретов на лов'}</b> ${fish.length ? `<span class="v-bad">${esc(fish.slice(0, 3).join(', '))}${fish.length > 3 ? '…' : ''}</span>` : 'нет'}${motor ? '; моторы — в части районов' : ''}</div>`);
   const bite = condSpecies(mo).filter((c) => c.act >= 2 && !offNow(c.s, mo)).sort((x, y) => y.act - x.act).slice(0, 4).map((c) => c.key.toLowerCase());
   if (bite.length) rows.push(`<div><b>Клюёт</b> ${esc(bite.join(', '))}</div>`);
   return `<div class="card today-sum">${rows.join('')}</div>`;
@@ -935,7 +935,8 @@ function rulesHtml() {
   const motors = cs.filter(isMotorBan);
   const sizes = g.size_limits || [], bags = g.bag_limits || [];
   // «Как мерить рыбу» is no fish, and the sizes of the net fishermen are not for a person with a rod.
-  const species = [...new Set([...sizes.filter((x) => x.min_cm).map((x) => x.species), ...bags.map((x) => x.species)])];
+  const species = [...new Set([...sizes.filter((x) => x.min_cm).map((x) => x.species), ...bags.map((x) => x.species)])].filter((x) => !/^Правило/.test(x));
+  const several = bags.find((x) => /^Правило/.test(x.species))?.limit;
   const measure = sizes.find((x) => /^Как мерить/.test(x.species))?.note;
   const amateurAreas = (g.prohibited_areas || []).filter((a) => !/^\[Промысел\]|справочно/i.test(`${a.name} ${a.applies_to}`));
   const tradeAreas = (g.prohibited_areas || []).filter((a) => !amateurAreas.includes(a));
@@ -953,6 +954,7 @@ function rulesHtml() {
     <table class="rules-table"><tr><th>Рыба</th><th>Не меньше</th><th>В сутки</th></tr>
       ${species.map((sp) => { const sz = sizes.find((x) => x.species === sp); const bg = bags.find((x) => x.species === sp); return `<tr><td>${esc(sp)}</td><td>${sz ? `${esc(sz.min_cm)} см` : '—'}</td><td>${bg ? esc(bg.limit) : '—'}</td></tr>`; }).join('')}
     </table>
+    ${several ? `<p class="small">${esc(several.replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
     ${measure ? `<p class="small muted">Как мерить: ${esc(measure)}.</p>` : ''}
     ${bags.filter((b) => b.note).map((b) => `<p class="small muted">${esc(b.species)}: ${esc(b.note)}</p>`).join('')}
     ${fold('Запретные сроки', 'когда и какую рыбу ловить нельзя, запрещённые виды', `${seasons.map((c) => `<div class="card small"><b>${esc(c.species)}</b>: ${esc(c.dates)}<br><span class="muted">${esc(c.area || '')}${c.article ? ` · ${esc(c.article)}` : ''}</span>${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</div>`).join('')}
@@ -1601,10 +1603,14 @@ function lastPlaceHtml() {
   if (!p || Date.now() - p[2] > 12 * 3600000) return '';
   return `<p class="small" style="margin:8px 0 0">Последнее известное место, <b>${fmtDur(Date.now() - p[2])} назад</b>:<br><b class="coord">${dmHtml(p[0], p[1])}</b></p>`;
 }
-let sosDrawnT = 0;
+let sosDrawnT = 0, sosOld = false, sosTouchT = 0;
+document.addEventListener('pointerdown', () => { sosTouchT = Date.now(); }, { capture: true, passive: true });
 function sosRefresh() {
   const el = $('#sosWhere');
-  if (!el || Date.now() - sosDrawnT < 2000) return;
+  if (!el || Date.now() - sosTouchT < 700) return; // «Отправить» redrawn under the finger would not hear it
+  const old = !geo.me || Date.now() - geo.me.t > 60000;
+  if (Date.now() - sosDrawnT < 2000 && !(sosOld && !old)) return; // the first good place at once
+  sosOld = old;
   sosDrawnT = Date.now();
   // Only when something is new: a button swapped under the finger does not get its tap.
   const html = sosWhereHtml();

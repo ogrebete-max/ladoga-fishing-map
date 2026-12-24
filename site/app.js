@@ -328,6 +328,9 @@ map._getBoundsCenterZoom = function (bounds, options = {}) {
   if (v && MAX_BOUNDS.contains([v.lat, v.lon]) && v.z >= 8) map.setView([v.lat, v.lon], Math.min(18, v.z), { animate: false });
   else map.fitBounds(homeBounds(), { animate: false });
 })();
+L.Control.Scale.include({ // «30 км», not «30 km»
+  _updateMetric(max) { const m = this._getRoundNum(max); this._updateScale(this._mScale, m < 1000 ? `${m} м` : `${m / 1000} км`, m / max); },
+});
 L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 let viewTimer;
 map.on('moveend', () => {

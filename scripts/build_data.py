@@ -579,6 +579,24 @@ def load_json(name):
     return payload if isinstance(payload, dict) else {}
 
 
+def tidy(r):
+    """Texts for people: no map identifiers, «в 21 отчёте», no ice in the summer months (25.12.2026)."""
+    c = r.get("comment") or ""
+    c = re.sub(r"[;.]?\s*объединено объектов OSM: \d+ \([^)]*(?:\)|…|$)\.?", ".", c)
+    c = re.sub(r"(?:^|;)\s*точка — центроид контура OSM", "", c)
+    c = re.sub(r"\b(\d*[02-9]1|1) отчётах", r"\1 отчёте", c)
+    m = re.match(r"\d{4}-(\d\d)", str(r.get("date") or ""))
+    if m and 5 <= int(m[1]) <= 10 and r.get("kind") != "ice_incident":
+        c = re.sub(r"[,;]?\s*со льда\b", "", c)
+        if r.get("season") == "ice":
+            r["season"] = "open_water"
+    c = re.sub(r"\.{2,}", ".", c).strip(" ;")
+    c = "" if c == "." else c
+    if c != (r.get("comment") or ""):
+        r["comment"] = c
+    return r
+
+
 def main():
     SITE_DATA.mkdir(parents=True, exist_ok=True)
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
@@ -612,7 +630,7 @@ def main():
         r["sector"] = sector_of(r["lat"], r["lon"])
         if r.pop("doubt", False):
             r["comment"] = f"{r.get('comment', '')} Место под сомнением: координата легла на сушу.".strip()
-        reports.append(r)
+        reports.append(tidy(r))
 
     # The club catalogue's area pins (fisher.spb.ru) reached us three times: from the catalogue itself,
     # from the forum crawl and from the first research. One pin per area, the richest copy first.

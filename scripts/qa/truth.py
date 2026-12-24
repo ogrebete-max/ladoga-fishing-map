@@ -217,7 +217,7 @@ with sync_playwright() as pw:
         page.evaluate("openSos()"); page.clock.run_for(300)
         press(page, "ice-fall")
         t = page.evaluate(MODAL)
-        check(t.startswith("Провалился под лёд") and "Не подходите к краю" in t and "N 60°" in t and page.evaluate("nav.target.title") == "Банка", "«Провалился под лёд»: 112, the place, what to do — and it leads nowhere", t[:200])
+        check(t.startswith("Провалился под лёд") and "Не подходите к краю" in t and "N\u00a060°" in t and page.evaluate("nav.target.title") == "Банка", "«Провалился под лёд»: 112, the place, what to do — and it leads nowhere", t[:200])
         check(page.evaluate("state.mine.length") == n + 1, "the place is marked")
         shot(page, "ice_fall")
         ctx.close()
