@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, Error as PWError, TimeoutError as PWTimeout
+import quiet  # noqa: F401 — no sound from tests
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'research' / 'raw' / 'qa'

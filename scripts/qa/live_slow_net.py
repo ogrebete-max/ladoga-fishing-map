@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+import quiet  # noqa: F401 — no sound from tests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_qa import QA_JS, LIVE, OUT  # noqa: E402

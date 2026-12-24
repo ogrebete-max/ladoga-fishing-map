@@ -25,6 +25,7 @@ import sys
 import time
 
 from playwright.sync_api import sync_playwright
+import quiet  # noqa: F401 — no sound from tests
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ap = argparse.ArgumentParser()
