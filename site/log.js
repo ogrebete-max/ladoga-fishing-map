@@ -10,7 +10,7 @@
 
 // The page of one release with the scripts of another (until v48 the service worker could mix them on a waking signal):
 // the map was dead and SOS empty. The page is asked for again, and read again once it is of this release.
-const CODE_VERSION = '86'; // written by scripts/build_index.py
+const CODE_VERSION = '87'; // written by scripts/build_index.py
 if (typeof APP_VERSION !== 'undefined' && APP_VERSION !== CODE_VERSION) (async () => {
   try { const n = +sessionStorage.getItem('ladoga-remix') || 0; if (n >= 3) return; sessionStorage.setItem('ladoga-remix', n + 1); } catch { return; }
   for (let i = 0; i < 10; i++) {

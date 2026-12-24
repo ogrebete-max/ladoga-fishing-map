@@ -5,8 +5,8 @@
 // saved; map tiles that were viewed once are kept for later (up to TILE_MAX).
 // VERSION must be raised with every release (scripts/qa/release_version.py checks it before the deployment): without
 // that nobody gets the changed files. APP — the page of this release, written by scripts/build_index.py.
-const VERSION = 'ladoga-v48';
-const APP = '86';
+const VERSION = 'ladoga-v49';
+const APP = '87';
 const SHELL = ['./', 'index.html', 'log.js', 'look.js', 'app.js', 'wave.js', 'content.js', 'search.js', 'tracks.js', 'retrace.js', 'geo.js', 'way.js', 'nogps.js', 'guard.js', 'ice.js', 'ui.js', 'simple.js', 'styles.css', 'looks.css', 'fonts/ptsanscaption-700-cyr.woff2', 'fonts/ptsanscaption-700-lat.woff2', 'fonts/ptserif-700i-cyr.woff2', 'fonts/ptserif-700i-lat.woff2', 'fonts/robotocondensed-700-cyr.woff2', 'fonts/robotocondensed-700-lat.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
@@ -30,6 +30,9 @@ async function ownMatch(request, options) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    // Left by an install that failed: in the engine of Safari such a copy takes nothing any more, and every next try
+    // failed too (25.12.2026). The copy in use is whole and stays.
+    if (!(await caches.match('index.html', { cacheName: VERSION }))) await caches.delete(VERSION);
     const c = await caches.open(VERSION);
     await c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' }))); // all or nothing
     const page = await (await c.match('index.html')).text();

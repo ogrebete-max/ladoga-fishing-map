@@ -25,6 +25,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 ap = argparse.ArgumentParser()
 ap.add_argument("--part", type=int, default=0)
 ap.add_argument("--shots", default="")
+ap.add_argument("--engine", default="chromium", choices=["chromium", "webkit"])  # webkit — the engine of Safari
 args = ap.parse_args()
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[2]
@@ -123,7 +124,7 @@ def start(pw, version):
     s = Server(version)
     for name, body in (("data/reports.json", {**REPORTS, "fresh": FRESH}), ("data/live.json", LIVE)):
         s.over[name] = json.dumps(body, ensure_ascii=False).encode()
-    b = pw.chromium.launch(args=[f"--host-resolver-rules=MAP * 127.0.0.1:{s.port}, EXCLUDE 127.0.0.1"])
+    b = pw.webkit.launch() if args.engine == "webkit" else pw.chromium.launch(args=[f"--host-resolver-rules=MAP * 127.0.0.1:{s.port}, EXCLUDE 127.0.0.1"])
     ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="ru-RU", timezone_id="Europe/Moscow",
                         geolocation={"latitude": 60.105, "longitude": 32.316, "accuracy": 6}, permissions=["geolocation"])
     ctx.add_init_script("addEventListener('load', () => (typeof programUpdates === 'function' ? programUpdates() : navigator.serviceWorker.register('sw.js')))")  # the program does it on https only
