@@ -140,13 +140,23 @@ function closeOverPage() {
 function retitle(item, name) { ui.stack.forEach((l) => { if (l.key === item || l.item === item) l.title = name; }); }
 function dropTop() { popLayer(); syncChrome(); }
 function reattach(layer) { layer.attached = true; history.pushState({ l: attachedCount() }, '', baseUrl()); syncChrome(); }
+// Android: «Назад» on the bare map left the program at once, with the track being written or the guard on duty (testers of
+// 24.12.2026). One step is kept under the first screen; it is laid by a touch — Chrome skips steps made without one.
+function armRoot() {
+  if (ui.rootArmed || !platformInfo().android || attachedCount() || (history.state?.l ?? 0) > 0) return;
+  ui.rootArmed = true;
+  if (history.state?.l !== -1) history.replaceState({ l: -1 }, '', baseUrl());
+  history.pushState({ l: 0, root: 1 }, '', baseUrl());
+}
+window.addEventListener('pointerup', armRoot, true);
 window.addEventListener('popstate', (e) => {
   ui.backPending = 0;
   // Back wakes the screen first — unless this Back closed the sheet where «Погасить экран» was tapped.
   const darkAfter = typeof saverAfterBack === 'function' && saverAfterBack();
   if (!darkAfter && typeof saver !== 'undefined' && saver.on) hideSaver();
   if (darkAfter) setTimeout(showSaver, 0);
-  const want = e.state?.l ?? 0;
+  const want = Math.max(0, e.state?.l ?? 0);
+  if (e.state?.l === -1) { ui.rootArmed = false; toast('Ещё раз «Назад» — выйти из программы', 3000); } // see armRoot
   while (attachedCount() > want) {
     const top = topLayer();
     if (!top) break;
@@ -691,7 +701,8 @@ async function boot() {
   map.invalidateSize({ pan: false }); // the box of the map is final only now (styles, safe areas)
   applyTheme();
   const hash = location.hash;
-  history.replaceState({ l: 0 }, '', baseUrl());
+  ui.rootArmed = history.state?.root === 1; // the page read again: the step under it is still there
+  history.replaceState({ l: 0, ...(ui.rootArmed ? { root: 1 } : {}) }, '', baseUrl());
   let points, ctx;
   try {
     [points, ctx] = await Promise.all([

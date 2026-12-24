@@ -1,7 +1,7 @@
 """Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
 No sound, no network but this PC.
 
-  python scripts/qa/find.py [--part 1..8] [--shots DIR]
+  python scripts/qa/find.py [--part 1..9] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -380,9 +380,37 @@ def part8(b, pw):
     ctx.close()
 
 
+def part9(b, pw):
+    print("Android «Назад» on the bare map asks once more; the map download stops when the phone is full or the network is gone")
+    ctx, page = page_on(b, pw, "2027-07-10", "Pixel 7")
+    page.touchscreen.tap(180, 350); settle(page); page.evaluate("closeAll()"); settle(page)
+    page.evaluate("history.back()"); settle(page)
+    got = page.evaluate("[history.state?.l, document.getElementById('toastText').textContent]")
+    check(got[0] == -1 and "Ещё раз" in got[1], "the first «Назад» only asks", got)
+    page.touchscreen.tap(180, 350); settle(page); page.evaluate("closeAll(); showPage('me')"); settle(page)
+    page.evaluate("history.back()"); settle(page)
+    check(page.evaluate("[history.state?.l, ui.stack.length]") == [0, 0], "touched again: the step is back, a page closes as before", page.evaluate("[history.state?.l, ui.stack.length]"))
+    ctx.close()
+    ctx, page = page_on(b, pw, "2027-07-10", "iPhone 13")
+    page.touchscreen.tap(180, 350); settle(page); page.evaluate("closeAll()"); settle(page)
+    check(page.evaluate("ui.rootArmed") is False, "an iPhone has no such step")
+    for why, word in (("full", "не хватило места"), ("net", "Связь пропала")):
+        page.evaluate("""(why) => { window.__said = ''; toast = (m) => { window.__said = m; }; let n = 0;
+          window.__put ??= Cache.prototype.put; window.__f0 ??= window.fetch; Cache.prototype.put = window.__put; window.fetch = window.__f0;
+          if (why === 'net') window.fetch = (u, ...a) => (++n > 30 ? Promise.reject(new TypeError('net')) : window.__f0(u, ...a));
+          else Cache.prototype.put = function (...a) { return ++n > 25 ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : window.__put.apply(this, a); };
+          window.__end = 0; runPacks([why === 'net' ? 'charts' : 'core']).then(() => { window.__end = 1; }); }""", why)
+        for _ in range(60):
+            if page.evaluate("window.__end"): break
+            page.wait_for_timeout(200)
+        got = page.evaluate("[window.__end, window.__said, offline.running]")
+        check(got[0] == 1 and word in got[1] and got[2] is None, f"{why}: stopped and said so", got)
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7), (8, part8)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7), (8, part8), (9, part9)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

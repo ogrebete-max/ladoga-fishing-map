@@ -2182,7 +2182,7 @@ const offline = { running: null, cancel: false, progress: null };
 async function runPacks(ids, { refresh = false } = {}) {
   if (!('caches' in window)) { toast('Этот браузер не умеет хранить карту без сети'); return; }
   if (offline.running) { toast('Уже идёт загрузка'); return; }
-  offline.running = ids.join('+'); offline.cancel = false;
+  offline.running = ids.join('+'); offline.cancel = false; offline.why = '';
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
   const lists = [];
   for (const id of ids) {
@@ -2195,7 +2195,7 @@ async function runPacks(ids, { refresh = false } = {}) {
   const tell = () => { if (typeof onPackProgress === 'function') onPackProgress(); };
   tell();
   for (const { pack, urls } of lists) {
-    let i = 0, done = 0, failed = 0;
+    let i = 0, done = 0, failed = 0, inRow = 0;
     const worker = async () => {
       while (i < urls.length && !offline.cancel) {
         const url = urls[i++];
@@ -2207,8 +2207,14 @@ async function runPacks(ids, { refresh = false } = {}) {
           const blob = await res.clone().blob();
           pr.bytes += blob.size;
           await cache.put(url, res);
-          done += 1; pr.done += 1;
-        } catch { failed += 1; pr.failed += 1; }
+          done += 1; pr.done += 1; inRow = 0;
+        } catch (err) {
+          failed += 1; pr.failed += 1; inRow += 1;
+          // The phone is full, or the network has gone for good: stop and say so. It used to run through all the
+          // thousands of files, failing on each, and then ask to press again (25.12.2026).
+          if (err?.name === 'QuotaExceededError') { offline.why = 'full'; offline.cancel = true; }
+          else if (inRow >= 40 || (inRow >= 6 && navigator.onLine === false)) { offline.why = offline.why || 'net'; offline.cancel = true; }
+        }
         if ((pr.done + pr.failed) % 20 === 0) tell();
       }
     };
@@ -2220,7 +2226,9 @@ async function runPacks(ids, { refresh = false } = {}) {
   offline.running = null;
   offline.progress = null;
   tell();
-  toast(cancelled ? 'Загрузка на паузе — продолжится с того же места' : pr.failed ? `Сохранено ${pr.done} из ${pr.total}; остальное докачается повторным нажатием` : 'Район сохранён в телефоне — работает без интернета', 5000);
+  toast(offline.why === 'full' ? `В телефоне не хватило места: сохранено ${pr.done} из ${pr.total}. Освободите место (фото, видео) и нажмите ещё раз — продолжится с того же места`
+    : offline.why === 'net' ? `Связь пропала: сохранено ${pr.done} из ${pr.total}. Нажмите ещё раз, когда будет интернет, — продолжится с того же места`
+    : cancelled ? 'Загрузка на паузе — продолжится с того же места' : pr.failed ? `Сохранено ${pr.done} из ${pr.total}; остальное докачается повторным нажатием` : 'Район сохранён в телефоне — работает без интернета', offline.why ? 9000 : 5000);
 }
 async function deletePacks() {
   await caches.delete(PACK_CACHE);
