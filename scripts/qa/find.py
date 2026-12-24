@@ -1,7 +1,7 @@
 """Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
 No sound, no network but this PC.
 
-  python scripts/qa/find.py [--part 1..4] [--shots DIR]
+  python scripts/qa/find.py [--part 1..5] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -186,10 +186,14 @@ def part4(b, pw):
     part2(b, pw, "2027-02-10")
 
 
-def part3(b, pw):
-    print("3. the map: «Метка», the record, «Ещё»")
-    for view in ("full", "simple"):
-        for device in ("Pixel 7", None):
+def part5(b, pw):
+    part3(b, pw, "simple")
+
+
+def part3(b, pw, view="full"):
+    print(f"the map: «Метка», the record, «Ещё» — {view}")
+    if True:
+        for device in ("Pixel 7", "Pixel 7 landscape", "iPad Mini", None):
             ctx, page = page_on(b, pw, "2027-07-10", device, view)
             tag = f"{view}/{device or 'PC'}"
             page.locator("#btnMark").click()
@@ -209,13 +213,13 @@ def part3(b, pw):
                 page.evaluate("(i) => window.__fix(60.1205 + i * 0.0004, 32.3080)", i)
                 page.clock.fast_forward(4000)
             settle(page)
-            shot(page, f"map_{view}_{'phone' if device else 'pc'}")
+            shot(page, f"map_{view}_{(device or 'pc').replace(' ', '_')}")
             over = page.evaluate("""() => { const r = (e) => e.getBoundingClientRect(); const q = [...document.querySelectorAll('.map-ui button')].filter((e) => e.offsetParent && r(e).width);
               const bad = []; for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) { const a = r(q[i]), b = r(q[j]); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) bad.push([q[i].id || q[i].className, q[j].id || q[j].className]); } return bad; }""")
             check(not over, f"{tag}: no button lies on another", over)
             page.locator("#btnTrack").click()
             settle(page)
-            shot(page, f"rec_{view}_{'phone' if device else 'pc'}")
+            shot(page, f"rec_{view}_{(device or 'pc').replace(' ', '_')}")
             t = page.locator("#modalBody").inner_text()
             check("Назад по треку" in t and t.index("Назад по треку") < t.index("Тёмный экран"), f"{tag}: the way back is right under the three buttons")
             page.evaluate("closeTop()")
@@ -226,7 +230,7 @@ def part3(b, pw):
             settle(page)
             t = page.locator("#modal").inner_text()
             check(page.locator("#modalTitle").inner_text() == "Ещё" and "Весь путь" not in t and "Слои карты" not in t, f"{tag}: «Ещё» without repeats")
-            shot(page, f"more_{view}_{'phone' if device else 'pc'}")
+            shot(page, f"more_{view}_{(device or 'pc').replace(' ', '_')}")
             page.evaluate("closeTop()")
             settle(page)
             for i in ("btnDark", "btnLayers", "zoomRoute"):
@@ -236,7 +240,7 @@ def part3(b, pw):
 
 with sync_playwright() as pw:
     b = pw.chromium.launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5)):
         if args.part in (0, n):
             f(b, pw)
     b.close()

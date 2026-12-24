@@ -65,6 +65,8 @@
   навигатор; `tracks.js` — треки и метки; `ui.js` — раскладки (телефон, альбом, планшет, ПК), стек слоёв и «Назад»,
   кнопки, клавиатура, запуск. `site/index.html` собирается из `index.template.html` и `icons/sprite.svg`:
   `python scripts/build_index.py 50` (число — версия для `?v=`), затем поднять `VERSION` в `site/sw.js`.
+- Оформления «Лоция» и «Рубка»: правьте `design/looks/*` и соберите `python scripts/build_looks.py` (пишет `site/looks.css` и `site/look.js`).
+  Проверка: `python scripts/qa/looks.py --part 1..6`; поиск и меню: `python scripts/qa/find.py`.
 - Резкие тайлы навигационных карт и Генштаба — `scripts/build_chart_tiles.py` → `site/tiles/` (+ `tiles/index.json`).
 - Библиотеки: Leaflet (BSD-2), Leaflet.markercluster (MIT), Leaflet.heat (BSD-2), leaflet-rotate (GPL-3.0,
   `site/vendor/leaflet-rotate.js`, исходники: github.com/Raruto/leaflet-rotate) — поэтому код сайта открыт

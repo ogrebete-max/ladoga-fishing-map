@@ -16,10 +16,13 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="vendor/MarkerCluster.css">
+  <script src="look.js?v=__V__"></script>
   <link rel="stylesheet" href="styles.css?v=__V__">
+  <link rel="stylesheet" href="looks.css?v=__V__">
 </head>
 <body data-layout="compact" data-mode="browse">
 <!--SPRITE-->
+<script>applyLook(lookName());</script>
   <div id="map" aria-label="Карта южной Ладоги"></div>
 
   <!-- Controls over the map (browse, months, full screen) -->
@@ -114,7 +117,7 @@
 
   <!-- Navigation to a point -->
   <div class="nav-top" id="navTop" hidden>
-    <div class="nt-arrow" id="ntArrowBox"><svg class="i" id="ntArrow" viewBox="0 0 100 100"><path d="M50 6 82 90 50 71 18 90Z"/></svg></div>
+    <div class="nt-arrow" id="ntArrowBox"><svg class="i" id="ntArrow" viewBox="0 0 100 100"><path d="M50 6 82 90 50 71 18 90Z"/><path class="half" d="M50 6 82 90 50 71Z"/></svg></div>
     <div class="nt-main">
       <div class="nt-dist" id="ntDist">—</div>
       <div class="nt-line2" id="ntLine2">Ищу спутники…</div>

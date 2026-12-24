@@ -427,8 +427,8 @@ function renderChips() {
     const me = geo.me && Date.now() - geo.me.t < 60000 ? geo.me : null;
     const dc = state.car && me ? distM(me, state.car) : null;
     const old = state.car && Date.now() - state.car.t > 12 * 3600000 && dc != null && dc > 5000;
-    if (state.car && !old) { if (dc == null || dc > 150) chips.push(`<button type="button" class="schip" data-chip="car">🚗 К машине${dc != null ? ` · ${fmtDist(dc)}` : ''}</button>`); }
-    else if (me) chips.push('<button type="button" class="schip" data-chip="car-mark">🚗 Отметить машину</button>');
+    if (state.car && !old) { if (dc == null || dc > 150) chips.push(`<button type="button" class="schip" data-chip="car">${ic('directions-car')}К машине${dc != null ? ` · ${fmtDist(dc)}` : ''}</button>`); }
+    else if (me) chips.push(`<button type="button" class="schip" data-chip="car-mark">${ic('directions-car')}Отметить машину</button>`);
   }
   if (!navigator.onLine) chips.push(`<button type="button" class="schip offline ${regionSaved() ? '' : 'warn'}" data-chip="offline">${ic('cloud-off')}${regionSaved() ? 'Без сети' : 'Без сети · район не скачан'}</button>`);
   if (geo.me && geo.me.acc > 50 && Date.now() - geo.me.t < 15000) chips.push(`<button type="button" class="schip gps" data-chip="gps">GPS ±${Math.round(geo.me.acc / 10) * 10} м</button>`);
@@ -491,7 +491,7 @@ function applyTheme() {
   else night = matchMedia('(prefers-color-scheme: dark)').matches;
   document.documentElement.dataset.theme = night ? 'night' : 'day';
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.content = night ? '#000000' : '#0050b3';
+  if (meta) meta.content = lookColor(lookName(), night);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 setInterval(applyTheme, 5 * 60000);

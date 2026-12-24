@@ -169,7 +169,8 @@ body:not([data-layout="compact"]) .hint-card { bottom: calc(112px + var(--safe-b
 body[data-mode="nav"] .cursor-info, body[data-layout="compact"] .cursor-info { display: none; }
 .attr-line { position: absolute; left: 50%; transform: translateX(-50%); bottom: 2px; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; white-space: nowrap; pointer-events: none; opacity: .85; }
 /* A phone: the sources on up to two lines instead of running off both edges. */
-body[data-layout="compact"] .attr-line { white-space: normal; width: max-content; max-width: calc(100vw - 24px); text-align: center; line-height: 1.25; }
+/* One line on a phone: the second one lay over «Трек» and «Метка». Whole — in Настройки → О программе. */
+body[data-layout="compact"] .attr-line { width: max-content; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 
 /* What is visible in each state (§5.9) */
 body[data-mode="nav"] .map-ui .mu-top, body[data-mode="nav"] .map-ui .mu-bl, body[data-mode="nav"] .map-ui .mu-br,
@@ -351,6 +352,7 @@ body[data-mode="nav"][data-layout="land"] .recenter { left: calc((var(--navw) + 
 body[data-mode="nav"]:not([data-layout="compact"]) .map-ui .mu-right { top: calc(8px + var(--safe-t)); }
 body[data-mode="nav"]:not([data-layout="compact"]) .fab.compass { top: calc(68px + var(--safe-t)); }
 body[data-mode="nav"][data-layout="land"] .nt-dist { font-size: 36px; }
+body[data-mode="nav"][data-layout="medium"] .nt-dist { font-size: 40px; }
 body[data-mode="nav"][data-layout="land"] .nb-field b { font-size: 30px; }
 body[data-mode="nav"][data-layout="land"] .nb-field { min-height: 72px; }
 body[data-mode="nav"][data-layout="land"] .nt-arrow { width: 72px; height: 72px; }
@@ -779,3 +781,9 @@ details.fish-row > summary { color: var(--ink); }
 .mu-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mark-pill svg.i { color: var(--accent); }
 #searchInput::-webkit-search-cancel-button { display: none; } /* our own ✕ is beside it */
+.nav-case { display: none; }
+.nav-flag { color: #b00020; filter: drop-shadow(0 0 2px #fff); }
+/* A long recording («Запись 1:22:10 · 12,3 км») must not push «Метка» under «Где я». */
+body[data-layout="compact"] .mu-bl { max-width: calc(100vw - 88px); }
+body.rec-on[data-layout="compact"] .mark-pill span { display: none; }
+body.rec-on[data-layout="compact"] .mark-pill { padding: 0 12px; }

@@ -644,15 +644,19 @@ function confirmEndNav(detached = false) {
   }, { detached });
 }
 const navTargetIcon = L.divIcon({ className: '', html: '<div class="target-ring"></div>', iconSize: [34, 34], iconAnchor: [17, 17] });
-const navLine = L.polyline([], { color: '#b00020', weight: 3, dashArray: '9 7', interactive: false });
+// Under the line — a wider one of the paper's colour («Лоция», «Рубка»): seen over any map, and without a CSS filter,
+// which is slow on an iPhone.
+const navCase = L.polyline([], { color: '#fff', weight: 9, className: 'nav-case', interactive: false });
+const navLine = L.polyline([], { color: '#b00020', weight: 3, dashArray: '9 7', className: 'nav-line', interactive: false });
 const navTrail = L.polyline([], { color: '#1c7ed6', weight: 3, opacity: 0.85, interactive: false });
 const navArrive = L.circle([0, 0], { radius: 30, color: '#2b8a3e', weight: 2, dashArray: '4 6', fill: false, interactive: false });
 function drawNavTarget() {
   layers.nav.clearLayers();
   navTrail.setLatLngs([]).addTo(layers.nav);
+  navCase.setLatLngs([]).addTo(layers.nav);
   navLine.setLatLngs([]).addTo(layers.nav);
   L.marker([nav.target.lat, nav.target.lon], { interactive: false, keyboard: false, icon: navTargetIcon }).addTo(layers.nav);
-  L.marker([nav.target.lat, nav.target.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', html: `<svg class="i" style="width:28px;height:28px;color:#b00020;filter:drop-shadow(0 0 2px #fff)"><use href="#i-flag"/></svg>`, iconSize: [28, 28], iconAnchor: [4, 26] }) }).addTo(layers.nav);
+  L.marker([nav.target.lat, nav.target.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', html: `<svg class="i nav-flag" style="width:28px;height:28px"><use href="#i-flag"/></svg>`, iconSize: [28, 28], iconAnchor: [4, 26] }) }).addTo(layers.nav);
 }
 // Shoals and hazards from the sailing directions, with their depths — the only points left on the map in navigation.
 let HAZARDS = null;
@@ -800,6 +804,7 @@ function navOnFix() {
     nav.brg = bearing(me, aim);
     // A thin line from the boat to what the arrow shows: the point itself, or on the way back the spot along the track.
     navLine.setLatLngs([[me.lat, me.lon], [aim.lat, aim.lon]]);
+    navCase.setLatLngs(navLine.getLatLngs());
     const fresh = Date.now() - me.t < 10000;
     // Arrival: the radius never smaller than the GPS error allows.
     const R = Math.max(+state.settings.arrivalR || 30, Math.min(100, 1.5 * me.acc));

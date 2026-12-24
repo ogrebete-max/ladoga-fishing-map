@@ -203,8 +203,10 @@ with sync_playwright() as pw:
         check(any("мел" in s.lower() for s in said), "a boat at 25 km/h in the same month does", said)
         page.evaluate("openNavMore()"); page.clock.run_for(300)
         check("Провалился под лёд" in page.evaluate(MODAL), "the rescue on the ice is in «Ещё»")
-        press(page, "nav-layers")
-        check(page.evaluate("topLayer()?.key") == "layers", "«Слои карты» of the navigator opens", page.evaluate("topLayer()?.key"))
+        page.evaluate("closeTop()"); page.wait_for_timeout(300); page.clock.run_for(700)
+        page.locator("#btnLayers").click()  # the row in «Ещё» is gone since 24.12.2026: the button is on the screen
+        page.wait_for_timeout(200); page.clock.run_for(600)
+        check(page.evaluate("topLayer()?.key") == "layers", "the layers open from the navigator by their button", page.evaluate("topLayer()?.key"))
         page.evaluate("closeTop()"); page.wait_for_timeout(300)
         page.evaluate("guardStart()")
         page.evaluate("openNavMore()"); page.clock.run_for(300)

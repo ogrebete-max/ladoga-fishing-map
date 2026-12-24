@@ -120,7 +120,7 @@ function startRec({ auto = false } = {}) {
   // Started by «Вести»: said once, short — the navigator speaks already.
   toast(auto ? 'Пишу трек — по нему можно вернуться назад («Ещё» → «Назад по треку»). Не блокируйте телефон кнопкой' : 'Пишу трек. Держите приложение открытым — в фоне браузер трек не пишет', 6000);
   logEvent('rec_start', { auto });
-  // The car is offered by the «🚗 Отметить машину» chip over the map while GPS is on; a big card here as well was a
+  // The car is offered by the «Отметить машину» chip over the map while GPS is on; a big card here as well was a
   // third message at once over the buttons (26.09.2026).
   try { navigator.storage?.persist?.(); } catch { /* not supported */ }
   if (geo.me) trackOnFix(geo.me);

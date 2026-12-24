@@ -1,0 +1,176 @@
+/* Built by scripts/build_looks.py from design/looks/ — do not edit here. */
+@font-face { font-family: "PT Serif"; font-weight: 700; font-style: italic; font-display: swap; src: url(fonts/ptserif-700i-cyr.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "PT Serif"; font-weight: 700; font-style: italic; font-display: swap; src: url(fonts/ptserif-700i-lat.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "PT Sans Caption"; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/ptsanscaption-700-cyr.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "PT Sans Caption"; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/ptsanscaption-700-lat.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+html[data-look="lociya"] { --bg:#fffdf6; --surface:#f4efe0; --surface-2:#e8e0cb; --ink:#0e1a26; --ink-2:#2b3946; --muted:#44505b; --line:#cbc1a5; --accent:#123a5e; --on-accent:#ffffff; --accent-bg:#dbe6ef; --danger:#9f001a; --danger-bg:#fcebe6; --warn-bg:#ffe08a; --warn-ink:#3d2e00; --ok:#14562a; --ok-bg:#e6f2df; --fab-bg:#fffdf6; --fab-line:#123a5e; --route:#123a5e; --rec:#123a5e; --on-rec:#ffffff; --digit:#0e1a26; --digit-bg:#fffdf6; --frame:#123a5e; --paper:#fffdf6; --north:#7a2878; }
+html[data-theme="night"][data-look="lociya"] { --bg:#05080b; --surface:#11161a; --surface-2:#1c2328; --ink:#ebe0c8; --ink-2:#cfc3a8; --muted:#ab9f86; --line:#39382f; --accent:#e2c07a; --on-accent:#0b0f13; --accent-bg:#2a2415; --danger:#ff7d70; --danger-bg:#2a0e0c; --warn-bg:#3a2a00; --warn-ink:#ffb45c; --ok:#86c98a; --ok-bg:#0f2412; --fab-bg:#0c1115; --fab-line:#6d6347; --route:#ebe0c8; --rec:#e2c07a; --on-rec:#0b0f13; --digit:#ebe0c8; --digit-bg:#05080b; --frame:#5e5437; --paper:#05080b; --north:#d3a0dd; }
+html[data-look="lociya"] { --zebra: repeating-linear-gradient(90deg, var(--frame) 0 20px, var(--paper) 20px 40px); --nav-h: 56px; }
+html[data-look="lociya"] { --mix1: rgba(255, 255, 255, 0.62); --mix2: rgba(18, 58, 94, 0.35); }
+html[data-theme="night"][data-look="lociya"] { --mix1: rgba(11, 15, 19, 0.62); --mix2: rgba(94, 84, 55, 0.35); }
+@font-face { font-family: "Roboto Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/robotocondensed-700-cyr.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Roboto Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/robotocondensed-700-lat.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+html[data-look="rubka"] { --bg:#ffffff; --surface:#e9eef0; --surface-2:#d8e0e3; --ink:#07131a; --ink-2:#25363f; --muted:#3e4e57; --line:#bcc8cd; --accent:#0a5570; --on-accent:#ffffff; --accent-bg:#d3e6ec; --danger:#9c001a; --danger-bg:#fdecea; --warn-bg:#ffe08a; --warn-ink:#3d2e00; --ok:#14562a; --ok-bg:#e3f4e6; --fab-bg:#16232b; --fab-line:#ffffff; --route:#0a5570; --rec:#16232b; --on-rec:#ffffff; --digit:#060f0a; --digit-bg:#dbe5d3; --key:#16232b; --key-2:#24343d; --on-key:#ffffff; --led:#62e6c0; --led-off:#5b6d76; --bezel:#16232b; --on-bezel:#ffffff; --bezel-muted:#c3d0d6; --lcd-line:#aebca6; }
+html[data-theme="night"][data-look="rubka"] { --bg:#040607; --surface:#12181b; --surface-2:#1c2529; --ink:#e9dcc0; --ink-2:#cdbf9f; --muted:#b0a386; --line:#2f3a3f; --accent:#ffb52e; --on-accent:#0a0700; --accent-bg:#2b1e05; --danger:#ff7c6e; --danger-bg:#2a0e0c; --warn-bg:#3a2a00; --warn-ink:#ffc36b; --ok:#86c98a; --ok-bg:#0f2412; --fab-bg:#10171b; --fab-line:#43525a; --route:#f0e6cf; --rec:#10171b; --on-rec:#ffb52e; --digit:#ffb52e; --digit-bg:#171003; --key:#12191d; --key-2:#0a0f12; --on-key:#e9dcc0; --led:#ffb52e; --led-off:#3f4a4f; --bezel:#070b0d; --on-bezel:#e9dcc0; --bezel-muted:#b0a386; --lcd-line:#4a3608; }
+html[data-look="rubka"] { --cond: "Roboto Condensed", "Arial Narrow", var(--font); --nav-h: 50px; }
+html[data-look="rubka"] { --mix1: rgba(255, 255, 255, 0.8); --mix2: #666f64; --mix3: #28312a; }
+html[data-theme="night"][data-look="rubka"] { --mix1: rgba(67, 82, 90, 0.8); --mix2: #976b1b; --mix3: #da9b27; }
+html[data-look] .rec-dot { background: var(--route); }
+html[data-look] :is(.track-pill.rec, .schip.rec, .nbtn.rec) { background: var(--rec); color: var(--on-rec); border-color: var(--rec); }
+html[data-look] .track-pill.rec .rec-dot { background: var(--on-rec); }
+html[data-look] #navTrack svg.i { color: var(--route); }
+html[data-look] #navTrack.rec svg.i { color: var(--on-rec); }
+html[data-look] :is(.track-pill.paused, .nbtn.paused) { background: var(--warn-bg); color: var(--warn-ink); }
+html[data-look] #navTrack.paused svg.i { color: var(--warn-ink); }
+html[data-look] .nbtn.end { background: var(--bg); color: var(--ink); border: 2px solid var(--ink); }
+html[data-look] .target-ring { border-color: var(--route); background: transparent; }
+html[data-look] .nav-line { stroke: var(--route); stroke-width: 5; }
+html[data-look] .nav-case { display: inline; stroke: var(--halo); stroke-opacity: .85; }
+html[data-look] { --halo: #fff; }
+html[data-theme="night"][data-look] { --halo: #000; }
+html[data-look] [data-act="rec-stop"] { color: var(--ink) !important; }
+html[data-look] .nav-flag { color: var(--route); }
+html[data-look] .tile-btn { width: 68px; }
+html[data-look] .tile-btn span { font-size: 11.5px; letter-spacing: -.02em; }
+html[data-look] .card-actions .main { min-width: 104px; padding: 0 10px; }
+html[data-look] .card-actions { gap: 5px; }
+html[data-look] .depth-level .lvl-val { color: var(--on-accent); }
+html[data-look] .nav-bottom.stale .nb-field.shallow b { color: #fff; }
+html[data-look] .schip svg.i { width: 19px; height: 19px; }
+html[data-theme="night"][data-look] :is(.nbtn.rec, .track-pill.rec) { background: var(--surface); color: var(--ink); border: 2px solid var(--accent); box-shadow: none; }
+html[data-theme="night"][data-look] #navTrack.rec svg.i { color: var(--accent); }
+html[data-theme="night"][data-look] .track-pill.rec .rec-dot { background: var(--accent); }
+html[data-theme="night"][data-look] .nbtn.end { border-color: var(--line); }
+@media (prefers-contrast: more) {
+html[data-look][data-look][data-look] { --ink-2: var(--ink); --muted: var(--ink); }
+}
+html[data-look="lociya"] :is(h1, h2, h3), html[data-look="lociya"] .day-big { font-family: "PT Serif", Georgia, serif; font-style: italic; font-weight: 700; letter-spacing: .003em; }
+:where(html[data-look="lociya"]) .panel-head h1 { font-size: 28px; }
+:where(html[data-look="lociya"]) .modal-head h2, :where(html[data-look="lociya"]) .card-titles h2 { font-size: 23px; }
+:where(html[data-look="lociya"]) h3 { font-size: 20px; }
+html[data-look="lociya"] :is(.nt-dist, .nb-field b, .wx-big b, .saver b) { font-family: "PT Sans Caption", var(--font); font-weight: 700; letter-spacing: -.02em; }
+:where(html[data-look="lociya"]) .nav-bar::before, :where(html[data-look="lociya"]) .fcard::before, :where(html[data-look="lociya"]) .modal-sheet::before, :where(html[data-look="lociya"]) .nav-bottom::before, :where(html[data-look="lociya"]) .nav-top::after, :where(html[data-look="lociya"]) .panel-head::after { content: ""; position: absolute; left: 0; right: 0; height: 6px; background: var(--zebra); border: solid var(--frame); border-width: 1px 0; z-index: 2; pointer-events: none; }
+:where(html[data-look="lociya"]) .nav-bar::before, :where(html[data-look="lociya"]) .fcard::before, :where(html[data-look="lociya"]) .modal-sheet::before, :where(html[data-look="lociya"]) .nav-bottom::before { top: 0; }
+:where(html[data-look="lociya"]) .nav-top::after, :where(html[data-look="lociya"]) .panel-head::after { bottom: 0; }
+:where(html[data-look="lociya"]) .nav-bar { border-top: 0; padding-top: 8px; background: var(--bg); }
+:where(html[data-look="lociya"]) .nav-bar .ind { height: 23px; }
+:where(html[data-look="lociya"]) .panel-head { position: relative; padding-bottom: 6px; min-height: 62px; }
+:where(html[data-look="lociya"]) .fcard, :where(html[data-look="lociya"]) .modal-sheet, :where(html[data-look="lociya"]) .modal-head { border-radius: 0; }
+:where(html[data-look="lociya"]) .fcard { padding-top: 6px; }
+:where(html[data-look="lociya"]) .modal-sheet { padding-top: 6px; }
+:where(html[data-look="lociya"]) .card-head .grip { top: 5px; background: var(--muted); }
+:where(html[data-look="lociya"]) .modal.sos .modal-sheet::before { display: none; }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nav-top { padding-bottom: 11px; background: var(--bg); }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nav-bottom { padding-top: 13px; background: var(--bg); }
+html[data-look="lociya"] :is(.fab, .searchbox, .mu-zoom, .schip, .pill, .btn, .go-btn, .tile-btn, .nbtn, .chip, .seg, .nb-field, .nav-banner, .nav-bar .ind, .recenter, .tag-grid button, .nt-voice, .zoom-auto, .anchors > *, .toast, .base-tile) { border-radius: 5px !important; }
+html[data-look="lociya"] :is(.fab.sos, .fab.locate) { border-radius: 50% !important; }
+html[data-look="lociya"] :is(.fab, .searchbox, .mu-zoom, .schip:not(.warn):not(.danger), .pill:not(.rec):not(.paused)) { border: 1.5px solid var(--fab-line); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+html[data-look="lociya"] .fab.sos { border: 2px solid #fff; box-shadow: 0 0 0 1.5px #8b1a1a, 0 1px 4px rgba(0, 0, 0, .4); }
+:where(html[data-look="lociya"]) .btn:not(.ghost):not(.textdanger), :where(html[data-look="lociya"]) .go-btn { box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 4px var(--mix1); }
+:where(html[data-look="lociya"]) .btn.danger { box-shadow: none !important; }
+:where(html[data-look="lociya"]) .btn.ghost, :where(html[data-look="lociya"]) .tile-btn:not(.on), :where(html[data-look="lociya"]) .nbtn:not(.rec):not(.end):not(.paused), :where(html[data-look="lociya"]) .tag-grid button:not(.on) { background: var(--bg); border: 1.5px solid var(--line); }
+html[data-look="lociya"] .btn.main { font-family: "PT Sans Caption", var(--font); font-size: 18px; }
+html[data-look="lociya"] .nbtn.end { border: 1.5px solid var(--ink); }
+:where(html[data-look="lociya"]) .card { border-radius: 4px; border: 1px solid var(--line); }
+:where(html[data-look="lociya"]) .card.wx-warn, :where(html[data-look="lociya"]) .card.wx-danger, :where(html[data-look="lociya"]) .warn-card, :where(html[data-look="lociya"]) .danger-card { border-color: currentColor; }
+:where(html[data-look="lociya"]) .subtabs { border-bottom: 1px solid var(--frame); }
+:where(html[data-look="lociya"]) .subtabs button[aria-selected="true"] { border-bottom-color: var(--north); }
+:where(html[data-look="lociya"]) .nav-bar button[aria-current="page"] .lbl { color: var(--accent); }
+html[data-look="lociya"] .nt-arrow { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='none' stroke='%23123a5e' stroke-width='2.4'/%3E%3Ccircle cx='50' cy='50' r='37' fill='none' stroke='%23123a5e' stroke-width='1'/%3E%3Cpath d='M50.0 13.0L50.0 3.0M56.4 13.6L58.2 3.7M62.7 15.2L66.1 5.8M68.5 18.0L73.5 9.3M73.8 21.7L80.2 14.0M78.3 26.2L86.0 19.8M82.0 31.5L90.7 26.5M84.8 37.3L94.2 33.9M86.4 43.6L96.3 41.8M87.0 50.0L97.0 50.0M86.4 56.4L96.3 58.2M84.8 62.7L94.2 66.1M82.0 68.5L90.7 73.5M78.3 73.8L86.0 80.2M73.8 78.3L80.2 86.0M68.5 82.0L73.5 90.7M62.7 84.8L66.1 94.2M56.4 86.4L58.2 96.3M50.0 87.0L50.0 97.0M43.6 86.4L41.8 96.3M37.3 84.8L33.9 94.2M31.5 82.0L26.5 90.7M26.2 78.3L19.8 86.0M21.7 73.8L14.0 80.2M18.0 68.5L9.3 73.5M15.2 62.7L5.8 66.1M13.6 56.4L3.7 58.2M13.0 50.0L3.0 50.0M13.6 43.6L3.7 41.8M15.2 37.3L5.8 33.9M18.0 31.5L9.3 26.5M21.7 26.2L14.0 19.8M26.2 21.7L19.8 14.0M31.5 18.0L26.5 9.3M37.3 15.2L33.9 5.8M43.6 13.6L41.8 3.7' stroke='%23123a5e' stroke-width='1.3' fill='none'/%3E%3Cpath d='M50.0 17.0L50.0 3.0M73.3 26.7L83.2 16.8M83.0 50.0L97.0 50.0M73.3 73.3L83.2 83.2M50.0 83.0L50.0 97.0M26.7 73.3L16.8 83.2M17.0 50.0L3.0 50.0M26.7 26.7L16.8 16.8' stroke='%23123a5e' stroke-width='2.6' fill='none'/%3E%3Cpath d='M50 -1 56 12H44Z' fill='%237a2878'/%3E%3C/svg%3E") center / contain no-repeat; border-radius: 50%; }
+html[data-theme="night"][data-look="lociya"] .nt-arrow { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='none' stroke='%23b9a673' stroke-width='2.4'/%3E%3Ccircle cx='50' cy='50' r='37' fill='none' stroke='%23b9a673' stroke-width='1'/%3E%3Cpath d='M50.0 13.0L50.0 3.0M56.4 13.6L58.2 3.7M62.7 15.2L66.1 5.8M68.5 18.0L73.5 9.3M73.8 21.7L80.2 14.0M78.3 26.2L86.0 19.8M82.0 31.5L90.7 26.5M84.8 37.3L94.2 33.9M86.4 43.6L96.3 41.8M87.0 50.0L97.0 50.0M86.4 56.4L96.3 58.2M84.8 62.7L94.2 66.1M82.0 68.5L90.7 73.5M78.3 73.8L86.0 80.2M73.8 78.3L80.2 86.0M68.5 82.0L73.5 90.7M62.7 84.8L66.1 94.2M56.4 86.4L58.2 96.3M50.0 87.0L50.0 97.0M43.6 86.4L41.8 96.3M37.3 84.8L33.9 94.2M31.5 82.0L26.5 90.7M26.2 78.3L19.8 86.0M21.7 73.8L14.0 80.2M18.0 68.5L9.3 73.5M15.2 62.7L5.8 66.1M13.6 56.4L3.7 58.2M13.0 50.0L3.0 50.0M13.6 43.6L3.7 41.8M15.2 37.3L5.8 33.9M18.0 31.5L9.3 26.5M21.7 26.2L14.0 19.8M26.2 21.7L19.8 14.0M31.5 18.0L26.5 9.3M37.3 15.2L33.9 5.8M43.6 13.6L41.8 3.7' stroke='%23b9a673' stroke-width='1.3' fill='none'/%3E%3Cpath d='M50.0 17.0L50.0 3.0M73.3 26.7L83.2 16.8M83.0 50.0L97.0 50.0M73.3 73.3L83.2 83.2M50.0 83.0L50.0 97.0M26.7 73.3L16.8 83.2M17.0 50.0L3.0 50.0M26.7 26.7L16.8 16.8' stroke='%23b9a673' stroke-width='2.6' fill='none'/%3E%3Cpath d='M50 -1 56 12H44Z' fill='%23d3a0dd'/%3E%3C/svg%3E"); }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nt-arrow { width: 60px; height: 60px; border-radius: 50%; }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nt-arrow svg { width: 34px; height: 34px; }
+:where(html[data-look="lociya"]) .nt-arrow svg { fill: var(--ink); }
+:where(html[data-look="lociya"]) .nt-arrow svg .half { fill: var(--north); }
+:where(html[data-look="lociya"]) .nb-field { background: var(--bg); border: 1px solid var(--frame); box-shadow: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--mix2); }
+:where(html[data-look="lociya"]) .nb-cap { font: italic 700 12.5px/1.1 "PT Serif", serif !important; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+:where(html[data-look="lociya"]) body[data-mode="nav"] .nb-field b { font-size: 24px; }
+:where(html[data-look="lociya"]) .nb-field.shallow { border-color: #e8590c; box-shadow: none; }
+:where(html[data-look="lociya"]) .nb-field.shallow .nb-cap { color: #fff; }
+:where(html[data-look="lociya"]) .coord { color: var(--ink); }
+:where(html[data-look="lociya"]) .list-row, :where(html[data-look="lociya"]) .track-row { border-bottom-style: solid; }
+:where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-top, .panel-head)::after, :where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-bottom, .fcard)::before { display: none; }
+:where(html[data-look="lociya"]) body:not([data-layout="compact"]) .fcard { padding-top: 0; }
+:where(html[data-look="lociya"]) body:not([data-layout="compact"]) .panel-head { border-bottom: 1px solid var(--frame); }
+:where(html[data-look="lociya"]) body:not([data-layout="compact"]) .nav-bar::before { top: 0; bottom: 0; left: auto; right: 0; width: 6px; height: auto; border-width: 0 1px; background: repeating-linear-gradient(0deg, var(--frame) 0 20px, var(--paper) 20px 40px); }
+:where(html[data-look="lociya"]) .btn.sos-call { box-shadow: none !important; border: 0; }
+html[data-look="rubka"] :is(.panel-head h1, .modal-head h2, h3, .nav-bar .lbl, .subtabs button, .nbtn, .nb-cap, .btn, .tile-btn span, .fab.compass span, .zoom-auto, .nt-voice, .pill, .go-btn) { font-family: var(--cond); font-weight: 700; }
+:where(html[data-look="rubka"]) .panel-head h1, :where(html[data-look="rubka"]) .modal-head h2 { text-transform: uppercase; letter-spacing: .07em; font-size: 23px; }
+:where(html[data-look="rubka"]) h3 { text-transform: uppercase; letter-spacing: .05em; font-size: 18px; }
+:where(html[data-look="rubka"]) .card-titles h2 { font-family: var(--cond); font-size: 24px; letter-spacing: .01em; }
+:where(html[data-look="rubka"]) .panel-head, :where(html[data-look="rubka"]) .subtabs, :where(html[data-look="rubka"]) .nav-bar, :where(html[data-look="rubka"]) .modal-head { background: var(--bezel); color: var(--on-bezel); }
+:where(html[data-look="rubka"]) .panel-head .icon-btn, :where(html[data-look="rubka"]) .modal-head .icon-btn { color: var(--on-bezel); }
+:where(html[data-look="rubka"]) .icon-btn:hover { background: transparent; }
+:where(html[data-look="rubka"]) .panel { padding-top: 0; }
+:where(html[data-look="rubka"]) .panel-head { padding-top: var(--safe-t); }
+:where(html[data-look="rubka"]) .subtabs { border-bottom: 0; }
+:where(html[data-look="rubka"]) .subtabs button { color: var(--bezel-muted); font-size: 16px; letter-spacing: .02em; text-transform: uppercase; }
+:where(html[data-look="rubka"]) .subtabs button[aria-selected="true"] { color: var(--on-bezel); border-bottom: 4px solid var(--led); }
+:where(html[data-look="rubka"]) .nav-bar { border-top: 0; }
+:where(html[data-look="rubka"]) .nav-bar > button { color: var(--bezel-muted); position: relative; }
+:where(html[data-look="rubka"]) .nav-bar .lbl { font-size: 13px; letter-spacing: .02em; text-transform: uppercase; }
+:where(html[data-look="rubka"]) .nav-bar button[aria-current="page"] { color: var(--on-bezel); }
+:where(html[data-look="rubka"]) .nav-bar button[aria-current="page"] .ind { background: transparent; color: var(--led); }
+:where(html[data-look="rubka"]) .nav-bar > button::before { content: ""; position: absolute; top: 0; left: 50%; width: 34px; margin-left: -17px; height: 4px; border-radius: 0 0 3px 3px; background: transparent; }
+:where(html[data-look="rubka"]) .nav-bar button[aria-current="page"]::before { background: var(--led); }
+html[data-look="rubka"] :is(.fab:not(.sos), .searchbox, .mu-zoom, .schip:not(.warn):not(.danger), .pill) { background: linear-gradient(var(--key-2), var(--key)) var(--key); color: var(--on-key); border: 1.5px solid var(--mix1); border-radius: 10px; box-shadow: 0 2px 5px rgba(0, 0, 0, .45); }
+:where(html[data-look="rubka"]) .search-btn, :where(html[data-look="rubka"]) .filter-btn, :where(html[data-look="rubka"]) .mu-zoom button { color: var(--on-key); }
+:where(html[data-look="rubka"]) .filter-btn { border-left-color: rgba(255, 255, 255, .28); }
+:where(html[data-look="rubka"]) .mu-zoom button + button { border-top-color: rgba(255, 255, 255, .28); }
+html[data-look="rubka"] .search-btn { color: var(--bezel-muted); }
+:where(html[data-look="rubka"]) .fab.locate { border-radius: 14px !important; }
+:where(html[data-look="rubka"]) .fab.locate[data-state="nofix"] { color: var(--on-key); }
+html[data-look="rubka"] .fab.locate[data-state="free"] { color: var(--led); border-color: var(--led); }
+html[data-look="rubka"] :is(.fab.locate[data-state="north"], .fab.locate[data-state="course"], .fab.locate[data-state="compass"], .fab.compass.on, .mu-zoom .zoom-auto.on, .nt-voice.on) { background: var(--led); color: #04120d; border-color: var(--led); }
+html[data-look="rubka"] .mu-zoom .zoom-auto { border-radius: 10px; font-size: 14px; }
+:where(html[data-look="rubka"]) .mu-zoom .zoom-auto:not(.on) { background: var(--key); color: var(--on-key); }
+:where(html[data-look="rubka"]) .fab.sos { border: 2px solid #fff; }
+html[data-look="rubka"] .fab.dark { color: #ffd43b; }
+html[data-look="rubka"] .rec-dot { background: var(--led); }
+html[data-look="rubka"] .track-pill.rec, html[data-look="rubka"] .nbtn.rec { background: linear-gradient(var(--key-2), var(--key)) var(--key); color: var(--on-key); border: 2px solid var(--led); }
+html[data-look="rubka"] .track-pill.rec .rec-dot { background: var(--led); }
+html[data-look="rubka"] #navTrack svg.i, html[data-look="rubka"] #navTrack.rec svg.i { color: var(--led); }
+:where(html[data-look="rubka"]) .btn { border-radius: 9px; letter-spacing: .02em; }
+:where(html[data-look="rubka"]) .btn:not(.ghost):not(.textdanger) { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .26); }
+html[data-look="rubka"] .btn.main { font-size: 21px; text-transform: uppercase; letter-spacing: .06em; }
+:where(html[data-look="rubka"]) .btn.ghost, :where(html[data-look="rubka"]) .tile-btn:not(.on) { background: var(--surface); box-shadow: inset 0 -3px 0 var(--surface-2); }
+:where(html[data-look="rubka"]) .tile-btn { border-radius: 9px; }
+html[data-look="rubka"] .tile-btn span { font-size: 13px; letter-spacing: 0; }
+:where(html[data-look="rubka"]) .chip, :where(html[data-look="rubka"]) .seg, :where(html[data-look="rubka"]) .tag-grid button, :where(html[data-look="rubka"]) .anchors > * { border-radius: 8px !important; }
+:where(html[data-look="rubka"]) .card { border-radius: 8px; }
+:where(html[data-look="rubka"]) .fcard, :where(html[data-look="rubka"]) .modal-sheet { border-radius: 12px 12px 0 0; border-top: 5px solid var(--bezel); }
+:where(html[data-look="rubka"]) .modal-head { border-radius: 0; }
+:where(html[data-look="rubka"]) .card-head .grip { background: var(--muted); }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nav-top, :where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nav-bottom { background: var(--bezel); color: var(--on-bezel); }
+html[data-look="rubka"] .nt-arrow, :where(html[data-look="rubka"]) .nb-field, :where(html[data-look="rubka"]) .nt-main { background: var(--digit-bg) !important; color: var(--digit); border-radius: 7px !important; box-shadow: inset 0 0 0 1.5px var(--lcd-line), inset 0 3px 6px rgba(0, 0, 0, .22); }
+:where(html[data-look="rubka"]) .nt-arrow svg { fill: var(--digit); }
+:where(html[data-look="rubka"]) .nt-arrow svg .half { fill: var(--mix2); }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nav-top { gap: 6px; padding-left: 8px; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nt-arrow { width: 58px; height: 58px; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nt-arrow svg { width: 42px; height: 42px; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nt-main { padding: 3px 8px 4px; margin-right: 50px; min-height: 58px; align-content: center; }
+html[data-look="rubka"] .nt-dist, html[data-look="rubka"] .nb-field b { font-family: var(--cond); letter-spacing: .01em; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nt-dist { font-size: 34px; line-height: 1; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nb-field b { font-size: 31px; line-height: 1; }
+:where(html[data-look="rubka"]) .nt-target, :where(html[data-look="rubka"]) .nb-cap, :where(html[data-look="rubka"]) .nb-unit { color: var(--mix3); }
+:where(html[data-look="rubka"]) body[data-mode="nav"] .nb-cap { font-size: 12px; letter-spacing: .05em; }
+:where(html[data-look="rubka"]) .nb-unit { font-family: var(--cond); font-size: 12px !important; letter-spacing: -.01em; }
+:where(html[data-look="rubka"]) .nt-gps { color: var(--on-bezel); }
+:where(html[data-look="rubka"]) .nt-voice { border-radius: 9px !important; }
+:where(html[data-look="rubka"]) .nt-voice:not(.on) { background: var(--key); color: var(--on-key); border-color: var(--led-off); }
+:where(html[data-look="rubka"]) .nbtn { background: linear-gradient(var(--key-2), var(--key)) var(--key); color: var(--on-key); border: 1.5px solid var(--led-off); border-radius: 9px !important; text-transform: uppercase; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nbtn { font-size: 13px; letter-spacing: .02em; }
+html[data-look="rubka"] .nbtn.end { background: var(--digit-bg); color: var(--digit); border-color: var(--digit-bg); }
+:where(html[data-look="rubka"]) .nb-field.shallow { background: #e8590c !important; color: #fff; }
+:where(html[data-look="rubka"]) .nb-field.shallow .nb-cap, :where(html[data-look="rubka"]) .nb-field.shallow .nb-unit { color: #fff; }
+:where(html[data-look="rubka"]) .nbtn { white-space: nowrap; }
+@media (max-width: 380px) {
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nbtn { font-size: 12.5px; letter-spacing: -.01em; padding-left: 2px; padding-right: 2px; }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nbtn.rec { text-transform: none; font-size: 13px; }
+}
+html[data-look="rubka"] .mark-pill svg.i { color: var(--led); }
+:where(html[data-look="rubka"]) .rail-extra button { color: var(--bezel-muted); }
+:where(html[data-look="rubka"]) body[data-mode="nav"]:not([data-layout="compact"]) .nt-main { background: transparent !important; box-shadow: none; color: var(--ink); }
+:where(html[data-look="rubka"]) body[data-mode="nav"]:not([data-layout="compact"]) .nt-dist { color: var(--ink); }
+:where(html[data-look="rubka"]) body[data-mode="nav"]:not([data-layout="compact"]) :is(.nt-target, .nt-gps) { color: var(--ink-2); }
+:where(html[data-look="rubka"]) .modal .subtabs { background: var(--bezel) !important; }

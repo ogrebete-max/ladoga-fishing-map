@@ -16,7 +16,9 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="vendor/MarkerCluster.css">
+  <script src="look.js?v=85"></script>
   <link rel="stylesheet" href="styles.css?v=85">
+  <link rel="stylesheet" href="looks.css?v=85">
 </head>
 <body data-layout="compact" data-mode="browse">
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -85,6 +87,7 @@
 <symbol id="i-dark-mode" viewBox="0 -960 960 960"><path d="M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q14 0 27.5 1t26.5 3q-41 29-65.5 75.5T444-660q0 90 63 153t153 63q55 0 101-24.5t75-65.5q2 13 3 26.5t1 27.5q0 150-105 255T480-120Z"/></symbol>
 <symbol id="i-volume-off" viewBox="0 -960 960 960"><path d="M160-600h140l180-160v560L300-360H160Z"/><path d="M636-544 804-376 844-416 676-584Z"/><path d="M676-376 844-544 804-584 636-416Z"/></symbol><symbol id="i-volume-up" viewBox="0 -960 960 960"><path d="M160-600h140l180-160v560L300-360H160Z"/><path d="M600-640q60 60 60 160t-60 160l-40-40q40-40 40-120t-40-120Z"/><path d="M680-760q120 120 120 280t-120 280l-40-40q100-100 100-240t-100-240Z"/></symbol>
 </svg>
+<script>applyLook(lookName());</script>
   <div id="map" aria-label="Карта южной Ладоги"></div>
 
   <!-- Controls over the map (browse, months, full screen) -->
@@ -179,7 +182,7 @@
 
   <!-- Navigation to a point -->
   <div class="nav-top" id="navTop" hidden>
-    <div class="nt-arrow" id="ntArrowBox"><svg class="i" id="ntArrow" viewBox="0 0 100 100"><path d="M50 6 82 90 50 71 18 90Z"/></svg></div>
+    <div class="nt-arrow" id="ntArrowBox"><svg class="i" id="ntArrow" viewBox="0 0 100 100"><path d="M50 6 82 90 50 71 18 90Z"/><path class="half" d="M50 6 82 90 50 71Z"/></svg></div>
     <div class="nt-main">
       <div class="nt-dist" id="ntDist">—</div>
       <div class="nt-line2" id="ntLine2">Ищу спутники…</div>
