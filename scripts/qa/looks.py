@@ -1,7 +1,7 @@
 """«Лоция», «Рубка» and the former look, day and night: contrast of the text, buttons one over another, words cut off,
 the rescue screens; pictures of every screen. No sound, no network but this PC.
 
-  python scripts/qa/looks.py --part 1..6 [--device phone|land|tablet|pc] [--engine webkit] [--shots DIR]     1–2 Лоция day/night, 3–4 Рубка, 5–6 the former one
+  python scripts/qa/looks.py --part 1..6 [--device phone|land|tablet|pc|danger] [--engine webkit] [--shots DIR]     1–2 Лоция day/night, 3–4 Рубка, 5–6 the former one
 """
 import argparse
 import datetime as dt
@@ -19,7 +19,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--site", default=str(pathlib.Path(__file__).resolve().parents[2] / "site"))
 ap.add_argument("--part", type=int, default=0)
 ap.add_argument("--shots", default="")
-ap.add_argument("--device", default="", choices=["", "phone", "land", "tablet", "pc"])
+ap.add_argument("--device", default="", choices=["", "phone", "land", "tablet", "pc", "danger"])
 ap.add_argument("--engine", default="chromium", choices=["chromium", "webkit"])  # webkit — the engine of Safari
 args = ap.parse_args()
 
@@ -106,6 +106,80 @@ def drive(page, n=14):
         page.evaluate("(i) => window.__fix(60.166 + i * 0.00005, 32.325 + i * 0.00002, 6, 5.5, 11)", i)
         page.clock.fast_forward(1000)
     settle(page)
+
+
+def fixes(page, start, heading, v, n, silent=False):
+    lat, lon = start
+    for _ in range(n):
+        lat, lon = page.evaluate("([a, h, d]) => { const p = destPoint({ lat: a[0], lon: a[1] }, h, d); return [p.lat, p.lon]; }", [[lat, lon], heading, v])
+        if not silent:
+            page.evaluate("([a, o, v, h]) => window.__fix(a, o, 6, v, v > 0.8 ? h : null)", [lat, lon, v, heading])
+        page.clock.run_for(1000)
+    settle(page)
+    return lat, lon
+
+
+SHOAL = """() => { for (const f of chartState.gridIndex.files) gridFile(f);
+  for (let la = 60.05; la < 60.45; la += 0.004) for (let lo = 31.5; lo < 32.6; lo += 0.008) { const g = gridDepth({ lat: la, lon: lo }); if (!(g > 2.5) || reedsAt({ lat: la, lon: lo })) continue;
+    for (const k of [0.002, 0.004]) for (const s of [1, -1]) { const h = gridDepth({ lat: la + s * k, lon: lo }); if (h != null && h >= 0 && h < 1.2) return [la, lo, s, k]; } } return null; }"""
+
+
+def danger(b, pw, look, night):
+    """What must be read in trouble: a shoal under the boat, the straight line over a shoal, no satellites, the ice."""
+    device = "iPhone 13"
+    tag = f"{look}_{'night' if night else 'day'}_danger"
+    ctx, page = page_on(b, pw, look, night, device)
+    page.wait_for_function("!!chartState.gridIndex", timeout=60000)
+    sh = None
+    for _ in range(30):
+        sh = page.evaluate(SHOAL)
+        if sh:
+            break
+        page.wait_for_timeout(400)
+    up = sh[2] > 0
+    start = (sh[0] - 0.002 * sh[2], sh[1])
+    fixes(page, start, 0 if up else 180, 0, 2)
+    page.evaluate("([a, o]) => startNav({ lat: a, lon: o, title: 'За мелью' }, { quiet: true, ask: false })", [sh[0] + 0.05 * sh[2], sh[1]])
+    fixes(page, start, 0 if up else 180, 0.3, 4)
+    look_at(page, tag, "straight")
+    top = page.evaluate("document.getElementById('navBanner').hidden ? '' : document.getElementById('navBanner').innerText")
+    check("мель" in top.lower(), f"{tag}: the banner of the straight line or the shoal is up", top)
+    at = fixes(page, start, 0 if up else 180, 7, 22)
+    for _ in range(40):
+        if page.evaluate("document.getElementById('nfDepthBox').classList.contains('shallow')"):
+            break
+        at = fixes(page, at, 0 if up else 180, 7, 2)
+    check(page.evaluate("document.getElementById('nfDepthBox').classList.contains('shallow')"), f"{tag}: the depth is orange over a shoal")
+    look_at(page, tag, "shoal")
+    fixes(page, at, 0 if up else 180, 7, 25, silent=True)
+    look_at(page, tag, "nogps")
+    fixes(page, at, 0 if up else 180, 7, 60, silent=True)
+    look_at(page, tag, "nogps_long")
+    ctx.close()
+    ctx, page = page_on(b, pw, look, night, device, day="2027-01-20")
+    ice = (60.10, 31.60)
+    fixes(page, ice, 0, 0, 3)
+    page.evaluate("showPage('today')")
+    settle(page)
+    look_at(page, tag, "ice_today")
+    page.evaluate("closeAll()")
+    settle(page)
+    page.evaluate("startNav({ lat: 60.13, lon: 31.60, title: 'Банка' }, { quiet: true, ask: false }); guardStart()")
+    fixes(page, ice, 0, 0, 35)
+    fixes(page, ice, 45, 0.4, 230)
+    check(page.evaluate("topLayer()?.key") == "guard-alarm", f"{tag}: the ice alarm is up", page.evaluate("topLayer()?.key"))
+    look_at(page, tag, "ice_alarm")
+    page.evaluate("closeTop()")
+    settle(page)
+    page.evaluate("openSos()")
+    settle(page)
+    look_at(page, tag, "ice_sos")
+    page.evaluate("document.querySelector('[data-act=ice-fall]').click()")
+    settle(page)
+    settle(page)
+    check("Провалился" in page.evaluate("document.getElementById('modalTitle').textContent"), f"{tag}: «Провалился под лёд» is up")
+    look_at(page, tag, "ice_fall")
+    ctx.close()
 
 
 def run(b, pw, look, night):
@@ -207,7 +281,7 @@ with sync_playwright() as pw:
     for n, (look, night) in enumerate((x, y) for x in ("lociya", "rubka", "plain") for y in (False, True)):
         if args.part in (0, n + 1):
             print(look, "night" if night else "day")
-            run(b, pw, look, night)
+            (danger if args.device == "danger" else run)(b, pw, look, night)
     b.close()
 print("ALL RIGHT" if not bad else f"{len(bad)} WRONG")
 sys.exit(1 if bad else 0)

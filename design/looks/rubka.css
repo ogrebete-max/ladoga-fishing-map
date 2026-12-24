@@ -36,10 +36,10 @@ body[data-mode="nav"][data-layout="compact"] .nav-top { gap: 6px; padding-left: 
 body[data-mode="nav"][data-layout="compact"] .nt-main { padding: 3px 8px 4px; margin-right: 50px; min-height: 58px; align-content: center; }
 html[data-look] .nt-dist, html[data-look] .nb-field b { font-family: var(--cond); letter-spacing: .01em; } body[data-mode="nav"][data-layout="compact"] .nt-dist { font-size: 34px; line-height: 1; } body[data-mode="nav"][data-layout="compact"] .nb-field b { font-size: 31px; line-height: 1; }
 .nt-target, .nb-cap, .nb-unit { color: color-mix(in srgb, var(--digit) 84%, var(--digit-bg)); } body[data-mode="nav"] .nb-cap { font-size: 12px; letter-spacing: .05em; } .nb-unit { font-family: var(--cond); font-size: 12px !important; letter-spacing: -.01em; }
-.nt-gps { color: var(--on-bezel); } .nt-voice { border-radius: 9px !important; } .nt-voice:not(.on) { background: var(--key); color: var(--on-key); border-color: var(--led-off); }
+.nt-gps { color: var(--on-bezel); } body[data-mode="nav"][data-layout="compact"] .nt-gps { background: var(--bezel); padding: 0 0 1px 4px; border-radius: 0 0 0 5px; } .nt-voice { border-radius: 9px !important; } .nt-voice:not(.on) { background: var(--key); color: var(--on-key); border-color: var(--led-off); }
 .nbtn { background: linear-gradient(var(--key-2), var(--key)) var(--key); color: var(--on-key); border: 1.5px solid var(--led-off); border-radius: 9px !important; text-transform: uppercase; } body[data-mode="nav"][data-layout="compact"] .nbtn { font-size: 13px; letter-spacing: .02em; }
 html[data-look] .nbtn.end { background: var(--digit-bg); color: var(--digit); border-color: var(--digit-bg); }
-.nb-field.shallow { background: #e8590c !important; color: #fff; } .nb-field.shallow .nb-cap, .nb-field.shallow .nb-unit { color: #fff; }
+.nb-field.shallow { background: #c2410c !important; color: #fff; } .nb-field.shallow .nb-cap, .nb-field.shallow .nb-unit { color: #fff; }
 .nbtn { white-space: nowrap; } @media (max-width: 380px) { body[data-mode="nav"][data-layout="compact"] .nbtn { font-size: 12.5px; letter-spacing: -.01em; padding-left: 2px; padding-right: 2px; } body[data-mode="nav"][data-layout="compact"] .nbtn.rec { text-transform: none; font-size: 13px; } }
 html[data-look] .mark-pill svg.i { color: var(--led); }
 .rail-extra button { color: var(--bezel-muted); }

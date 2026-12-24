@@ -85,8 +85,10 @@ html[data-theme="night"][data-look="lociya"] .nt-arrow { background-image: url("
 :where(html[data-look="lociya"]) .nb-field { background: var(--bg); border: 1px solid var(--frame); box-shadow: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--mix2); }
 :where(html[data-look="lociya"]) .nb-cap { font: italic 700 12.5px/1.1 "PT Serif", serif !important; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 :where(html[data-look="lociya"]) body[data-mode="nav"] .nb-field b { font-size: 24px; }
-:where(html[data-look="lociya"]) .nb-field.shallow { border-color: #e8590c; box-shadow: none; }
+:where(html[data-look="lociya"]) .nb-field.shallow { background: #c2410c; border-color: #c2410c; box-shadow: none; }
 :where(html[data-look="lociya"]) .nb-field.shallow .nb-cap { color: #fff; }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nb-field { padding-left: 7px; padding-right: 4px; }
+:where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nb-unit { letter-spacing: -.03em; }
 :where(html[data-look="lociya"]) .coord { color: var(--ink); }
 :where(html[data-look="lociya"]) .list-row, :where(html[data-look="lociya"]) .track-row { border-bottom-style: solid; }
 :where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-top, .panel-head)::after, :where(html[data-look="lociya"]) body:not([data-layout="compact"]) :is(.nav-bottom, .fcard)::before { display: none; }
@@ -156,12 +158,13 @@ html[data-look="rubka"] .nt-dist, html[data-look="rubka"] .nb-field b { font-fam
 :where(html[data-look="rubka"]) body[data-mode="nav"] .nb-cap { font-size: 12px; letter-spacing: .05em; }
 :where(html[data-look="rubka"]) .nb-unit { font-family: var(--cond); font-size: 12px !important; letter-spacing: -.01em; }
 :where(html[data-look="rubka"]) .nt-gps { color: var(--on-bezel); }
+:where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nt-gps { background: var(--bezel); padding: 0 0 1px 4px; border-radius: 0 0 0 5px; }
 :where(html[data-look="rubka"]) .nt-voice { border-radius: 9px !important; }
 :where(html[data-look="rubka"]) .nt-voice:not(.on) { background: var(--key); color: var(--on-key); border-color: var(--led-off); }
 :where(html[data-look="rubka"]) .nbtn { background: linear-gradient(var(--key-2), var(--key)) var(--key); color: var(--on-key); border: 1.5px solid var(--led-off); border-radius: 9px !important; text-transform: uppercase; }
 :where(html[data-look="rubka"]) body[data-mode="nav"][data-layout="compact"] .nbtn { font-size: 13px; letter-spacing: .02em; }
 html[data-look="rubka"] .nbtn.end { background: var(--digit-bg); color: var(--digit); border-color: var(--digit-bg); }
-:where(html[data-look="rubka"]) .nb-field.shallow { background: #e8590c !important; color: #fff; }
+:where(html[data-look="rubka"]) .nb-field.shallow { background: #c2410c !important; color: #fff; }
 :where(html[data-look="rubka"]) .nb-field.shallow .nb-cap, :where(html[data-look="rubka"]) .nb-field.shallow .nb-unit { color: #fff; }
 :where(html[data-look="rubka"]) .nbtn { white-space: nowrap; }
 @media (max-width: 380px) {

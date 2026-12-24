@@ -38,7 +38,8 @@ body[data-mode="nav"][data-layout="compact"] .nt-arrow { width: 60px; height: 60
 .nb-field { background: var(--bg); border: 1px solid var(--frame); box-shadow: inset 0 0 0 2px var(--bg), inset 0 0 0 3px color-mix(in srgb, var(--frame) 35%, transparent); }
 .nb-cap { font: italic 700 12.5px/1.1 "PT Serif", serif !important; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 body[data-mode="nav"] .nb-field b { font-size: 24px; }
-.nb-field.shallow { border-color: #e8590c; box-shadow: none; } .nb-field.shallow .nb-cap { color: #fff; }
+.nb-field.shallow { background: #c2410c; border-color: #c2410c; box-shadow: none; } .nb-field.shallow .nb-cap { color: #fff; }
+body[data-mode="nav"][data-layout="compact"] .nb-field { padding-left: 7px; padding-right: 4px; } body[data-mode="nav"][data-layout="compact"] .nb-unit { letter-spacing: -.03em; }
 .coord { color: var(--ink); }
 .list-row, .track-row { border-bottom-style: solid; }
 /* the frame on wide screens: along the edge of the map, not across the instruments */

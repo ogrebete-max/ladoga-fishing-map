@@ -247,9 +247,11 @@ function refreshPage(page) {
   if (s?.kind !== 'page' || (page && s.page !== page)) return;
   const b = $('#pageBody'), top = b.scrollTop;
   const focusId = document.activeElement?.id;
-  const name = (d) => d.querySelector('summary')?.textContent, was = new Map([...b.querySelectorAll('details')].map((d) => [name(d), d.open]));
+  // What was unfolded stays so. The same words («Подробнее») repeat down a page: the first, the second… of them.
+  const folds = () => { const n = {}; return [...b.querySelectorAll('details')].map((d) => { const t = d.querySelector('summary')?.textContent || ''; n[t] = (n[t] || 0) + 1; return [`${n[t]} ${t}`, d]; }); };
+  const was = new Map(folds().map(([k, d]) => [k, d.open]));
   b.innerHTML = pageHtml(s);
-  b.querySelectorAll('details').forEach((d) => { if (was.has(name(d))) d.open = was.get(name(d)); }); // what was unfolded stays so
+  folds().forEach(([k, d]) => { if (was.has(k)) d.open = was.get(k); });
   b.scrollTop = top;
   if (focusId) document.getElementById(focusId)?.focus?.({ preventScroll: true });
   if (s.page === 'me' && s.sub === 'offline') storageLine();
@@ -622,7 +624,7 @@ document.addEventListener('gesturestart', (e) => { if (!map.getContainer().conta
 document.addEventListener('keydown', (e) => {
   const field = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
   // Enter: the first thing found; «Сохранить» of a sheet with one line to fill in.
-  if (e.code === 'Enter' && field?.matches('input[type="search"], input[type="text"]') && field.closest('#modal')) {
+  if ((e.key === 'Enter' || e.code === 'Enter') && !e.isComposing && field?.matches('input[type="search"], input[type="text"]') && field.closest('#modal')) {
     const go = field.id === 'searchInput' ? $('#searchResults [data-search]') : $('#modalFoot .btn:not(.ghost):not(.danger)');
     if (go && field.value) { e.preventDefault(); go.click(); }
     return;

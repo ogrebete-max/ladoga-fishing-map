@@ -1,7 +1,7 @@
 """Search and coordinates, the names of the menu, folded pages, the «Метка» button (testers of 24.12.2026).
 No sound, no network but this PC.
 
-  python scripts/qa/find.py [--part 1..6] [--shots DIR]
+  python scripts/qa/find.py [--part 1..7] [--shots DIR]
 """
 import argparse
 import datetime as dt
@@ -122,7 +122,7 @@ def part1(b, pw):
     inp.fill("60°06.300′ N 32°18.960′ E")
     settle(page)
     shot(page, "search_coord")
-    inp.press("Enter")
+    page.evaluate("document.getElementById('searchInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: '', bubbles: true, cancelable: true }))")  # a phone keyboard gives no code
     settle(page)
     check("Новая точка" in page.locator("#modalTitle").inner_text(), "Enter on coordinates → «Новая точка»", page.locator("#modalTitle").inner_text())
     check("60°06.300" in page.locator("#modalBody").inner_text().replace(",", "."), "with those very coordinates", page.locator("#modalBody").inner_text()[:80])
@@ -163,6 +163,25 @@ def part2(b, pw, day="2027-07-10"):
             h = page.locator("#pageBody").evaluate("(e) => Math.round(e.scrollHeight / e.clientHeight * 10) / 10")
             print(f"        {h} screens")
             shot(page, f"{day[5:7]}_{pg}_{sub}")
+            if sub == "fish":  # the last «Подробнее» unfolded, the page redrawn by the weather: that one only
+                n = page.evaluate("[...document.querySelectorAll('#pageBody details')].filter((d) => d.open).length")
+                page.evaluate("(() => { const q = [...document.querySelectorAll('#pageBody .card:not(details) > details')]; q[q.length - 1].open = true; refreshPage('guide'); })()")
+                op = page.evaluate("[...document.querySelectorAll('#pageBody details')].filter((d) => d.open).length")
+                check(op == n + 1, "one unfolded «Подробнее» stays the only one", [n, op])
+            if sub == "places":
+                page.locator('#pageBody [data-act="where-open"]').click()
+                settle(page)
+                check(page.evaluate("topLayer()?.key") == "where" and page.locator("#modalBody .where-row").count() > 3, "«Куда плыть?» in «Районы» opens the near places", page.locator("#modalBody .where-row").count())
+                page.evaluate("closeTop()")
+                settle(page)
+                page.evaluate("openSearch()")
+                settle(page)
+                page.locator('#searchResults [data-act="where-open"]').click()
+                settle(page)
+                check(page.evaluate("topLayer()?.key") == "where" and page.locator("#modalBody .where-row").count() > 3, "and in the search too", page.evaluate("topLayer()?.key"))
+                shot(page, f"{day[5:7]}_where")
+                page.evaluate("closeTop()")
+                settle(page)
             if pg == "rules":
                 page.locator('[data-anchor="r-boat"]').click()
                 settle(page)
@@ -272,9 +291,29 @@ def part6(b, pw):
         ctx.close()
 
 
+def part7(b, pw):
+    print("«Скопировать ссылку» on an iPhone: the bare address; where copying is forbidden — a field with the text chosen")
+    ctx, page = page_on(b, pw, "2027-07-10", "iPhone 13")
+    page.evaluate("""() => { window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__clip = t; } } }); }""")
+    page.evaluate("showPage('me', 'more')")
+    settle(page)
+    page.evaluate("[...document.querySelectorAll('#pageBody details.fold')].forEach((d) => { d.open = true; })")
+    page.locator('#pageBody [data-act="copy-link"]').first.click()
+    settle(page)
+    check(page.evaluate("window.__clip") == BASE, "only the address goes to the clipboard", page.evaluate("window.__clip"))
+    page.evaluate("""() => { navigator.clipboard.writeText = async () => { throw new Error('no'); }; document.execCommand = () => false; }""")
+    page.locator('#pageBody [data-act="copy-link"]').first.click()
+    settle(page)
+    page.clock.run_for(500)
+    got = page.evaluate("(() => { const e = document.getElementById('copyField'); return e && [e.value, e.selectionEnd - e.selectionStart === e.value.length]; })()")
+    check(got == [BASE, True], "forbidden: the address in a field, already chosen", got)
+    shot(page, "copy_by_hand")
+    ctx.close()
+
+
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch()
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7)):
         if args.part in (0, n):
             f(b, pw)
     b.close()
