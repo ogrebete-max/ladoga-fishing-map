@@ -73,6 +73,10 @@ function iceNotice() {
 // ice data cannot tell (the lake is «вода» while people walk on the shore ice), so: the navigation is closed, nothing
 // faster than 10 km/h lately, and — where the phone has the sensor — steps.
 function onFootNow() {
+  // In April boats go again: «closed» is believed only by the news of these days. By a copy a month old a boat at 6 km/h,
+  // the sensor not allowed, was a walker — not a word about the shoals (26.12.2026).
+  const m = new Date().getMonth() + 1, fresh = Date.now() - Date.parse(state.fresh?.generated || '') < 4 * 86400000;
+  if (![11, 12, 1, 2, 3].includes(m) && !(m === 4 && fresh)) return false;
   if (!iceMonthNow() || !navigationState().closed) return false;
   const now = Date.now(), steps = now - lost.stepT < 180000;
   if (now - lost.fastT < (steps ? 120000 : 600000)) return false;

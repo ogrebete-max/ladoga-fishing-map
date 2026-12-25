@@ -193,10 +193,10 @@ def part3(b, pw):
     for name in ("silence", "tower"):
         ctx, page, tick = silent(b, pw, "2027-07-10T10:00:00")
         page.evaluate("closeAll(); __fix(60.36, 32.05, 8); startNav({ lat: 60.45, lon: 32.2, title: 'Банка' }, { quiet: true, ask: false })")
-        tick(100)
-        check("GPS молчит" in page.evaluate(TOP) and "сигнала" not in page.evaluate(SAID), f"{name}: 100 s, the yellow line without a voice", [page.evaluate(TOP), page.evaluate(SAID)])
+        tick(75)
+        check("GPS молчит" in page.evaluate(TOP) and "сигнала" not in page.evaluate(SAID), f"{name}: 75 s, the yellow line without a voice", [page.evaluate(TOP), page.evaluate(SAID)])
         if name == "silence":
-            tick(85)
+            tick(25)  # a minute and a half on the water, not three: at 29 km/h it was 1,4 km without a word (26.12.2026)
         else:
             page.evaluate("__fix(60.375, 32.06, 300)")  # 1.7 km off by the towers: it goes
             tick(3)

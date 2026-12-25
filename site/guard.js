@@ -72,7 +72,9 @@ class DriftWatch {
     // of the leap: the pieces before and after belong to it too.
     // The phone was locked, or no satellites, for more than a minute: at the pace of a floe this is a question to the person,
     // not a leap to be taken out without a word — half a kilometre was (25.12.2026).
-    if (dt > 60 && m.d > Math.max(25, this.r / 2) && m.d / dt < 2.5 && !this.leaps.length && !this.walk) {
+    // (A leap before the silence does not excuse it, if the place is not back: 300 m of drift were «0 м» (26.12.2026).)
+    const jumpy = this.leaps.length && (this.shaky || !this.home || metres(this.home, p).d < Math.max(150, 2 * this.r));
+    if (dt > 60 && m.d > Math.max(25, this.r / 2) && m.d / dt < 2.5 && !jumpy && !this.walk) {
       if (!this.home) this.home = { lat: this.anchor.lat, lon: this.anchor.lon, t: p.t };
       this.gap = { min: Math.max(1, Math.round(dt / 60)), n: 0 };
       this.bins = []; this.mean = null; this.tail = false;
@@ -243,7 +245,7 @@ function guardWas(me) {
   guard.was = null;
   if (d <= guard.r + me.acc) { Object.assign(guard.w.anchor, a); guard.w.mean = null; return; }
   // Faster than any floe: they drove. This is the new place, or the shore — then there is nothing to watch.
-  if (d > min * 90 + 100) { if (depthAt(me)) toast('Сторож: запоминаю новое место'); else guardStop(); return; }
+  if (d > min * 90 + 100) { if (byLake(me)) toast('Сторож: запоминаю новое место'); else guardStop(); return; }
   Object.assign(guard.w.anchor, a); guard.w.mean = null; guard.w.d = d; guard.w.asked = true; guard.w.gapD = d;
   guardAsk(`Программа была закрыта ${min} мин. За это время место сдвинулось на`);
   logEvent('guard_was', { d: Math.round(d), min });
@@ -265,7 +267,7 @@ function guardStop() {
 const guardSensor = () => isIceMonth(new Date().getMonth() + 1) && Date.now() - lost.motionT < 5000;
 function guardOnFix(me) {
   guardAuto(me);
-  if (!guard.on || me.acc > 35) return;
+  if (!guard.on || me.acc > 35 || me.est || Date.now() - me.t > 15000) return;
   guard.seenT = Date.now();
   const ev = guard.w.fix({ lat: me.lat, lon: me.lon, acc: me.acc, kmh: geo.sog == null ? null : geo.sog * 3.6, t: me.t }, lost.steps, guardSensor(), !isIceMonth(new Date().getMonth() + 1));
   if (ev === 'anchor' && guard.was) guardWas(me);
@@ -287,7 +289,7 @@ function guardAuto(me) {
   if (!s || distM(s, me) > 20 || (geo.sog || 0) * 3.6 > 2.5) { guard.still = { lat: me.lat, lon: me.lon, t: Date.now() }; return; }
   if (Date.now() - s.t < 180000) return;
   guard.still = null;
-  if (depthAt(me)) guardStart({ auto: true });
+  if (byLake(me)) guardStart({ auto: true });
 }
 const guardText = () => {
   const w = guard.w;

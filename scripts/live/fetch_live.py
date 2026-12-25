@@ -1293,6 +1293,28 @@ def volgobalt_pick_decade(vb, today):
             "decade_to": vb["decades"][idx][1], "posts": posts, "depths": depths}
 
 
+GREALM_OFFSET = -0.53  # November 2026: Сясьские Рядки (Волго-Балт) against the satellite series, three decades
+
+
+def grealm_offset(g, vb, was):
+    """What to add to «satellite level − its mean of 1993–2020» to count from the zero of the charts (5,10 m БС). The mean
+    of those years is half a metre lower than the charts' zero: taken for it when the consultation lapsed (15.12.2026),
+    every depth was shown 0,5 m too deep (found 26.12.2026). Measured on the decades both sources know, kept afterwards."""
+    was = was if isinstance(was, dict) and isinstance(was.get("m"), (int, float)) else {"m": GREALM_OFFSET, "n": 0}
+    try:
+        post = next(p for p in vb["posts"] if p.get("id") == "syasskie_ryadki")
+        ds = []
+        for (a, b), bs in zip(vb["decades"], post["values_bs_m"]):
+            a, b = parse_dt(a).date(), parse_dt(b).date()
+            hs = [r[1] for r in g["series"] if a <= dt.date.fromisoformat(r[0]) <= b]
+            ds += [bs - CHART_DATUM_BS_M - (h - g["longterm_mean_m"]) for h in hs]
+        off = sum(ds) / len(ds)
+    except (KeyError, TypeError, ValueError, AttributeError, StopIteration, ZeroDivisionError, IndexError):
+        return was
+    # A wind surge at the post or a wild satellite value must not turn the depths over.
+    return {"m": round(off, 2), "n": len(ds), "period": vb.get("period")} if -0.9 <= off <= -0.1 else was
+
+
 def volgobalt_depth_correction(vb, today):
     """level − 5.10 m БС at Сясьские Рядки (or Свирица) for the current decade; None if the consultation is
     older than two weeks after its month."""
@@ -1903,9 +1925,11 @@ def run(out_dir, now=None, http=None, force=False, only=None, budget=110.0, log=
     g = lv.get("grealm")
     dc_g = None
     if g and g.get("depth_correction_m") is not None:
-        dc_g = {"m": g["depth_correction_m"], "source": "grealm", "from": "G-REALM",
-                "note": f"спутниковый уровень минус средний за {g.get('norm_period', '1993–2020')}; глубины карт — "
-                        "от среднего многолетнего уровня", "date": g.get("date")}
+        off = grealm_offset(g, lv.get("volgobalt"), lv.get("grealm_offset") or state.get("grealm_offset"))
+        lv["grealm_offset"] = state["grealm_offset"] = off
+        dc_g = {"m": round(g["depth_correction_m"] + off["m"], 2), "source": "grealm", "from": "Спутник (G-REALM)",
+                "note": f"спутниковый уровень, приведённый к нулю карт {CHART_DATUM_BS_M:.2f} м БС".replace(".", ",", 1)
+                        + (" по постам Волго-Балта" if off.get("n") else ""), "date": g.get("date")}
     try:
         dc_v = volgobalt_depth_correction(lv.get("volgobalt"), now.date())
     except (KeyError, TypeError, ValueError):

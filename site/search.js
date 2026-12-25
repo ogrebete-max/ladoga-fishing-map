@@ -10,11 +10,23 @@ function parseCoords(text) {
   let s = String(text || '').trim();
   if (/^(https?:|geo:|yandexnavi:)/i.test(s) || /@-?\d+\.\d+,/.test(s)) {
     try { s = decodeURIComponent(s); } catch { /* as it is */ }
-    const ll = s.match(/[?&](?:ll|pt|whatshere\[point\])=(-?\d+\.\d+),(-?\d+\.\d+)/); // Yandex: longitude first
+    // The pin first, the middle of the map («ll=», «@») only without one: it was up to 15 km off (26.12.2026).
+    const pin = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/); // Google, a place
+    if (pin) return coordPair(+pin[1], +pin[2], true);
+    const apple = s.match(/apple\.com.*?[?&](?:coordinate|ll|q|daddr)=(-?\d+\.\d+),(-?\d+\.\d+)/i) || s.match(/[?&]mlat=(-?\d+\.\d+)&mlon=(-?\d+\.\d+)/i); // latitude first
+    if (apple) return coordPair(+apple[1], +apple[2], true);
+    const gis = s.match(/2gis\.[a-z]+\/.*?\/(-?\d+\.\d+),(-?\d+\.\d+)/i); // longitude first
+    if (gis) return coordPair(+gis[2], +gis[1], true);
+    const ll = s.match(/[?&](?:whatshere\[point\]|pt)=(-?\d+\.\d+),(-?\d+\.\d+)/) || (!/[?&](?:text|q|query|destination)=\s*-?\d+\.\d+/.test(s) && s.match(/[?&]ll=(-?\d+\.\d+),(-?\d+\.\d+)/)); // Yandex: longitude first
     if (ll) return coordPair(+ll[2], +ll[1], true);
+    const typed = /yandex/i.test(s) && s.match(/[?&]text=\s*(-?\d+\.\d+)[,\s+]+(-?\d+\.\d+)/); // …but in its search the latitude is
+    if (typed) return coordPair(+typed[1], +typed[2], false);
     const g = s.match(/(?:@|geo:|[?&](?:q|query|destination|pin)=|#(?:pt=)?(?:[\d.]+\/)?)(-?\d+\.\d+)[,/](-?\d+\.\d+)/);
     return g ? coordPair(+g[1], +g[2], true) : null;
   }
+  // Our own «Скопировать»: «N 60°07.446′ E 32°14.254′ (60.12410, 32.23756), примерно, ±40 м».
+  const own = s.match(/^N\s*\d+°[^(]*\((-?\d+\.\d+),\s*(-?\d+\.\d+)\)/i) || s.match(/N\s*\d+°[\d.]+′\s*E\s*\d+°[\d.]+′\s*\((-?\d+\.\d+),\s*(-?\d+\.\d+)\)/i);
+  if (own) return coordPair(+own[1], +own[2], true);
   s = s.toLowerCase().replace(/[−–—]/g, ' ').replace(/ё/g, 'е')
     .replace(/(широта|шир\.?|lat(itude)?)\s*[:=]?/g, ' n ').replace(/(долгота|долг\.?|lon(gitude|g)?)\s*[:=]?/g, ' e ')
     .replace(/с\.?\s*ш\.?/g, ' n ').replace(/в\.?\s*д\.?/g, ' e ')

@@ -155,6 +155,10 @@ with sync_playwright() as pw:
         page.evaluate("""(pts) => { const out = []; let t = Date.now() - 3600000; for (let i = 1; i < pts.length; i++) { const a = { lat: pts[i - 1][0], lon: pts[i - 1][1] }, b = { lat: pts[i][0], lon: pts[i][1] }; const L = distM(a, b), h = bearing(a, b);
           for (let d = 0; d < L; d += 6) { const p = destPoint(a, h, d); out.push([p.lat, p.lon, t, 5, 6]); t += 1000; } }
           startRetrace({ id: 'q', name: 'проба', start: Date.now() - 3600000, segs: [out] }, {}); }""", pts)
+        # Two lines 25 m apart: open water between them or a crack, reeds — the person is asked (26.12.2026).
+        check(page.evaluate("topLayer()?.key") == "home-way", "the way there and back side by side: it asks which one to lead by", page.evaluate("topLayer()?.key"))
+        page.evaluate("document.querySelector('[data-act=home-whole]').click()")
+        page.clock.run_for(500)
         rows = drive(page, pts[::-1], speed=12)
         early = [r for r in rows if r["arrived"] and (r["left"] or 0) > 100]
         check(not early, "no «Вы на месте» with the way still ahead", early[:1])

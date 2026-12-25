@@ -114,13 +114,17 @@ function closeTop() {
   if (!top) return;
   if (!top.attached) { popLayer(); syncChrome(); return; }
   if (Date.now() - ui.backPending < 500) return; // a double tap must not close two things
-  ui.backPending = Date.now();
+  ui.backPending = Date.now(); ui.going = 1;
   history.back();
 }
 function closeLayers(n) {
   while (n > 0 && ui.stack.length && !topLayer().attached) { popLayer(); n -= 1; }
   const attached = ui.stack.slice(Math.max(0, ui.stack.length - n)).filter((l) => l.attached).length;
-  if (attached) { ui.backPending = Date.now(); history.go(-attached); }
+  // Asked twice before the browser has stepped back: the same windows were counted again, and two steps led out of the
+  // program — in the middle of the navigation (26.12.2026).
+  const going = ui.backPending && Date.now() - ui.backPending < 500 ? ui.going || 1 : 0;
+  if (attached && attached <= going) return;
+  if (attached) { ui.backPending = Date.now(); ui.going = attached; history.go(going - attached); }
   else { ui.endingNav = false; ui.closingAll = false; syncChrome(); }
 }
 // «Карта» in the bar: everything over the map closes, except the navigation.
@@ -151,7 +155,7 @@ function armRoot() {
 }
 window.addEventListener('pointerup', armRoot, true);
 window.addEventListener('popstate', (e) => {
-  ui.backPending = 0;
+  ui.backPending = 0; ui.going = 0;
   // Back wakes the screen first — unless this Back closed the sheet where «Погасить экран» was tapped.
   const darkAfter = typeof saverAfterBack === 'function' && saverAfterBack();
   if (!darkAfter && typeof saver !== 'undefined' && saver.on) hideSaver();
@@ -803,7 +807,8 @@ async function boot() {
     const p = { lat: +m[1], lon: +m[2] };
     let best = -1, bd = Infinity;
     state.M.forEach((x, i) => { const d = distM(p, x); if (d < bd) { bd = d; best = i; } });
-    if (best >= 0 && bd < 60) { map.setView([state.M[best].lat, state.M[best].lon], 14, { animate: false }); openPoint(best, { detached: true }); }
+    // This very point; one 60 m from it is another place.
+    if (best >= 0 && bd < 3) { map.setView([state.M[best].lat, state.M[best].lon], 14, { animate: false }); openPoint(best, { detached: true }); }
     else {
       map.setView([p.lat, p.lon], 14, { animate: false });
       state.linkPoint = { id: 'link', lat: p.lat, lon: p.lon, name: 'Точка по ссылке', link: true, tag: 'other' };

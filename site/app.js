@@ -817,11 +817,11 @@ async function loadChartIsobaths() {
 /* ---------- shallow places the model smooths: a rock on a bank, a small shoal, a narrow shallow band ----------
    The owner's check of 25.09.2026 (research/depth_check.md): between the chart soundings the model is usually right
    to 0,3 m, but a single rock or a small shoal can vanish in it (the 1,2 m rock of the Северная Торпакова bank came
-   out 6,7 m). data/depth_dangers.json keeps ~900 such places — chart soundings over dangers, soundings the model
+   out 6,7 m). data/depth_dangers.json keeps ~800 such places — chart soundings over dangers, soundings the model
    smoothed, shoals of the anglers' Garmin maps checked against the charts — and the depth anywhere is the smaller
    of the model and a danger within DANGER_R metres. */
 const DANGER_R = 40;
-const dangers = { cells: null, loading: null };
+const dangers = { cells: null, rocks: null, loading: null };
 function loadDepthDangers() {
   const url = state.ctx.depth?.dangers;
   if (!url || dangers.loading) return dangers.loading;
@@ -833,6 +833,7 @@ function loadDepthDangers() {
       cells.get(k).push({ lat, lon, depth, src });
     }
     dangers.cells = cells;
+    dangers.rocks = (j?.rocks || []).map(([lat, lon]) => ({ lat, lon })); // marked on the chart without a depth: hazards() in geo.js
   }).catch(() => { dangers.loading = null; });
   return dangers.loading;
 }
@@ -927,9 +928,7 @@ const levelByHand = () => Number.isFinite(state.settings.levelHand) && Date.now(
 function levelNow() {
   // «Уровень воды» set by hand (Слои → Глубины): a surge after a storm, a level gauge of one's own, «what if».
   if (levelByHand()) return state.settings.levelHand;
-  const c = state.live?.level?.depth_correction?.m;
-  if (Number.isFinite(+c) && Math.abs(c) < 3) return +c;
-  return +(chartState.gridIndex?.level_2026_correction_m ?? -0.9);
+  return levelAuto();
 }
 // Where that figure comes from, for the small print: «Волго-Балт, Сясьские Рядки, 22.09» or «оценка на 2026 год».
 function levelSourceText() {
@@ -938,12 +937,19 @@ function levelSourceText() {
 }
 function levelAuto() {
   const c = state.live?.level?.depth_correction?.m;
-  if (Number.isFinite(+c) && Math.abs(c) < 3) return +c;
+  if (c != null && Number.isFinite(+c) && Math.abs(c) < 3) return Math.round((+c + levelAged()) * 100) / 100; // an empty one is not «0»
   return +(chartState.gridIndex?.level_2026_correction_m ?? -0.9);
+}
+// A figure kept in the phone from long ago: the lake falls by 0,4 m from June to November, and without the internet the
+// shoals were shown as in June (26.12.2026). By the usual course of the year, and only downwards.
+function levelAged() {
+  const lv = state.live?.level, c = lv?.depth_correction, t = Date.parse(c?.valid_to || c?.date || ''), n = lv?.grealm?.month_norms_m;
+  if (!(Date.now() - t > 20 * 86400000) || !(n?.length === 12)) return 0;
+  return Math.max(-0.6, Math.min(0, n[new Date().getMonth()] - n[new Date(t).getMonth()])) || 0;
 }
 function levelAutoText() {
   const c = state.live?.level?.depth_correction;
-  if (c && Number.isFinite(+c.m)) return `${c.from || 'сводка'}${c.date ? `, ${fmtDate(String(c.date).slice(0, 10))}` : ''}`;
+  if (c && c.m != null && Number.isFinite(+c.m)) return `${c.from || 'сводка'}${c.date ? `, ${fmtDate(String(c.date).slice(0, 10))}` : ''}`;
   return 'оценка на 2026 год';
 }
 const fmtM = (v, digits = 1) => String(Math.round(v * 10 ** digits) / 10 ** digits).replace('.', ',');
@@ -954,6 +960,8 @@ function depthNowText(dep) {
   if (dep.value != null) return `≈ ${fmtM(Math.max(0, dep.value + lv))} м сейчас (по карте ${fmtM(dep.value)})`;
   return `${fmtM(Math.max(0, dep.min + lv), 0)}–${fmtM(Math.max(0, dep.max + lv), 0)} м сейчас (по карте ${dep.min}–${dep.max})`;
 }
+// On the lake or by its very edge: where the grid has nothing (reeds, a strip along the shore) the water beside counts.
+const byLake = (p) => !!depthAt(p) || [0, 90, 180, 270].some((b) => [120, 300].some((d) => gridDepth(destPoint(p, b, d)) != null));
 // Depth at a place: the digitised grid if the place is on it, else the chart isobaths: on a line → "≈ 5 м";
 // between two → "5–10 м". null off the charts.
 function depthAt(p) {
@@ -964,24 +972,41 @@ function depthAt(p) {
     const v = gd < 10 ? Math.round(gd * 10) / 10 : Math.round(gd);
     return { text: `≈ ${String(v).replace('.', ',')} м`, min: v, max: v, value: v, model: true, danger: shoal != null && shoal <= gd };
   }
+  // The lines of the small-scale charts are for places without a grid. Inside one «nothing» is the shore, the reeds or a
+  // shoal by it, and the nearest line — up to 2,5 km away — said «около 5 м» where the chart has 0,8 m (26.12.2026).
+  if (gridKnown(p)) return null;
   const lines = chartState.isoLines;
   if (!lines) return null;
   const pad = 0.03;
-  const best = new Map();
+  const best = new Map(), at = new Map();
   for (const l of lines) {
     if (p.lat < l.s - pad || p.lat > l.n + pad || p.lon < l.w - pad * 2 || p.lon > l.e + pad * 2) continue;
-    let d = Infinity;
-    for (let i = 0; i < l.pts.length - 1; i++) d = Math.min(d, distToSegmentM(p, l.pts[i], l.pts[i + 1]));
-    if (d < (best.get(l.depth) ?? Infinity)) best.set(l.depth, d);
+    let d = Infinity, k = 0;
+    for (let i = 0; i < l.pts.length - 1; i++) { const di = distToSegmentM(p, l.pts[i], l.pts[i + 1]); if (di < d) { d = di; k = i; } }
+    if (d < (best.get(l.depth) ?? Infinity)) { best.set(l.depth, d); at.set(l.depth, { l, k }); }
   }
   const near = [...best.entries()].filter(([, d]) => d < 2500).sort((a, b) => a[1] - b[1]);
   if (!near.length) return null;
   const [d1, a] = near[0];
   if (a < 80) return { text: `≈ ${d1} м`, min: d1, max: d1, value: d1 };
   const other = near.find(([dep]) => dep !== d1);
-  if (!other) return { text: `около ${d1} м`, min: d1, max: d1, value: d1 };
+  // One line near, and not on it: deeper than it or shallower is not known.
+  if (!other) return null;
   const lo = Math.min(d1, other[0]), hi = Math.max(d1, other[0]);
+  // Beyond the shallower line, towards the shore: it was «2–5 м» over 0,6 m (26.12.2026). The deeper line is farther
+  // from here than from the nearest point of the shallower one.
+  if (d1 === lo) {
+    const { l, k } = at.get(lo), q = nearestOnSegment(p, l.pts[k], l.pts[k + 1]);
+    let g = Infinity;
+    for (const m of lines) if (m.depth === hi) for (let i = 0; i < m.pts.length - 1; i++) g = Math.min(g, distToSegmentM(q, m.pts[i], m.pts[i + 1]));
+    if (other[1] > g) return { text: `меньше ${lo} м`, min: 0, max: lo, value: null };
+  }
   return { text: `${lo}–${hi} м`, min: lo, max: hi, value: null };
+}
+function nearestOnSegment(p, a, b) {
+  const k = Math.cos(toRad(p.lat)), dx = (b[1] - a[1]) * k, dy = b[0] - a[0], len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((p.lon - a[1]) * k * dx + (p.lat - a[0]) * dy) / len)) : 0;
+  return { lat: a[0] + (b[0] - a[0]) * t, lon: a[1] + (b[1] - a[1]) * t };
 }
 function distToSegmentM(p, a, b) {
   // Equirectangular projection is plenty at these distances.

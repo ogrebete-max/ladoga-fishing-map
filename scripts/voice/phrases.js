@@ -72,6 +72,7 @@ for (const n of range(1, 24)) mid(`${n} ч`);
 // as in hazards() and navVoice() of geo.js; what is not here is said in common words (say(…, { own }) there)
 const rep = (m) => pts.reports[Array.isArray(m.r) ? m.r[0] : m.r];
 const hazards = []; // the names the program can say: its own check of a new voice takes them from here too
+hazards.push('подводный камень'); mid('Впереди подводный камень'); // marked on the chart without a depth (rocks of depth_dangers.json)
 for (const m of pts.markers) {
   if (m.kind !== 'hazard' && m.kind !== 'structure') continue;
   const r = rep(m), least = parseFloat(String(r.depth || '').replace(',', '.'));

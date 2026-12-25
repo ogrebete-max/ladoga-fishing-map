@@ -224,6 +224,26 @@ check('и при резком шуме GPS доходит и держится р
   check('одна протока туда и обратно: лишний крюк вырезан', long <= 6, `крюк остался в ${long} из 40`);
 }
 
+// The way home begun, broken off (the phone closed the program, a man overboard) and begun again: on home by the shortest,
+// not back to the farthest place, and not a step in the wrong direction (26.12.2026).
+{
+  let worst = 0, back = 0, at = '', worst2 = 0;
+  for (const off of [0, 5, 8, 12, 20, 30, 40]) for (const stop of [3000, 1500, 600, 250]) for (const twice of [false, true]) {
+    const gn = gpsNoise({ sigma: 2 }), seg = []; let t = 1e12;
+    const add = (x, y) => { const e = gn(), g = ll(x + e.x, y + e.y); seg.push([g.lat, g.lon, t += 1000, 5, 5]); };
+    const homes = [];
+    for (let y = 0; y <= 4000; y += 5) add(0, y);
+    homes.push(t + 500);
+    if (twice) { for (let y = 4000; y >= 3600; y -= 5) add(off, y); homes.push(t + 500); for (let y = 3600; y >= stop; y -= 5) add(off / 2, y); } else for (let y = 4000; y >= stop; y -= 5) add(off, y);
+    const q = rt.rtBuild([seg], { homes }), top = Math.max(...q.pts.map((o) => xy(o).y)) - stop;
+    const extra = q.len - stop * 1.015 - off; // the noise of GPS and the way across to the line are no detour
+    if (extra > worst) { worst = extra; at = `${off} м в стороне, осталось ${stop}`; }
+    back = Math.max(back, top);
+    const plain = rt.rtBuild([seg], { homes: 'any' }); worst2 = Math.max(worst2, plain.len - stop);
+  }
+  check('путь домой начат заново: сразу домой', worst <= 45 && back <= 20, `лишнего ${Math.round(worst)} м (${at}), назад к озеру ${Math.round(back)} м; без отметок времени лишнего ${Math.round(worst2)} м`);
+}
+
 let bad = 0;
 for (const r of results) { console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}: ${r.detail}`); if (!r.ok) bad += 1; }
 console.log(`\n${neu.label}: макс. ${neu.maxOff.toFixed(1)} м, 95 % ≤ ${neu.p95.toFixed(1)} м; ${old.label}: макс. ${old.maxOff.toFixed(1)} м, 95 % ≤ ${old.p95.toFixed(1)} м`);

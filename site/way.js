@@ -82,7 +82,7 @@ const wayBanner = () => ({ cls: 'warn', key: `way${Math.round(nav.block.d / 100)
 // Said when first seen, and once more a kilometre before it.
 function waySay() {
   const b = nav.block, said = nav.said, now = Date.now();
-  if (!b || !said.led) return false; // «Ведём к точке …» comes first
+  if (!b || !said.led || dangerSaid()) return false; // «Ведём к точке …» comes first
   const near = b.d < 1000;
   if (said.wayN >= 2 || (said.wayN === 1 && (!near || now - said.wayT < 120000))) return false;
   said.wayN = near ? 2 : 1; said.wayT = now;
