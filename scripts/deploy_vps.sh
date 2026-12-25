@@ -81,7 +81,8 @@ if [[ -f "$SRC/scripts/live/fetch_live.py" ]]; then
   done
   if [[ $changed == 1 ]]; then systemctl daemon-reload; fi
   systemctl enable --now --quiet ladoga-live.timer
-  if [[ ! -s "$BASE/live/live.json" ]]; then systemctl start --no-block ladoga-live.service; echo "collector: first run started"; fi
+  # At once, not at the next full hour: a mended collector (the lake level, 26.12.2026) must not leave the old figure.
+  systemctl start --no-block ladoga-live.service && echo "collector: run started"
   echo "collector: $(systemctl is-active ladoga-live.timer) timer, next $(systemctl show ladoga-live.timer -p NextElapseUSecRealtime --value)"
 fi
 # The reports collector (daily timer; it decides itself when the forums are due: every 3 days in season, 5 otherwise).
