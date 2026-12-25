@@ -5,12 +5,13 @@
 // saved; map tiles that were viewed once are kept for later (up to TILE_MAX).
 // VERSION must be raised with every release (scripts/qa/release_version.py checks it before the deployment): without
 // that nobody gets the changed files. APP — the page of this release, written by scripts/build_index.py.
-const VERSION = 'ladoga-v49';
-const APP = '87';
-const SHELL = ['./', 'index.html', 'log.js', 'look.js', 'app.js', 'wave.js', 'content.js', 'search.js', 'tracks.js', 'retrace.js', 'geo.js', 'way.js', 'nogps.js', 'guard.js', 'ice.js', 'ui.js', 'simple.js', 'styles.css', 'looks.css', 'fonts/ptsanscaption-700-cyr.woff2', 'fonts/ptsanscaption-700-lat.woff2', 'fonts/ptserif-700i-cyr.woff2', 'fonts/ptserif-700i-lat.woff2', 'fonts/robotocondensed-700-cyr.woff2', 'fonts/robotocondensed-700-lat.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+const VERSION = 'ladoga-v50';
+const APP = '88';
+const SHELL = ['./', 'index.html', 'log.js', 'look.js', 'app.js', 'wave.js', 'content.js', 'search.js', 'tracks.js', 'retrace.js', 'voice.js', 'geo.js', 'way.js', 'nogps.js', 'guard.js', 'ice.js', 'ui.js', 'simple.js', 'styles.css', 'looks.css', 'fonts/ptsanscaption-700-cyr.woff2', 'fonts/ptsanscaption-700-lat.woff2', 'fonts/ptserif-700i-cyr.woff2', 'fonts/ptserif-700i-lat.woff2', 'fonts/robotocondensed-700-cyr.woff2', 'fonts/robotocondensed-700-lat.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
 const TILE_CACHE = 'ladoga-tiles-v1';
+const VOICE_CACHE = 'ladoga-speech'; // the recorded voice: voice.js keeps it itself (megabytes in SHELL would hold back every update)
 const TILE_MAX = 9000;
 const NET_WAIT = 3500;
 const TILE_HOSTS = /arcgisonline\.com|tile\.openstreetmap\.org|tile\.opentopomap\.org|tiles\.openseamap\.org|nakarte|marshruty|tiles?\./i;
@@ -59,7 +60,7 @@ self.addEventListener('activate', (event) => {
   // never delete them on an update. Only ladoga-… caches are deleted: without that the offline maps of «Ау»,
   // on the same address, were erased on every install and update.
   event.waitUntil(keepData().catch(() => {}).then(() => caches.keys()).then((keys) => Promise.all(keys.filter((k) => isOwn(k)
-    && k !== VERSION && k !== TILE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
+    && k !== VERSION && k !== TILE_CACHE && k !== VOICE_CACHE && !k.startsWith('ladoga-pack-') && !k.startsWith('ladoga-sat')).map((k) => caches.delete(k))))
     .then(() => self.clients.claim())
     // The pages open now are of the release before: they offer to be read again (ui.js).
     .then(() => self.clients.matchAll({ type: 'window' })).then((pages) => pages.forEach((p) => p.postMessage({ ladoga: APP }))));
@@ -137,6 +138,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     // Tile lists (only read when a region is downloaded) go straight to the network, uncached.
     if (/\.txt$/.test(url.pathname)) return;
+    // The file of the voice: voice.js puts it into its own cache; from here it would lie in the phone twice.
+    if (/\/voice\/[^/]+$/.test(url.pathname)) return;
     // The log receiver (the owner's statistics page with its key in the address): never into a cache.
     if (url.pathname.startsWith('/ladoga/api/')) return;
     // Chart tiles and map sheets: the saved copy first — unless the page asks for a fresh one (a region pack

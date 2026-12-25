@@ -303,6 +303,7 @@ function guardAlarm() {
   hideSaver();
   navigator.vibrate?.([500, 200, 500, 200, 500]);
   beep('hazard'); setTimeout(() => beep('hazard'), 900);
+  if (nav.beepEnd > Date.now()) nav.beepEnd = Date.now() + 1550; // the words after both signals
   say(doubt ? `Внимание! Место сдвинулось на ${sayDist(d)} к ${to}, но GPS сейчас неточный. Сверьтесь с берегом: ${ice ? 'движется ли лёд' : 'держит ли якорь'}`
     : ice ? `Внимание! Похоже, лёд движется. Место сдвинулось на ${sayDist(d)} к ${to}. Если вы на льду, звоните 112${boats ? '. Если на якоре, он не держит' : ''}` : `Внимание! Вас сносит: ${sayDist(d)} к ${to}. Проверьте якорь`, { force: true });
   logEvent('guard_alarm', { d: Math.round(d), acc: Math.round(me.acc), v: Math.round(w.v * 100) / 100 });

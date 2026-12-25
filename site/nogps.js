@@ -283,7 +283,7 @@ function gpsWatch() {
     lost.calm = false; lost.hush = false;
     lost.told = true; lost.toldT = now; lost.voiceT = now; nav.gpsLost = nav.on;
     beep('hazard'); navigator.vibrate?.([200, 100, 200]);
-    say(jump ? `Внимание! GPS показывает место в ${sayDist(lost.jump.d)} отсюда. Похоже на помехи. Держусь прежнего места` : lostWords(), { force: true });
+    say(jump ? `Внимание! GPS показывает другое место, ${sayDist(lost.jump.d)} отсюда. Похоже на помехи. Держусь прежнего места` : lostWords(), { force: true });
     hideSaver();
     if (!nav.on) toast(jump ? 'GPS прыгает: похоже на помехи. Держусь прежнего места' : 'Нет сигнала GPS — трек не пишется', 7000);
     logEvent(jump ? 'gps_jump' : 'gps_lost', { again, foot: !!lost.dr?.foot, kmh: Math.round(lost.kmh) });

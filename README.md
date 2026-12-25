@@ -65,6 +65,13 @@
   навигатор; `tracks.js` — треки и метки; `ui.js` — раскладки (телефон, альбом, планшет, ПК), стек слоёв и «Назад»,
   кнопки, клавиатура, запуск. `site/index.html` собирается из `index.template.html` и `icons/sprite.svg`:
   `python scripts/build_index.py 50` (число — версия для `?v=`), затем поднять `VERSION` в `site/sw.js`.
+- Голос «Ладоги» — записанный (`site/voice.js`, файл `site/voice/ladoga-1.bin`, около 17 МБ, телефон хранит его в отдельном кэше
+  `ladoga-speech` и при обновлении не качает заново). Поправили или добавили слова в `say(…)` — перезапишите:
+  `python -X utf8 scripts/voice/record.py v4_xenia --check` (модель Silero v4 уже на компьютере; пишутся только новые куски; незнакомое слово
+  останавливает запись — впишите ударение в `scripts/voice/stress.txt`). После выкладки у новой записи должно быть новое имя файла
+  (`ladoga-2.bin`, `VOICE_PACK` в `site/geo.js`), иначе у людей останется прежняя. Проверка: `node scripts/qa/voice_words.js`,
+  `python scripts/qa/voice_app.py --part 1..4`. Послушать фразы: `python -X utf8 scripts/voice/sample.py` (страница с кнопками, сама не звучит).
+  Голоса модели v4 — только для бесплатных программ.
 - Оформления «Лоция» и «Рубка»: правьте `design/looks/*` и соберите `python scripts/build_looks.py` (пишет `site/looks.css` и `site/look.js`).
   Проверка: `python scripts/qa/looks.py --part 1..6`; поиск и меню: `python scripts/qa/find.py`.
 - Резкие тайлы навигационных карт и Генштаба — `scripts/build_chart_tiles.py` → `site/tiles/` (+ `tiles/index.json`).

@@ -603,7 +603,10 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   // наиважнейшая функция»; a forgotten «Трек» must not cost it). Settings → «Писать трек при навигации».
   if (state.settings.autoTrack !== false && !trk.cur && !DEMO.on) startRec({ auto: true });
   else if (!store.get('ladoga-nav-hint', false)) { store.set('ladoga-nav-hint', true); toast('Экран не будет гаснуть — навигатор расходует заряд, возьмите пауэрбанк', 6000); }
-  if (!quiet) say(geo.me ? `Ведём к точке ${nav.target.title}. ${sayDist(distM(geo.me, nav.target))}` : `Ведём к точке ${nav.target.title}`, { force: true });
+  if (!quiet) {
+    const car = nav.target.title === 'Машина', left = geo.me ? `. ${sayDist(distM(geo.me, nav.target))}` : '', own = `${car ? 'Ведём к машине' : 'Ведём к точке'}${left}`;
+    say(car ? own : `Ведём к точке ${nav.target.title}${left}`, { force: true, own });
+  }
   nav.said.led = true;
   navSave();
   logEvent('nav_start', { d: geo.me ? Math.round(distM(geo.me, nav.target)) : null, rec: !!trk.cur });
@@ -805,15 +808,15 @@ function pointInPoly(p, poly) {
 function placeNotes(me) {
   const out = [];
   for (const a of areaBans(me)) {
-    if (a.limited) out.push({ key: `ban:${a.name}`, text: a.short, say: a.short });
-    else out.push({ key: `ban:${a.name}`, text: `Ловить здесь нельзя. ${a.short || a.name}`, say: `Здесь ловить нельзя. ${(a.short || a.name).replace(/\s*\([^)]*\)/g, '')}` });
+    if (a.limited) out.push({ key: `ban:${a.name}`, text: a.short, say: a.short, own: 'Здесь лов ограничен. Подробности на экране' });
+    else out.push({ key: `ban:${a.name}`, text: `Ловить здесь нельзя. ${a.short || a.name}`, say: `Здесь ловить нельзя. ${(a.short || a.name).replace(/\s*\([^)]*\)/g, '')}`, own: 'Здесь ловить нельзя. Подробности на экране' });
   }
   const m = new Date().getMonth() + 1;
   if (m >= 11 || m <= 4) {
     for (const z of state.ctx.ice_zones || []) {
       if (distM(me, z) > z.r) continue;
       const what = Object.keys(z.causes || {}).map((k) => ICE_CAUSE[k]).filter(Boolean).join(', ');
-      out.push({ key: `icez:${z.id}`, text: `Опасный лёд: ${z.name} — ${what}`, say: `Осторожно, опасный лёд. ${z.name}: ${what}` });
+      out.push({ key: `icez:${z.id}`, text: `Опасный лёд: ${z.name} — ${what}`, say: `Осторожно, опасный лёд. ${z.name}: ${what}`, own: 'Осторожно, опасный лёд. Подробности на экране' });
     }
   }
   return out;
@@ -850,7 +853,8 @@ function navOnFix() {
         setTimeout(() => {
           if (!nav.on || nav.retrace?.then !== next) return;
           startNav(next, { quiet: true });
-          say(`Трек пройден. Дальше ${next.title === 'Машина' ? 'к машине' : `к точке ${next.title}`} ${sayDist(distM(geo.me || next, next))} по прямой`, { force: true });
+          const car = next.title === 'Машина', left = `${sayDist(distM(geo.me || next, next))} по прямой`, own = `Трек пройден. Дальше ${car ? 'к машине' : 'к точке'} ${left}`;
+          say(car ? own : `Трек пройден. Дальше к точке ${next.title} ${left}`, { force: true, own });
         }, 2500);
       }
     } else if (nav.arrived && nav.holdAsk && nav.d > 2 * R && nav.d < 600) {
@@ -1414,8 +1418,9 @@ function openDepthInfo() {
 }
 function onSettingChange(key) {
   if (key === 'view' && typeof applyView === 'function') { applyView(); if (typeof logEvent === 'function') logEvent('view', { v: state.settings.view }); }
-  if (key === 'voice') updateVoiceBtn();
-  if (key === 'voiceName' || key === 'voiceRate') say('Через 60 метров налево. Впереди мелко: полтора метра', { force: true, test: true });
+  if (key === 'voice') { updateVoiceBtn(); if (state.settings.voice) loadVoice({ net: true }); else hush(); }
+  if (key === 'voiceBy') { hush(); refreshPage('me'); }
+  if (key === 'voiceBy' || key === 'voiceRate') voiceTest();
   if (key === 'boat') {
     refreshPage('today');
     renderChips();
@@ -1435,11 +1440,13 @@ function unlockAudio() {
     // iPhone: play even with the ring/silent switch on silent.
     if (navigator.audioSession && state.settings.sound) navigator.audioSession.type = 'playback';
   } catch { nav.audio = null; }
+  if (state.settings.voice && hasOwn()) OwnVoice.unlock(true);
 }
 function beep(kind) {
   if (!state.settings.sound || !nav.audio) return;
   try {
     const ctx = nav.audio, t0 = ctx.currentTime + 0.02;
+    nav.beepEnd = Math.max(nav.beepEnd || 0, Date.now() + 650); // the words come after it: say()
     const tones = kind === 'arrive' ? [[880, 0, 0.18], [1175, 0.22, 0.32]] : [[660, 0, 0.14], [660, 0.22, 0.14], [660, 0.44, 0.14]];
     for (const [f, s, dur] of tones) {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -1453,19 +1460,41 @@ function beep(kind) {
   } catch { /* no sound */ }
 }
 /* ---------- voice: short Russian phrases, so the phone can stay in the holder or under the dark screen ----------
-   The browser's own speech (speechSynthesis): the first phrase is said inside the tap on «Вести» — iPhone lets a
-   page speak only after that. A phrase is not repeated within a minute. */
-const voiceState = { last: '', lastT: 0 };
-/* Which of the phone's Russian voices speaks. The first Russian voice in the list was often a compressed or a male
-   one — «голос очень противный… какой-нибудь хороший, приятный женский» (owner, 26.09.2026). By default the best
-   female voice the phone has: an improved/premium one first (iPhone: «Милена (улучшенный)» once downloaded), one that
-   needs the internet only while online. Settings → «Голос» lets the person pick any of them and hear it. */
+   The recorded voice first (voice.js; chosen by the owner 26.12.2026): it needs no network and is the same on every phone.
+   What it cannot say, or while its file is not here yet — the voice of the phone, never silence. The first phrase is said
+   inside the tap on «Вести» — iPhone lets a page sound only after that. A phrase is not repeated within a minute. */
+const voiceState = { last: '', lastT: 0, asked: 0, by: '' };
+const VOICE_PACK = 'voice/ladoga-1.bin'; // recorded anew after a release — a new name, or people keep the old one
+const hasOwn = () => typeof OwnVoice !== 'undefined' && state.settings.voiceBy !== 'phone';
+const hush = () => { try { speechSynthesis.cancel(); } catch { /* no speech */ } if (typeof OwnVoice !== 'undefined') OwnVoice.stop(); };
+// Some seventeen megabytes, apart from the program: an update never waits for them. From the phone at once; from the network some
+// seconds after the start, when the map and the forecast have come, and again when the signal is back.
+async function loadVoice({ net = false, now = false } = {}) {
+  if (!hasOwn() || OwnVoice.fresh(VOICE_PACK) || (!state.settings.voice && !now)) return hasOwn() && OwnVoice.fresh(VOICE_PACK);
+  // Not over a weak signal and not on the way: there the map and the forecast need it more, and a torn file starts anew.
+  if (net && !now) { if (nav.on || navigator.onLine === false || /2g|3g/.test(navigator.connection?.effectiveType || '') || navigator.connection?.saveData || Date.now() - voiceState.asked < 600000) return false; voiceState.asked = Date.now(); }
+  const ok = await OwnVoice.load(VOICE_PACK, net || now);
+  if (!ok && net && Date.now() - voiceState.asked < 5000) voiceState.asked = 0; // no network at all: the next «online» asks again
+  if (net || now) logEvent('voice_pack', { ok });
+  if (ok && $('#voiceSet')) refreshPage('me');
+  return ok;
+}
+if (typeof OwnVoice !== 'undefined') {
+  OwnVoice.note = (x) => { if (x !== voiceState.by) { voiceState.by = x; logEvent('voice_by', { s: x }); } };
+  setTimeout(() => loadVoice().then((ok) => { if (!ok) setTimeout(() => loadVoice({ net: true }), 8000); }), 1500);
+  window.addEventListener('online', () => setTimeout(() => loadVoice({ net: true }), 5000));
+  // The navigator came back by itself after the page was read again: the first touch of anything gives the sound.
+  document.addEventListener('click', () => { if (state.settings.voice && hasOwn() && (nav.on || guard.on || trk.cur)) OwnVoice.unlock(true); }, true);
+}
+/* The voice of the phone, the spare one. The first Russian voice in the list was often a compressed or a male one (owner,
+   26.09.2026: «хороший, приятный женский»): the best female voice the phone has — an improved/premium one first (iPhone:
+   «Милена (улучшенный)» once downloaded), one that needs the internet only while online. */
 const VOICE_FEMALE = /milena|милена|irina|ирина|svetlana|светлана|dariya|darya|дарья|дария|katya|катя|alena|alyona|алёна|алена|anna\b|анна|ekaterina|екатерина|tatyana|татьяна|google русский|female|женск/i;
 const VOICE_MALE = /yuri|юрий|pavel|павел|dmitr|дмитрий|maxim|максим|aleksandr|александр|\bmale\b|мужск/i;
-const VOICE_RU = { Milena: 'Милена', Yuri: 'Юрий', Irina: 'Ирина', Pavel: 'Павел', Svetlana: 'Светлана', Dmitry: 'Дмитрий', Dariya: 'Дарья', Katya: 'Катя' };
 function ruVoices() {
   try { return speechSynthesis.getVoices().filter((v) => /^ru/i.test(v.lang)); } catch { return []; }
 }
+ruVoices(); // Chrome and Android give the list a moment after it is asked for the first time
 function voiceScore(v) {
   const n = `${v.name} ${v.voiceURI || ''}`;
   let s = 0;
@@ -1476,30 +1505,9 @@ function voiceScore(v) {
   if (v.default) s += 1;
   return s;
 }
-function pickVoice() {
-  const list = ruVoices();
-  if (!list.length) return null;
-  const want = state.settings.voiceName;
-  if (want) { const v = list.find((x) => x.name === want); if (v && (v.localService !== false || navigator.onLine)) return v; }
-  return list.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0];
-}
-// «Милена · женский, улучшенный» — a voice as a person reads it in the list.
-function voiceLabel(v) {
-  let n = v.name.replace(/^Microsoft\s+/i, '').replace(/\s*-\s*Russian.*$/i, '').replace(/\s*\((Russian|Russia|русский)[^)]*\)\s*$/i, '').trim();
-  const base = n.split(/[\s(]/)[0];
-  if (VOICE_RU[base]) n = n.replace(base, VOICE_RU[base]);
-  n = n.replace(/\(enhanced\)/i, '').replace(/\(premium\)/i, '').replace(/online|\(natural\)/ig, '').replace(/\s+/g, ' ').trim();
-  const nm = `${v.name} ${v.voiceURI || ''}`;
-  const tags = [VOICE_FEMALE.test(nm) ? 'женский' : VOICE_MALE.test(nm) ? 'мужской' : '',
-    /premium/i.test(nm) ? 'премиум' : /enhanced|улучш/i.test(nm) ? 'улучшенный' : /natural|neural/i.test(nm) ? 'естественный' : '',
-    v.localService === false ? 'нужен интернет' : ''].filter(Boolean);
-  return `${n || v.name}${tags.length ? ` · ${tags.join(', ')}` : ''}`;
-}
-function say(text, { force = false, test = false } = {}) {
-  if ((!state.settings.voice && !test) || !('speechSynthesis' in window) || !text) return;
-  const now = Date.now();
-  if (!force && text === voiceState.last && now - voiceState.lastT < 60000) return;
-  if (!test) { voiceState.last = text; voiceState.lastT = now; }
+const pickVoice = () => ruVoices().sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+function phoneSay(text) {
+  if (!('speechSynthesis' in window)) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ru-RU'; u.rate = Math.max(0.7, Math.min(1.4, +state.settings.voiceRate || 1)); u.pitch = 1;
@@ -1507,17 +1515,42 @@ function say(text, { force = false, test = false } = {}) {
     if (v) u.voice = v;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
-    // The name of a point is the person's own words: not into the log, which goes to the server.
-    if (!test) logEvent('voice', { text: nav.target?.title ? text.split(nav.target.title).join('…') : text });
   } catch { /* no speech on this phone */ }
+}
+// own — the words for the recorded voice, the best first: without the names the person has given, and in common words for a
+// name the data have brought since the recording. The voice of the phone says the text itself. A new phrase cuts the old one.
+function say(text, { force = false, test = false, own = text } = {}) {
+  if ((!state.settings.voice && !test) || !text) return;
+  const now = Date.now();
+  if (!force && text === voiceState.last && now - voiceState.lastT < 60000) return;
+  if (!test) { voiceState.last = text; voiceState.lastT = now; }
+  let mine = false;
+  if (hasOwn() && OwnVoice.ready()) {
+    const words = [].concat(own).find((t) => OwnVoice.has(t));
+    if (words) {
+      try { speechSynthesis.cancel(); } catch { /* no speech */ }
+      // After the signal of a danger, not over it.
+      mine = OwnVoice.say(words, { how: true, wait: Math.max(0, (nav.beepEnd || 0) - now) / 1000, fallback: () => phoneSay(text) });
+    }
+  }
+  if (!mine) { if (typeof OwnVoice !== 'undefined') OwnVoice.stop(); phoneSay(text); }
+  // The name of a point is the person's own words: not into the log, which goes to the server.
+  if (!test) logEvent('voice', { text: nav.target?.title ? text.split(nav.target.title).join('…') : text, by: mine ? 'own' : 'phone' });
 }
 // The voice on the navigation screen: one tap, and it is seen at once whether it speaks (owner, 26.09.2026: «не нашёл
 // кнопки голосовых команд, включить-выключить»; the switch lived only in the settings).
+async function voiceTest() {
+  unlockAudio();
+  const words = 'Через 60 метров налево. Впереди мелко: полтора метра. Вы на месте';
+  if (hasOwn() && !OwnVoice.ready()) toast('Скачиваю голос «Ладоги»…', 4000);
+  if (hasOwn() && !(await loadVoice({ now: true })) && !OwnVoice.ready()) toast('Голос «Ладоги» ещё не скачан: нет сети. Пока говорит голос телефона', 6000);
+  say(words, { force: true, test: true });
+}
 function toggleVoice() {
   unlockAudio();
   setSetting('voice', !state.settings.voice);
   if (state.settings.voice) say('Голос включён', { force: true });
-  else { try { speechSynthesis.cancel(); } catch { /* no speech */ } }
+  else hush();
   toast(state.settings.voice ? 'Голос включён' : 'Голос выключен — подсказки только на экране');
 }
 function updateVoiceBtn() {
@@ -1532,8 +1565,6 @@ function updateVoiceBtn() {
   const cap = b.querySelector('span');
   if (cap) cap.textContent = on ? 'Голос' : 'Тихо';
 }
-// Voices come a moment after the page (Chrome, Android): the list in the settings is filled when they do.
-try { speechSynthesis.addEventListener?.('voiceschanged', () => { if ($('#voiceSel')) refreshPage('me'); }); } catch { /* no speech */ }
 // «1 километр 200 метров» reads better than «1,2 км»; metres rounded the way a person would say them.
 function sayDist(m) {
   if (m >= 975 && m < 1000) m = 1000;
@@ -1575,7 +1606,7 @@ function navVoice() {
   if (d == null) return;
   const moving = courseValid();
   const diff = moving ? angleDiff(geo.cog, nav.brg) : null;
-  if (nav.arrived) { if (!said.arrived) { said.arrived = true; say(`Вы на месте. ${nav.target.title}`, { force: true }); } return; }
+  if (nav.arrived) { if (!said.arrived) { said.arrived = true; say(`Вы на месте. ${nav.target.title}`, { force: true, own: 'Вы на месте' }); } return; }
   said.arrived = false;
   // The way back along the track: the wrong way, off the line, a stretch not recorded, the turns of the channel.
   const r = nav.retrace;
@@ -1622,7 +1653,8 @@ function navVoice() {
     const h = nav.hazard;
     const least = parseFloat(String(h.depth || '').replace(',', '.'));
     const what = String(h.title || h.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
-    say(`Внимание! Впереди ${what}${Number.isFinite(least) ? `, глубина ${sayDepth(Math.max(0, least + levelNow()))}` : ''}, ${sayDist(h.d)}`, { force: true });
+    const far = `${Number.isFinite(least) ? `, глубина ${sayDepth(Math.max(0, least + levelNow()))}` : ''}, ${sayDist(h.d)}`, text = `Внимание! Впереди ${what}${far}`;
+    say(text, { force: true, own: [text, `Внимание! Впереди опасное место${far}`] });
     return;
   }
   // One shoal ahead is one warning (and one more close to it), however the found spot shifts as the boat moves;
@@ -1636,7 +1668,7 @@ function navVoice() {
     if (said.shoal.n === 0 && s.d <= Math.max(200, (geo.sog || 0) * 60)) { said.shoal.n = 1; said.shoalT = now; beep('hazard'); navigator.vibrate?.([100, 60, 100]); say(`Внимание! Впереди мелко: ${sayDepth(s.depth)}, через ${sayDist(s.d)}${trackSay()}`, { force: true }); return; }
     if (said.shoal.n === 1 && s.d <= 120 && s.depth < 1) { said.shoal.n = 2; said.shoalT = now; say(`Мель! ${sayDist(s.d)}${trackSay()}`, { force: true }); return; }
   }
-  if (nav.place && !said[nav.place.key]) { said[nav.place.key] = true; say(nav.place.say, { force: true }); logEvent('place_note', { key: nav.place.key }); return; }
+  if (nav.place && !said[nav.place.key]) { said[nav.place.key] = true; say(nav.place.say, { force: true, own: [nav.place.say, nav.place.own] }); logEvent('place_note', { key: nav.place.key }); return; }
   // The water under the boat: said once when the boat comes into shallow water, again only if it gets half a metre
   // shallower still; out of it (0,5 m deeper than the limit) the next shallow stretch is a new one.
   const dep = nav.depth, lv = levelNow(), lim = +state.settings.shallow || 1.5;

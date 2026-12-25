@@ -1040,7 +1040,7 @@ function offlineHtml() {
     ${extraPackCard('detail', 'Подробная карта у берега', 'Самый крупный масштаб спутника в 1 км от мест рыбалки, слипов и банок. Лучше по Wi‑Fi.')}
     ${extraPackCard('genshtab', 'Армейская карта 1:100 000', 'Листы Генштаба 1970–80-х: линии глубин 2–20 м, камни, отмели. Справочно — навигационные карты точнее.')}
     <h3>Без сети работает</h3>
-    <div class="ok-list">${['карта района (скачанная часть)', 'GPS, навигатор, компас', 'треки и метки', 'точки, справочники, правила', 'глубины по навигационным картам'].map((t) => `<div>${ic('check-circle')} ${t}</div>`).join('')}</div>
+    <div class="ok-list">${['карта района (скачанная часть)', 'GPS, навигатор, компас', 'голос «Ладоги»', 'треки и метки', 'точки, справочники, правила', 'глубины по навигационным картам'].map((t) => `<div>${ic('check-circle')} ${t}</div>`).join('')}</div>
     <h3>Не работает</h3>
     <div class="ok-list muted">${[`погода${state.wx?.at ? ` (последняя — ${fmtDay(state.wx.at)} ${fmtTime(state.wx.at)})` : ''}`, 'маршрут на машине', 'ссылки на источники'].map((t) => `<div>${ic('cloud-off')} ${t}</div>`).join('')}</div>
     <p class="small muted" id="storageLine"></p>
@@ -1083,25 +1083,17 @@ async function storageLine() {
 }
 const seg = (key, options, value) => `<div class="seg">${options.map(([v, t]) => `<button type="button" data-set="${key}" data-val="${v}" class="${String(value) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const sw = (key, label, sub = '') => `<label class="check switch"><span>${label}${sub ? `<br><span class="small muted">${sub}</span>` : ''}</span><input type="checkbox" data-setting="${key}" ${state.settings[key] ? 'checked' : ''}></label>`;
-// The voice: which of the phone's Russian voices, how fast, and a sample to hear (owner, 26.09.2026: «голос очень
-// противный… хороший, приятный женский»). How to get a better voice where the phone has only a poor one.
+// The voice: the recorded one or, instead of it, the one of the phone. The long list of the phone's voices went away with the
+// recorded voice (the owner, 26.12.2026); the speed is for the phone's only — a recording played faster changes its pitch.
 function voiceSettingsHtml() {
-  if (!('speechSynthesis' in window)) return '<p class="small muted">Этот браузер не умеет говорить — подсказки только на экране.</p>';
-  const s = state.settings, list = ruVoices(), cur = s.voiceName || '';
-  const best = !cur ? pickVoice() : null;
-  const opts = [`<option value=""${cur ? '' : ' selected'}>Лучший женский голос телефона${best ? ` (сейчас: ${esc(voiceLabel(best).split(' · ')[0])})` : ''}</option>`]
-    .concat(list.map((v) => `<option value="${esc(v.name)}"${v.name === cur ? ' selected' : ''}>${esc(voiceLabel(v))}</option>`));
-  const { iOS, android } = platformInfo();
-  const tip = iOS ? 'Самый приятный голос на iPhone — «Милена» улучшенная или премиум. Скачать: Настройки → Универсальный доступ → Устный контент → Голоса → Русский → Милена. Потом откройте карту заново — голос выберется сам.'
-    : android ? 'Голос звучит лучше, если скачать русский голос Google: Настройки → Специальные возможности → Синтез речи → Google → Установить голосовые данные → Русский.'
-      : 'На компьютере хорошо звучат голоса «Светлана» и «Дарья» (браузер Edge, нужен интернет).';
-  return `<div class="small muted" style="margin-top:8px">Голос</div>
-    <select id="voiceSel" aria-label="Голос подсказок">${opts.join('')}</select>
-    ${list.length ? '' : '<p class="small muted" style="margin:4px 0 0">Голоса телефона ещё загружаются…</p>'}
-    <div class="small muted" style="margin-top:8px">Скорость речи</div>
-    ${seg('voiceRate', [[0.9, 'Медленнее'], [1, 'Обычно'], [1.15, 'Быстрее']], s.voiceRate ?? 1)}
+  const s = state.settings, phone = s.voiceBy === 'phone', ready = typeof OwnVoice !== 'undefined' && OwnVoice.ready(), { iOS, android } = platformInfo();
+  const tip = iOS ? 'Приятнее всего на iPhone «Милена» улучшенная. Скачать: Настройки → Универсальный доступ → Устный контент → Голоса → Русский → Милена.'
+    : android ? 'Голос звучит лучше, если скачать русский голос Google: Настройки → Специальные возможности → Синтез речи → Google → Установить голосовые данные → Русский.' : '';
+  return `<div id="voiceSet" class="small muted" style="margin:8px 0 4px">Чей голос</div>
+    ${seg('voiceBy', [['own', 'Голос «Ладоги»'], ['phone', 'Голос телефона']], phone ? 'phone' : 'own')}
+    ${phone ? `<div class="small muted" style="margin-top:8px">Скорость речи</div>${seg('voiceRate', [[0.9, 'Медленнее'], [1, 'Обычно'], [1.15, 'Быстрее']], s.voiceRate ?? 1)}` : ''}
     <button type="button" class="btn small ghost" data-act="voice-test" style="margin-top:8px">${ic('volume-up')}Прослушать</button>
-    <p class="small muted">${tip}</p>`;
+    <p class="small muted">${phone ? tip : ready ? 'Голос «Ладоги» уже в телефоне и говорит без интернета. Не сможет сказать фразу — её скажет голос телефона.' : 'Голос «Ладоги» ещё не скачан, это около 17 МБ. Скачается сам, когда есть сеть. До этого говорит голос телефона.'}</p>`;
 }
 function moreHtml() {
   const s = state.settings;
@@ -1236,7 +1228,7 @@ function aboutHtml() {
     ${part('set-meal', 'Клёв и снасти', '24 вида рыб по месяцам', `${ul(['какая рыба, где и когда — по месяцам;', 'чем и на что ловить, на какой глубине — по отчётам рыбаков;', 'районы: что там ловят и как подъехать.'])}<div class="btns">${go('guide', 'Открыть «Клёв»')}</div>`)}
     ${part('gavel', 'Правила', 'сроки, размеры, нормы', `${ul(['когда и где ловить нельзя;', 'размеры рыбы и сколько можно взять;', 'правила для лодок, закрыта ли навигация, выход на лёд.'])}<div class="btns">${go('rules', 'Открыть «Правила»')}</div>`)}
     ${part('warning', 'Если беда', 'SOS и «Человек за бортом»', ul(['<b>SOS</b> — ваши координаты крупно, чтобы продиктовать или отправить, и звонок 112;', '<b>«Человек за бортом»</b> — отмечает место и сразу ведёт к нему;', 'координаты определяются и без интернета, но для звонка нужна связь.']))}
-    ${part('download', 'Без связи', 'скачайте район дома', `<p class="small">На озере интернет пропадает. Дома, по Wi‑Fi, нажмите «Скачать район» — карта, глубины и навигатор будут работать без сети. Прогноз останется последний загруженный.</p><div class="btns">${go('offline', 'Скачать район', 'download')}${installed ? '' : go('install', 'Установить на телефон')}</div>`)}
+    ${part('download', 'Без связи', 'скачайте район дома', `<p class="small">На озере интернет пропадает. Дома, по Wi‑Fi, нажмите «Скачать район» — карта, глубины, навигатор и голос будут работать без сети. Прогноз останется последний загруженный.</p><div class="btns">${go('offline', 'Скачать район', 'download')}${installed ? '' : go('install', 'Установить на телефон')}</div>`)}
     ${part('star', 'Моё', 'треки, метки, улов', ul(['запись пути: расстояние, время, можно отправить другу;', 'метки: поклёвка, улов, зацеп, мель, лунка;', 'всё своё можно сохранить в файл. Точки и треки лежат в самом телефоне: удалите программу — пропадут, поэтому сохраняйте копию.']))}
     ${part('explore', 'Оформление', '«Лоция», «Рубка» или прежнее', `<p class="small">«Лоция» — как лист морской карты. «Рубка» — как приборы на катере, тёмные кнопки. Меняется сразу, всё остаётся на своих местах. Светлая и тёмная тема — в «Моё» → «Настройки».</p>
       ${seg('look', Object.entries(LOOKS).map(([k, x]) => [k, x[0]]), lookName())}`)}
@@ -1873,7 +1865,7 @@ function handleAction(act, el) {
     case 'geo-off': geoStop(); store.set('ladoga-geo-on', false); toast('Геопозиция выключена'); break;
     case 'ios-geo-help': showLocationHelp('ios-once'); break;
     case 'level-auto': state.settings.levelHand = null; saveSettings(); renderChips(); shallowRefresh(0); refreshLayersSheet(); onDepthReady(); break;
-    case 'voice-test': unlockAudio(); say('Через 60 метров налево. Впереди мелко: полтора метра. Вы на месте', { force: true, test: true }); break;
+    case 'voice-test': voiceTest(); break;
     case 'icez-show': {
       state.overlays.iceZones = true; store.set('ladoga-icez-hand', true); applyOverlays();
       const zs = state.ctx.ice_zones || [];
@@ -1963,7 +1955,6 @@ function onContentChange(e) {
   else if (t.id === 'favOnly') { f.fav = t.checked; render(); }
   else if (t.id === 'depthOnly') { f.depthOnly = t.checked; render(); }
   else if (t.id === 'archiveOn') { f.archive = t.checked; render(); refreshLayersSheet(); }
-  else if (t.id === 'voiceSel') { unlockAudio(); setSetting('voiceName', t.value); }
   else if (t.dataset.pack) {
     const [season, i] = t.dataset.pack.split(':');
     const set = new Set(store.get(`ladoga-pack-${season}`, []));

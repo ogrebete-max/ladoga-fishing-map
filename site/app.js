@@ -82,7 +82,7 @@ const state = {
   chartOpacity: store.get('ladoga-chart-opacity', 1),
   genshtabOpacity: store.get('ladoga-genshtab-opacity', 0.8),
   overlayOpacity: store.get('ladoga-overlay-opacity', 0.7),
-  settings: Object.assign({ theme: 'system', units: 'kmh', autoZoom: true, navShowPoints: true, keepAwake: false, sound: true, voice: true, voiceName: '', voiceRate: 1, autoTrack: true, sendLog: true, guardR: 50, arrivalR: 30, orient: 'course', autoReturn: 20, shallow: 1.5, levelHand: null, shallowShow: 0 }, store.get('ladoga-settings', {})),
+  settings: Object.assign({ theme: 'system', units: 'kmh', autoZoom: true, navShowPoints: true, keepAwake: false, sound: true, voice: true, voiceBy: 'own', voiceRate: 1, autoTrack: true, sendLog: true, guardR: 50, arrivalR: 30, orient: 'course', autoReturn: 20, shallow: 1.5, levelHand: null, shallowShow: 0 }, store.get('ladoga-settings', {})),
   home: store.get('ladoga-home', null) || HOME_DEFAULT,
   car: store.get('ladoga-car', null), // {lat, lon, t}: «К машине»
   navHide: false,
@@ -2272,6 +2272,7 @@ async function runPacks(ids, { refresh = false } = {}) {
   if (offline.running) { toast('Уже идёт загрузка'); return; }
   offline.running = ids.join('+'); offline.cancel = false; offline.why = ''; offline.stops = new Set();
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
+  if (state.settings.voice && typeof loadVoice === 'function') loadVoice({ now: true }); // the voice goes along to the lake too
   const lists = [];
   for (const id of ids) {
     const pack = PACKS.find((p) => p.id === id);
