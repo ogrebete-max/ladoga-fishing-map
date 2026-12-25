@@ -602,6 +602,7 @@ $('#zoomAuto').addEventListener('click', toggleAutoZoom);
 $('#zoomRoute').addEventListener('click', () => wholeRoute());
 $('#ntVoice').addEventListener('click', toggleVoice);
 $('#btnDark').addEventListener('click', showSaver);
+$('#ntGps').addEventListener('click', () => { if (lost.told) openNoGps(); }); // the message is hidden: the advice stays here
 $('#mbPrev').addEventListener('click', () => { setAutoplay(false); showSeasonMonth((state.seasonMonth + 10) % 12 + 1); });
 $('#mbNext').addEventListener('click', () => { setAutoplay(false); showSeasonMonth(state.seasonMonth % 12 + 1); });
 $('#mbPlay').addEventListener('click', () => setAutoplay(!state.playing));
@@ -670,6 +671,47 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
+
+/* ---------- iPhone, the program on the home screen: the strip under the bottom bar ---------- */
+// iOS sometimes gives an installed page a window shorter than the screen by the status bar — after the keyboard, on some
+// versions from the start (bugs.webkit.org 313800, 254868) — and fills the rest with the page's colour: a white strip
+// under the bar (the owner, 25.12.2026). The page cannot draw there. So: it asks for the whole height again (a change of
+// a box of the full height makes WebKit measure anew), and while it is not given the strip has the bar's colour and the
+// bar leaves its own margin for the home line to it (styles.css, html.low).
+const low = { t: 0, tries: 0, since: 0, gap: 0 };
+function lowGap() {
+  const { iOS, installed } = platformInfo();
+  if (!iOS || !installed || innerWidth > innerHeight || Math.abs(screen.width - innerWidth) > 1) return 0;
+  const gap = Math.round(screen.height - innerHeight);
+  // Not under the status bar (an icon of another kind): the window ends at the bottom of the screen, nothing is lost.
+  return gap > 20 && gap < 120 && parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) > 0 ? gap : 0;
+}
+function measureAnew(n) {
+  if (n % 2) {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:100vh;pointer-events:none;visibility:hidden';
+    document.documentElement.appendChild(box);
+    setTimeout(() => box.remove(), 120);
+  } else if (!ui.stack.length) { // over the bare map only: a sheet would lose the place it is read at
+    document.body.style.display = 'none';
+    void document.body.offsetHeight;
+    document.body.style.display = '';
+  }
+}
+function fixLow() {
+  clearTimeout(low.t);
+  if (Date.now() - low.since > 20000) { low.since = Date.now(); low.tries = 0; }
+  low.t = setTimeout(() => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; // the keyboard is open
+    const gap = lowGap();
+    if (gap !== low.gap) logEvent('low', { gap, was: low.gap, tries: low.tries, h: innerHeight, screen: screen.height, vv: Math.round(visualViewport?.height || 0) });
+    low.gap = gap;
+    document.documentElement.classList.toggle('low', gap > 0);
+    if (gap && low.tries < 4 && !geo.pressed) { low.tries += 1; measureAnew(low.tries); fixLow(); }
+  }, 350);
+}
+for (const [on, ev] of [[window, 'resize'], [window, 'pageshow'], [document, 'visibilitychange'], [document, 'focusout']]) on.addEventListener(ev, fixLow);
+fixLow();
 
 // iPhone ignores user-scalable=no: a pinch outside the map would zoom the whole page and lose the buttons.
 document.addEventListener('gesturestart', (e) => { if (!map.getContainer().contains(e.target)) e.preventDefault(); }, { passive: false });

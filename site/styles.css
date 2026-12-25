@@ -37,7 +37,9 @@ html[data-theme="night"] .night-shade { display: block; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { height: 100%; }
+html { height: 100%; background: var(--under, var(--bg)); } /* what iOS shows under a window it made too short: ui.js fixLow */
+html:has(body > .saver) { background: #000; }
+html.low { --safe-b: 0px; --nav-pad: 0px; }
 body { position: fixed; inset: 0; margin: 0; overflow: hidden; background: var(--bg); color: var(--ink);
   font: 16px/1.4 var(--font); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -772,6 +774,14 @@ details.about h4 { margin: 14px 0 4px; font-size: 1em; }
 .nav-banner .nbb button.on { background: #fff; color: #7a0014; box-shadow: inset 0 0 0 3px #7a0014; }
 /* What matters most is dark red at night too: white on the light red was 2,8 : 1 (24.12.2026) */
 html[data-theme="night"] .btn.danger, html[data-theme="night"] .schip.danger, html[data-theme="night"] .nav-banner.danger { background: #b00020; color: #fff; border-color: #ff6b5e; }
+/* The messages about the satellites: one line, the map stays in sight. */
+.nav-banner.slim { flex-wrap: nowrap; gap: 6px; padding: 2px 2px 2px 10px; min-height: 44px; font-size: 14px; }
+.nav-banner.slim > span:first-child { flex: 1; min-width: 0; line-height: 1.2; } .nav-banner.slim > :first-child svg.i { width: 20px; height: 20px; vertical-align: -4px; }
+.nav-banner.slim button { flex: none; min-height: 40px; padding: 0 10px; font-size: 13.5px; }
+.nav-banner.slim .nb-t { flex: 1; min-width: 0; padding: 0; background: transparent; color: inherit; font: inherit; line-height: 1.2; text-align: left; }
+.nav-banner.slim .nb-x { width: 44px; padding: 0; background: transparent; color: inherit; display: grid; place-items: center; }
+.nav-banner.slim.two { flex-wrap: wrap; padding: 2px 6px 6px 10px; } .nav-banner.slim.two > span:first-child { flex: 1 1 60%; padding: 6px 0; }
+.nav-banner.slim.two .nbb { width: 100%; margin-left: 0; flex-wrap: nowrap; gap: 6px; } .nav-banner.slim.two .nbb button { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
 .nav-banner .nbb-a { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .sos-two { display: grid; gap: 16px; margin: 4px 0 12px; } .sos-two .btn { width: 100%; }
 .fall-steps { margin: 6px 0 0; padding-left: 22px; } .fall-steps li { margin: 4px 0; }

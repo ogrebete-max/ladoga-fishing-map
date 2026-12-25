@@ -185,7 +185,7 @@ function onFix(pos) {
   const c = pos.coords;
   const t = Date.now();
   const acc = c.accuracy || 9999;
-  if (oldFix(pos)) return;
+  if (oldFix(pos)) { fixNo('old', { acc }, 0); return; }
   // The same fix once more (a saved copy handed out again): nothing new, and no zero speed out of it.
   if (geo.me && c.latitude === geo.me.lat && c.longitude === geo.me.lon && pos.timestamp && pos.timestamp === geo.me.ts) return;
   // A coarse Wi‑Fi fix must not overwrite a good GPS one that arrived a moment earlier.
@@ -1345,8 +1345,10 @@ function handleNavAction(act, el) {
     case 'saver': showSaver(); break;
     case 'nav-layers': closeTop(); openLayersSheet('layers'); break;
     case 'nogps': openNoGps(); break;
+    case 'gps-hide': lost.hush = true; logEvent('gps_hide'); navBanner(); break;
     case 'nogps-sos': closeTop(); setTimeout(openSos, 60); break;
     case 'reckon': boatSpeed(+el.dataset.kmh); break;
+    case 'reckon-ask': if (lost.dr) lost.dr.ask = true; navBanner(); break;
     case 'gps-jump-ok': jumpAccept(); break;
     case 'guard-on': closeTop(); guardStart(); break;
     case 'mob': manOverboard(); break;

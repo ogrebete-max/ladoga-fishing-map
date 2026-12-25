@@ -10,7 +10,7 @@
 const NOGPS = { TOWER: 150, HOLD: 5 * 60000, HOLD_BUSY: 30 * 60000, VMAX: 60 };
 const lost = {
   sure: null, kmh: 0, // the last place the satellites are believed about, and the speed there
-  jump: null, told: false, toldT: 0, fuzzyT: 0, voiceT: 0,
+  jump: null, told: false, calm: false, hush: false, coarseT: 0, movedT: 0, noT: 0, toldT: 0, fuzzyT: 0, voiceT: 0,
   dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, fastT: 0, goT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
 };
 const gpsBusy = () => nav.on || guard.on || trk.cur?.state === 'rec';
@@ -33,6 +33,21 @@ function oldFix(pos) {
   lost.tsBad = true;
   return false;
 }
+// What was refused and why, once in half a minute: without it the log could not say why the red message stayed.
+function fixNo(why, p, d) {
+  if (Date.now() - lost.noT < 30000) return;
+  lost.noT = Date.now();
+  logEvent('fix_no', { why, acc: Math.round(p.acc || 0), d: Math.round(d || 0), quiet: lost.sure ? Math.round((Date.now() - lost.sure.t) / 1000) : 0 });
+}
+// Not going anywhere since the last sure place: no speed then and not a step after it. An iPhone lying still sends a
+// place once in half a minute, sometimes in two or three: at home, with everything in order, «Нет сигнала GPS» was cried
+// with a siren and the red message could not be taken away (the owner, 25.12.2026).
+// Afloat it is believed for three minutes: a boat may start its motor, and without the motion sensor nothing tells of it.
+const stillHere = () => {
+  const s = lost.sure, now = Date.now();
+  if (!s || lost.kmh >= 3 || lost.stepT > s.t || lost.movedT > s.t || lost.dr?.known) return false;
+  return now - Math.max(s.t, lost.coarseT, lost.awakeT || 0) < 180000 || isIceMonth(new Date().getMonth() + 1) || !depthAt(s);
+};
 function fixGate(p) {
   if (DEMO.on) { lost.sure = null; lost.jump = null; lost.dr = null; return true; }
   const s = geo.me && lost.sure ? { ...lost.sure, t: Math.min(lost.sure.t, geo.me.t) } : null;
@@ -40,7 +55,12 @@ function fixGate(p) {
   if (!s || (s.acc > NOGPS.TOWER && p.acc < s.acc / 2)) { fixBelieved(p); return true; }
   const t = p.t, d = distM(s, p);
   // The phone towers: kilometres off. The last place of the satellites is better, and its age says that they are gone.
-  if (p.acc > NOGPS.TOWER && s.acc <= 100 && (t - s.t < (gpsBusy() ? NOGPS.HOLD_BUSY : NOGPS.HOLD) || (geo.me.est && geo.me.acc < p.acc))) return false;
+  if (p.acc > NOGPS.TOWER && s.acc <= 100 && (t - s.t < (gpsBusy() ? NOGPS.HOLD_BUSY : NOGPS.HOLD) || (geo.me.est && geo.me.acc < p.acc))) {
+    if (d > 2 * p.acc + s.acc) lost.movedT = t; // even so rough a place is not where the person stood: they go
+    else if (p.acc <= 500) lost.coarseT = t; // rough, but it agrees: they stand where they stood
+    fixNo('tower', p, d);
+    return false;
+  }
   const j = lost.jump;
   const sameJump = !!j && distM(j.p, p) < 1000 + NOGPS.VMAX * (t - j.t) / 1000;
   const dt = Math.max(1, (t - s.t) / 1000);
@@ -189,7 +209,7 @@ function boatStep(now) {
 function boatSpeed(kmh) {
   const d = lost.dr;
   if (!d) return;
-  d.v = kmh; showReckoned(); navBanner();
+  d.v = kmh; d.ask = false; showReckoned(); navBanner();
   logEvent('reckon_speed', { kmh: Math.round(kmh) });
 }
 const spreadOf = (d) => Math.round(d.r0 + 0.25 * d.known + d.unknown);
@@ -215,18 +235,34 @@ function gpsWatch() {
   if (guard.on) guardBlind(now);
   if (age < 10000 && !jump) {
     if (age > 2000) boatStep(now);
-    if (lost.told) { lost.told = false; nav.gpsLost = false; say('GPS снова есть', { force: true }); }
+    lost.hush = false;
+    if (lost.told) {
+      if (!lost.calm) say('GPS снова есть', { force: true });
+      lost.told = false; lost.calm = false; nav.gpsLost = false;
+      if (topLayer()?.key === 'nogps') { closeTop(); toast('GPS снова есть'); }
+    }
     return;
   }
   boatStep(now);
   if (age > 20000) geo.sog = null; // the last speed is no speed any more
-  if (age > 20000 && !jump && gpsBusy() && now - geo.restartT > 30000) restartWatch();
+  const still = !jump && stillHere();
+  if (age > 20000 && !jump && gpsBusy() && now - geo.restartT > 30000) {
+    restartWatch();
+    // Under a roof the exact place may not come for minutes, the rough one (Wi‑Fi) comes at once: for one who stands it will do.
+    if (still) gps.once(onFix, () => {}, { enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
+  }
   const active = nav.on ? !nav.arrived : trk.cur?.state === 'rec';
   if (!active) return;
   // Under way 15 s without a fix is 100 m blind; standing or on foot a phone may be silent longer — it is asked again first.
-  const wait = lost.kmh > 5 && !lost.dr?.foot ? 15000 : 40000;
-  if ((jump || Math.min(age, now - lost.awakeT) > wait) && (!lost.told || now - lost.toldT > 300000)) {
-    const again = lost.told;
+  const wait = lost.kmh > 5 && !lost.dr?.foot ? 15000 : 40000, quiet = Math.min(age, now - lost.awakeT);
+  // Standing: a yellow line after a minute and a half, no siren and no voice. Starts to walk — the alarm below, at once.
+  if (still) {
+    if (!lost.told && quiet > 90000 && now - lost.coarseT > 60000) { lost.told = true; lost.calm = true; lost.toldT = now; logEvent('gps_quiet', { s: Math.round(age / 1000) }); }
+    return;
+  }
+  if ((jump || quiet > wait) && (!lost.told || lost.calm || now - lost.toldT > 300000)) {
+    const again = lost.told && !lost.calm;
+    lost.calm = false; lost.hush = false;
     lost.told = true; lost.toldT = now; lost.voiceT = now; nav.gpsLost = nav.on;
     beep('hazard'); navigator.vibrate?.([200, 100, 200]);
     say(jump ? `Внимание! GPS показывает место в ${sayDist(lost.jump.d)} отсюда. Похоже на помехи. Держусь прежнего места` : lostWords(), { force: true });
@@ -277,16 +313,21 @@ function guardBlind(now) {
 // The message on the navigator; its key does not change every second, or the buttons under the finger would.
 function lostBanner() {
   if (DEMO.on || !geo.me) return null;
-  const age = Date.now() - geo.me.t;
-  const btn = '<button type="button" data-act="nogps">Что делать</button>';
-  if (jumpOn()) return { cls: 'danger', key: 'gpsjump', html: `<span>${ic('warning')} GPS показывает другое место, ${fmtDist(lost.jump.d)} отсюда. Похоже на помехи — держусь прежнего</span><span class="nbb">${btn}<button type="button" data-act="gps-jump-ok">Я там</button></span>` };
+  const age = Date.now() - geo.me.t, clock = `<b id="nbAge">${fmtClock(age)}</b>`;
+  // One line: it used to take a third of the screen, and the map is what one looks at (the owner, 25.12.2026).
+  const more = '<button type="button" data-act="nogps">Что делать</button>', x = `<button type="button" class="nb-x" data-act="gps-hide" aria-label="Скрыть">${ic('close')}</button>`;
+  if (jumpOn()) return { cls: 'danger slim two', key: 'gpsjump', html: `<span>${ic('warning')} GPS прыгнул на ${fmtDist(lost.jump.d)} — похоже на помехи. Держусь прежнего места</span><span class="nbb">${more}<button type="button" data-act="gps-jump-ok">Я там</button></span>` };
+  if (lost.hush) return null;
+  if (stillHere()) return lost.told ? { cls: 'warn slim', key: 'gpsq', html: `<button type="button" class="nb-t" data-act="nogps">${ic('info')} GPS молчит ${clock} · место прежнее</button>${x}` } : null;
   if (age <= (lost.told ? 10000 : 60000)) return null;
   const est = geo.me.est, d = lost.dr;
   if (est === 'boat' && d) {
     const now = d.v ?? lost.kmh, one = (v, t) => `<button type="button" data-act="reckon" data-kmh="${v}" class="${now === v ? 'on' : ''}">${t}</button>`;
-    return { cls: 'danger', key: `gpsb${now}`, html: `<span>${ic('warning')} Нет GPS <b id="nbAge">${fmtClock(age)}</b>. Веду примерно, о мелях не предупреждаю. Как идёте?</span><span class="nbb">${one(0, 'Стоим')}${lost.kmh > SLOW_BOAT + 2 ? one(SLOW_BOAT, 'Малый ход') : ''}${one(lost.kmh, `Как шли, ${speedValue(lost.kmh / 3.6)}`)}${btn}</span>` };
+    // Answered once — the choice folds away.
+    if (d.v != null && !d.ask) return { cls: 'danger slim', key: `gpsv${d.v}`, html: `<button type="button" class="nb-t" data-act="nogps">${ic('warning')} Нет GPS ${clock} · мели не вижу</button><button type="button" data-act="reckon-ask">${d.v === 0 ? 'Стоим' : d.v === SLOW_BOAT ? 'Малый ход' : 'Как шли'}</button>${x}` };
+    return { cls: 'danger slim two', key: `gpsb${now}`, html: `<span>${ic('warning')} Нет GPS ${clock} · мели не вижу. Как идёте?</span>${x}<span class="nbb">${one(0, 'Стоим')}${lost.kmh > SLOW_BOAT + 2 ? one(SLOW_BOAT, 'Малый ход') : ''}${one(lost.kmh, 'Как шли')}${more}</span>` };
   }
-  return { cls: 'danger', key: `gps${est ? 'e' : ''}`, html: `<span>${ic('warning')} Нет GPS <b id="nbAge">${fmtClock(age)}</b>. ${est ? 'Веду примерно: по шагам и компасу' : 'Это последнее точное место'}</span><span class="nbb">${btn}</span>` };
+  return { cls: 'danger slim', key: `gps${est ? 'e' : ''}`, html: `<span>${ic('warning')} Нет GPS ${clock}</span>${more}${x}` };
 }
 function lostBannerTick() {
   const el = document.getElementById('nbAge');

@@ -2,7 +2,7 @@
 """Without satellites (site/nogps.js, 24.12.2026): the loss, the phone towers, a jammed GPS, a walk by the steps, a blind
 «Сторож». The clock and the sensors are moved by hand. No sound, no network but this PC.
 
-  python scripts/qa/nogps.py [--part 1..5] [--site DIR]
+  python scripts/qa/nogps.py [--part 1..6] [--site DIR]
 """
 import argparse
 import datetime as dt
@@ -115,7 +115,7 @@ with sync_playwright() as pw:
         off = page.evaluate("(a) => distM(geo.me, { lat: a[0], lon: a[1] })", list(real))
         check(any("Нет сигнала GPS. Сбавьте ход" in s for s in said), "the loss is told, though the towers gave a place", said)
         check(off < 25 and me[2] < 200, "20 s and 140 m on: the reckoned place is with the boat, not at the tower", [off, me])
-        check(page.evaluate("geo.me.est") == "boat" and "Веду примерно" in page.evaluate(TOP), "it says that this is reckoned", page.evaluate(TOP))
+        check(page.evaluate("geo.me.est") == "boat" and "мели не вижу" in page.evaluate(TOP) and "примерно" in page.evaluate("document.getElementById('ntGpsText').textContent"), "it says that this is reckoned", page.evaluate(TOP))
         check("Нет GPS" in page.evaluate(TOP), "the message is on the screen", page.evaluate(TOP))
         page.evaluate("document.querySelector('[data-act=reckon][data-kmh=\"0\"]').click()")
         was = page.evaluate("[geo.me.lat, geo.me.lon]")
@@ -124,7 +124,7 @@ with sync_playwright() as pw:
             page.clock.run_for(1000)
         now = page.evaluate("[geo.me.lat, geo.me.lon, geo.me.est]")
         check(abs(now[0] - was[0]) < 1e-6 and now[2] == "boat", "«Стоим»: the place stands, and the waves are not steps", [was, now])
-        page.evaluate("document.querySelector('[data-act=reckon][data-kmh=\"7\"]').click()")
+        page.evaluate("document.querySelector('[data-act=reckon-ask]').click(); document.querySelector('[data-act=reckon][data-kmh=\"7\"]').click()")
         page.clock.run_for(20000)
         way = page.evaluate("(a) => distM(geo.me, { lat: a[0], lon: a[1] })", was)
         check(30 < way < 48, "«Малый ход»: 20 s at 7 km/h", way)
@@ -154,12 +154,12 @@ with sync_playwright() as pw:
         me = page.evaluate("[geo.me.lat, geo.me.lon]")
         said = page.evaluate(SAID)
         check(abs(me[0] - at[0]) < 1.5e-3, "the boat does not fly to Pulkovo", me)
-        check(any("Похоже на помехи" in s for s in said) and "другое место" in page.evaluate(TOP), "told, and on the screen", said)
+        check(any("Похоже на помехи" in s for s in said) and "похоже на помехи" in page.evaluate(TOP), "told, and on the screen", said)
         check(page.evaluate("trk.cur.dist") < 400, "the track has no line to the airport", page.evaluate("trk.cur.dist"))
         shot(page, "jump")
         at = go(page, (at[0] + 0.0012, at[1]), 0, 7, 3)
         me = page.evaluate("[geo.me.lat, geo.me.lon]")
-        check(abs(me[0] - at[0]) < 1e-4 and "другое место" not in page.evaluate(TOP), "the true place 130 m on is taken again", me)
+        check(abs(me[0] - at[0]) < 1e-4 and "похоже на помехи" not in page.evaluate(TOP), "the true place 130 m on is taken again", me)
         page.evaluate(SAID)
         far = go(page, (59.80, 30.26), 90, 3, 5)
         page.evaluate("document.querySelector('[data-act=gps-jump-ok]').click()")
@@ -205,6 +205,16 @@ with sync_playwright() as pw:
         page.clock.run_for(300)
         go(page, at, 110, 1.35, 2, walk=True)
         check(not page.evaluate("!!geo.me.est") and page.evaluate("geo.me.acc") == 6, "the satellites are back: the true place")
+        ctx.close()
+
+    if args.part in (0, 6):
+        print("6. The same from a pocket")
+        ctx, page = page_on(b, pw, "2027-01-20")
+        S = (60.10, 31.60)
+        page.evaluate("(a) => window.__fix(...a)", [*S, 6, 0, None])
+        nav(page, page.evaluate("(a) => { const p = destPoint({ lat: a[0], lon: a[1] }, 60, 900); return [p.lat, p.lon]; }", list(S)))
+        at = go(page, S, 60, 1.35, 60, walk=True)
+        page.evaluate(SAID)
         at = go(page, at, 60, 1.35, 200, fixes=False, walk=True, pocket=True)
         check(any("слишком примерное" in s for s in page.evaluate(SAID)), "from a pocket the way is unknown: it says so and stops guiding")
         ctx.close()
