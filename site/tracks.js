@@ -167,10 +167,11 @@ function newSegment() {
 // Slow or standing (fishing, drifting): ≥ 10 m and the GPS error, so a still boat does not scribble.
 function trackOnFix(me) {
   // Asked at the car, found on the ice: twelve minutes later the mark stood 800 m from the car (25.12.2026).
-  if (geo.carPending && me.acc <= 60) {
+  if (geo.carPending && me.acc <= 60 && !me.est && Date.now() - me.t < 15000) {
     const min = Math.round((Date.now() - geo.carPending) / 60000), soon = Date.now() - geo.carPending < 90000;
     geo.carPending = 0;
-    if (soon) { setCar(me); toast('Машина отмечена — «К машине» над картой', 4000); }
+    if (soon && state.car && distM(me, state.car) > 100) askCarMove();
+    else if (soon) { setCar(me); toast('Машина отмечена — «К машине» над картой', 4000); }
     else openModal({
       key: 'car-late', title: 'Машина здесь?',
       body: () => `<p style="margin-top:0">Вы просили отметить машину ${min} мин назад, а GPS нашёл место только сейчас.</p>`,
@@ -183,6 +184,7 @@ function trackOnFix(me) {
   if (trk.lastFixT && now - trk.lastFixT > 6 * 60000) newSegment(); // a long silence starts a new segment
   trk.lastFixT = now;
   if (me.acc > 50) return;
+  if (t.segs[t.segs.length - 1].slice(-1)[0]?.[2] > now) newSegment(); // the clock was put back: twenty minutes of the way were lost
   const seg = t.segs[t.segs.length - 1];
   const last = seg[seg.length - 1];
   if (last) {
@@ -342,7 +344,7 @@ function updateTrackUi() {
 }
 // «Метка» on the map: where I am, in one tap — before it a point without a track needed a long press nobody knew of.
 function onMarkButton() {
-  if (geo.me && !geo.me.est && Date.now() - geo.me.t < 60000 && geo.me.acc <= 100) { quickMark(); return; }
+  if (geo.me && (geo.me.est ? geo.me.acc <= 500 : Date.now() - geo.me.t < 60000 && geo.me.acc <= NOGPS.TOWER)) { quickMark(); return; }
   const c = map.getCenter();
   openNewPoint(c.lat, c.lng);
   toast('GPS сейчас не даёт места: точка — в середине карты', 5000);
@@ -495,12 +497,16 @@ function quickMark() {
   const me = geo.me;
   if (typeof DEMO !== 'undefined' && DEMO.on) { toast('В демо метки не сохраняются'); return; }
   if (!me) { toast('Ещё нет GPS — метку поставить некуда'); return; }
-  const p = addMine({ lat: me.lat, lon: me.lon, name: `Метка ${fmtTime(Date.now())}`, tag: 'other', trackId: trk.cur?.id || null });
+  // The place was found a while ago, is reckoned or poor: the mark says by how much — «Метка сохранена» stood 1,7 km off
+  // the hole (26.12.2026).
+  const age = (Date.now() - me.t) / 1000, off = Math.round(me.est ? me.acc : me.acc + (age > 10 ? age * Math.max(1, lost.kmh / 3.6) : 0));
+  const rough = me.est || age > 10 || me.acc > 30, spread = `±${off < 1000 ? `${Math.ceil(off / 10) * 10} м` : fmtDist(off)}`;
+  const p = addMine({ lat: me.lat, lon: me.lon, name: `Метка ${fmtTime(Date.now())}${rough ? ` (${spread})` : ''}`, tag: 'other', trackId: trk.cur?.id || null, ...(rough ? { note: `Место примерное, ${spread}` } : {}) });
   drawCurTrack();
   const top = topLayer();
   openModal({
     key: 'mark', title: `Метка ${fmtTime(p.t)} сохранена`, markId: p.id,
-    body: () => `<div class="tag-grid">${Object.entries(TAGS).map(([k, t]) => `<button type="button" data-tag="${k}"><span class="tag-dot" style="background:${t.color}"></span>${t.label}</button>`).join('')}</div>
+    body: () => `${rough ? `<p class="small wx-danger" style="margin-top:0"><b>Место примерное, ${spread}</b>: ${me.est || age > 10 ? 'сейчас нет спутников' : 'спутников мало'}. Появятся — поставьте ещё раз.</p>` : ''}<div class="tag-grid">${Object.entries(TAGS).map(([k, t]) => `<button type="button" data-tag="${k}"><span class="tag-dot" style="background:${t.color}"></span>${t.label}</button>`).join('')}</div>
       <input type="text" id="markDepth" inputmode="decimal" placeholder="Глубина по эхолоту, м" autocomplete="off">
       <div class="btns"><button type="button" class="btn ghost" data-act="mark-name">${ic('edit')}Добавить название</button><button type="button" class="btn textdanger" data-act="mark-del">${ic('delete')}Удалить метку</button></div>`,
     onShow: (layer) => {
@@ -515,7 +521,7 @@ function onTagPick(tag, el) {
   if (!layer) return;
   if (layer.markId) {
     const p = state.mine.find((x) => x.id === layer.markId);
-    if (p) { p.tag = tag; p.name = `${TAGS[tag].label} ${fmtTime(p.t)}`; saveMine(); drawMine(); trk.marksDrawn = -1; drawCurTrack(); }
+    if (p) { p.tag = tag; p.name = `${TAGS[tag].label} ${fmtTime(p.t)}${p.name.match(/ \(±.*\)$/)?.[0] || ''}`; saveMine(); drawMine(); trk.marksDrawn = -1; drawCurTrack(); }
     if (tag === 'ice' && p) { openIceSheet(p, { replace: true }); return; }
     closeTop();
     toast(`Метка: ${TAGS[tag].label}`);
@@ -601,7 +607,7 @@ function handleTrackAction(act, el) {
     case 'car-here':
       if (state.car && geo.me && !el.dataset.sure && distM(geo.me, state.car) > 100) { askCarMove(); break; }
       if (el.dataset.sure) closeTop();
-      markCarHere(); if (topLayer()?.key === 'rec') renderModalBody(topLayer()); else refreshCard(); break;
+      markCarHere(!!el.dataset.sure); if (topLayer()?.key === 'rec') renderModalBody(topLayer()); else refreshCard(); break;
     case 'car-go': goToCar(); break;
     case 'car-del': { const was = state.car; setCar(null); closeAll(); toast('Отметка машины убрана', { ms: 12000, action: 'Вернуть', onAction: () => restoreCar(was) }); break; }
     case 'retrace': { const tr = d.id ? trk.list.find((x) => x.id === d.id) : retraceTrack(); if (tr) startRetrace(tr); else toast('Нет трека, по которому вернуться: запишите путь кнопкой «Трек»'); break; }
@@ -671,10 +677,12 @@ function askCarMove() {
     foot: () => '<button type="button" class="btn" data-act="close-top">Нет, оставить</button><button type="button" class="btn ghost" data-act="car-here" data-sure="1">Да, переставить</button>',
   });
 }
-function markCarHere() {
+// sure: asked already. The chip «Отметить машину» over yesterday's mark took one touch to lose it on the ice (26.12.2026).
+function markCarHere(sure = false) {
   if (typeof DEMO !== 'undefined' && DEMO.on) { toast('В демо машина не отмечается'); return; }
-  if (geo.me && Date.now() - geo.me.t < 30000 && geo.me.acc <= 60) {
+  if (geo.me && !geo.me.est && Date.now() - geo.me.t < 30000 && geo.me.acc <= 60) {
     const was = state.car;
+    if (was && !sure && distM(was, geo.me) > 100) { askCarMove(); return; }
     setCar(geo.me);
     if (was && distM(was, geo.me) > 100) toast('Отметка машины переставлена', { ms: 12000, action: 'Вернуть прежнюю', onAction: () => restoreCar(was) });
     else toast('Машина отмечена — «К машине» над картой', 4000);

@@ -222,7 +222,8 @@ with sync_playwright() as pw:
     if args.part in (0, 4):
         print("4. «Сторож места» without satellites")
         ctx, page = page_on(b, pw, "2027-01-20")
-        S = (60.10, 31.60)
+        # On the water: the place used before was 1,2 km inland, and the watch came on there by a depth line of another chart.
+        S = (60.13, 31.50)
         go(page, S, 0, 0, 2)
         page.evaluate("guardStart()")
         go(page, S, 0, 0, 15)
@@ -241,7 +242,7 @@ with sync_playwright() as pw:
         check(not any("лёд движется" in s for s in said), "a jammed GPS is not a floe breaking off", said)
         page.evaluate("() => { lost.jump = null; guardStop(); guard.autoOff = false; }")
         go(page, S, 0, 0, 5)
-        nav(page, (60.13, 31.60))
+        nav(page, (60.16, 31.50))
         page.evaluate(SAID)
         go(page, S, 0, 0, 200)
         check(page.evaluate("guard.on") and any("Сторож включён" in s for s in page.evaluate(SAID)), "three minutes on the ice: the watch comes on by itself")

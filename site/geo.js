@@ -181,15 +181,31 @@ function geoStop() {
   setFollow('free');
   updateLocateBtn(); renderChips();
 }
+/* When this place was found. A saved one (the quick answer of a phone may be two minutes old, the first after unlocking
+   much older) was stamped «now»: the car was marked by it, and «±5 м» stood by a place left long ago (26.12.2026).
+   A phone whose clock differs from the satellites' gives the same difference with every fix: that is no age. */
+const stamp = { ts: 0, lag: null, n: 0, off: 0 };
+function fixAge(ts, now) {
+  if (!ts || DEMO.on) return 0;
+  const lag = now - ts;
+  if (ts !== stamp.ts) {
+    stamp.n = stamp.lag != null && Math.abs(lag - stamp.lag) < 3000 ? stamp.n + 1 : 0;
+    if (stamp.n >= 2) stamp.off = lag;
+    stamp.ts = ts; stamp.lag = lag;
+  }
+  const age = lag - stamp.off;
+  return age > 10000 ? Math.min(age, 86400000) : 0;
+}
 function onFix(pos) {
   const c = pos.coords;
-  const t = Date.now();
+  const now = Date.now(), t = now - fixAge(pos.timestamp, now);
   const acc = c.accuracy || 9999;
   if (oldFix(pos)) { fixNo('old', { acc }, 0); return; }
   // The same fix once more (a saved copy handed out again): nothing new, and no zero speed out of it.
   if (geo.me && c.latitude === geo.me.lat && c.longitude === geo.me.lon && pos.timestamp && pos.timestamp === geo.me.ts) return;
   // A coarse Wi‑Fi fix must not overwrite a good GPS one that arrived a moment earlier.
   if (geo.me && acc > Math.max(50, geo.me.acc * 2) && t - geo.me.t < 10000) return;
+  if (geo.me && !geo.me.est && t < geo.me.t - 10000) return; // older than what is on the map
   const p = { lat: c.latitude, lon: c.longitude, acc, t, ts: pos.timestamp || 0 };
   if (!fixGate(p)) return; // the phone towers, a jump of a jammed GPS: nogps.js
   const first = !geo.me;
@@ -197,7 +213,7 @@ function onFix(pos) {
   if (acc <= 100) motion(p, c);
   geo.me = { ...p, sog: geo.sog, cog: geo.cog };
   afterFix();
-  geo.hist.push(p);
+  if (!towerPlace(p)) geo.hist.push(p); // from a mast 1,4 km off to the true place in a second was «458 км/ч, на восток»
   while (geo.hist.length > 2 && t - geo.hist[0].t > 30000) geo.hist.shift();
   logFix(p, c);
   // Turn the picture first, then move the boat: its glide to the new fix then runs in the new picture.
@@ -209,7 +225,7 @@ function onFix(pos) {
   if (typeof trackOnFix === 'function') trackOnFix(geo.me);
   guardOnFix(geo.me);
   if (iceFall.wait) iceFallMark();
-  if (geo.mobWait) mobFix(acc <= 50 && (!p.ts || t - p.ts < 10000));
+  if (geo.mobWait && now - t < 10000) mobFix(acc <= 50);
   updateCardLive();
   if (typeof sosRefresh === 'function') sosRefresh();
   updateLocateBtn();
@@ -222,12 +238,12 @@ function motion(p, c) {
   let v = null;
   if (Number.isFinite(c.speed) && c.speed >= 0) v = c.speed;
   else {
-    const ref = findHist(p.t, 4000);
+    const ref = findHist(p.t, 4000, 12000);
     if (ref) v = distM(ref, p) < Math.max(ref.acc, p.acc) / 2 ? 0 : distM(ref, p) / ((p.t - ref.t) / 1000);
   }
   if (v != null) geo.sog = v;
   // Standing still: the wander of the fix is not speed.
-  const ref5 = findHist(p.t, 5000);
+  const ref5 = findHist(p.t, 5000, 15000);
   if (geo.sog != null && geo.sog * 3.6 < 1 && ref5 && distM(ref5, p) < p.acc) geo.sog = 0;
   // Course up starts after 3 s at 5 km/h or more and stops below 3 km/h: the picture does not swing at a drift.
   const kmh = (geo.sog || 0) * 3.6;
@@ -237,8 +253,16 @@ function motion(p, c) {
   // The phone's course is −1 or NaN when unknown (iPhone), the same as no value.
   if (geo.sog != null && geo.sog * 3.6 >= 3 && Number.isFinite(c.heading) && c.heading >= 0) h = c.heading;
   else {
-    const ref10 = findHist(p.t, 10000);
-    if (ref10 && distM(ref10, p) > 2 * p.acc && geo.sog != null && geo.sog * 3.6 >= 1) h = bearing(ref10, p);
+    // From the nearest of the last places that is far enough for a direction: over ten seconds the arrow was late by five,
+    // and a boat steered by it swung from side to side (26.12.2026). Never across a break: it showed the way made while
+    // the phone was locked as the course.
+    const far = Math.max(12, 2 * p.acc);
+    let ref = null;
+    for (let i = geo.hist.length - 1; i >= 0 && !ref && p.t - geo.hist[i].t <= 25000; i--) {
+      if (i < geo.hist.length - 1 && geo.hist[i + 1].t - geo.hist[i].t > 12000) break;
+      if (p.t - geo.hist[i].t >= 3000 && distM(geo.hist[i], p) > far) ref = geo.hist[i];
+    }
+    if (ref && p.t - geo.hist[geo.hist.length - 1].t <= 12000 && geo.sog != null && geo.sog * 3.6 >= 1) h = bearing(ref, p);
   }
   if (h != null) {
     const x = Math.sin(toRad(h)), y = Math.cos(toRad(h));
@@ -248,12 +272,13 @@ function motion(p, c) {
     geo.cogT = p.t;
   }
 }
-function findHist(t, age) {
-  for (let i = geo.hist.length - 1; i >= 0; i--) if (t - geo.hist[i].t >= age) return geo.hist[i];
+// The last place at least `age` old, but not older than `max`: after a lock the one before it says nothing of now.
+function findHist(t, age, max) {
+  for (let i = geo.hist.length - 1; i >= 0; i--) if (t - geo.hist[i].t >= age) return t - geo.hist[i].t <= max ? geo.hist[i] : null;
   return null;
 }
 const courseValid = () => geo.cog != null && geo.sog != null && geo.sog * 3.6 >= 3 && Date.now() - geo.cogT < 15000;
-const compassFresh = () => geo.compassOn && geo.heading != null && Date.now() - geo.headingT < 3000;
+const compassFresh = () => geo.compassOn && geo.heading != null && Date.now() - geo.headingT < 3000 && !(geo.compassAcc < 0); // −1: an iPhone does not know
 // What the boat is pointing at: the GPS course when moving, the compass when standing (if allowed).
 function headingNow() {
   if (courseValid()) return { h: geo.cog, src: 'gps' };
@@ -293,14 +318,24 @@ function enableCompass() {
   } catch { return Promise.resolve(false); }
 }
 let orientFrame = 0;
+// Where the person looks, degrees from the magnetic north: the way the top of the screen points and the way through the
+// screen, added up. By alpha alone a phone held nearly upright and a little aslant was 45° out (26.12.2026).
+function facing(alpha, beta, gamma, angle) {
+  const [a, b, g, s] = [alpha, beta, gamma, angle].map(toRad);
+  const yx = -Math.cos(b) * Math.sin(a), yy = Math.cos(b) * Math.cos(a);
+  const xx = Math.cos(a) * Math.cos(g) - Math.sin(a) * Math.sin(b) * Math.sin(g), xy = Math.sin(a) * Math.cos(g) + Math.cos(a) * Math.sin(b) * Math.sin(g);
+  const zx = Math.cos(a) * Math.sin(g) + Math.sin(a) * Math.sin(b) * Math.cos(g), zy = Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.sin(b) * Math.cos(g);
+  const e = yx * Math.cos(s) + xx * Math.sin(s) - zx, n = yy * Math.cos(s) + xy * Math.sin(s) - zy;
+  return Math.hypot(e, n) < 0.2 ? null : (Math.atan2(e, n) * 180 / Math.PI + 360) % 360;
+}
 function onOrientation(e) {
   let h = null;
-  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) { h = e.webkitCompassHeading; geo.compassAcc = e.webkitCompassAccuracy; }
-  else if ((e.absolute || e.type === 'deviceorientationabsolute') && typeof e.alpha === 'number') h = 360 - e.alpha;
+  const screenAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) { h = e.webkitCompassHeading + screenAngle; geo.compassAcc = e.webkitCompassAccuracy; }
+  else if ((e.absolute || e.type === 'deviceorientationabsolute') && typeof e.alpha === 'number') h = facing(e.alpha, e.beta || 0, e.gamma || 0, screenAngle);
   if (h == null) return;
   geo.hasCompass = true;
-  const screenAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-  const hdg = (h + screenAngle + DECLINATION + 360) % 360;
+  const hdg = (h + DECLINATION + 360) % 360;
   const x = Math.sin(toRad(hdg)), y = Math.cos(toRad(hdg));
   if (!geo.headVec || Date.now() - geo.headingT > 2000) geo.headVec = { x, y };
   else { geo.headVec.x += 0.25 * (x - geo.headVec.x); geo.headVec.y += 0.25 * (y - geo.headVec.y); }
@@ -578,10 +613,10 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   const again = nav.on; // a new target while navigating: same screen, new point
   if (again) { stopNavState(); if (replace) closeTop(); }
   Object.assign(nav, {
-    on: true, target: { lat: +target.lat, lon: +target.lon, title: target.title || 'Точка' }, start: null, d: null, arrived: false, hold: false,
+    on: true, t0: Date.now(), target: { lat: +target.lat, lon: +target.lon, title: target.title || 'Точка' }, start: null, d: null, arrived: false, hold: false,
     zSpeed: 17, zoomCand: null, autoZoomPaused: false, firstPlace: true, lastTouch: 0, followBefore: null,
     offSince: 0, offCourse: null, hazard: null, banner: '', depth: null, depthT: 0, left: null, retrace: null, inReeds: false, reedsIn: 0, reedsOut: 0, blind: false, blindSince: 0, gpsLost: false,
-    trail: [], said: {}, holdAsk: false, holdStep: 0, drift: false, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
+    trail: [], said: {}, arriveR: 0, holdAsk: false, holdStep: 0, drift: false, mob, block: null, blockT: 0, blockSeen: 0, fair: null,
   });
   loadReeds();
   loadDepthGrid(); // not read at the start (a weak signal): once more, or there is no «мель впереди»
@@ -595,7 +630,9 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   if (!geo.me) map.setView([nav.target.lat, nav.target.lon], Math.max(map.getZoom(), 13), { animate: false });
   wakeUpdate();
   // «Ведём к точке…» says how far it is: the marks above it are not said just before.
-  if (geo.me && !quiet) { const d0 = distM(geo.me, nav.target); SAY_MARKS.forEach((m) => { if (d0 <= m) nav.said[`d${m}`] = true; }); }
+  // Only by a place of now: three hours and 9 km later «120 метров» was said, and not a word on the whole way (26.12.2026).
+  const here = geo.me && !geo.me.est && Date.now() - geo.me.t < 30000 && !towerPlace() ? geo.me : null;
+  if (here && !quiet) { const d0 = distM(geo.me, nav.target); SAY_MARKS.forEach((m) => { if (d0 <= m) nav.said[`d${m}`] = true; }); }
   navOnFix();
   updateNavFields(true);
   updateZoomAuto(); updateCompassBtn(); refreshMeIcon(); updateVoiceBtn();
@@ -603,7 +640,7 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   // наиважнейшая функция»; a forgotten «Трек» must not cost it). Settings → «Писать трек при навигации».
   if (state.settings.autoTrack !== false && !trk.cur && !DEMO.on) startRec({ auto: true });
   else if (!store.get('ladoga-nav-hint', false)) { store.set('ladoga-nav-hint', true); toast('Экран не будет гаснуть — навигатор расходует заряд, возьмите пауэрбанк', 6000); }
-  if (!quiet) say(geo.me ? `Ведём к точке ${nav.target.title}. ${sayDist(distM(geo.me, nav.target))}` : `Ведём к точке ${nav.target.title}`, { force: true });
+  if (!quiet) say(here ? `Ведём к точке ${nav.target.title}. ${sayDist(distM(geo.me, nav.target))}` : `Ведём к точке ${nav.target.title}`, { force: true });
   nav.said.led = true;
   navSave();
   logEvent('nav_start', { d: geo.me ? Math.round(distM(geo.me, nav.target)) : null, rec: !!trk.cur });
@@ -615,7 +652,7 @@ function navSave() {
   const r = nav.retrace, m = nav.mob;
   nav.savedT = Date.now();
   store.set('ladoga-nav', { ...nav.target, t: nav.savedT, rec: trk.cur?.state === 'rec',
-    retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then } : undefined, mob: m ? { t: m.t, rough: m.rough, prev: m.prev } : undefined });
+    retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then, any: r.any, whole: r.whole } : undefined, mob: m ? { t: m.t, rough: m.rough, prev: m.prev } : undefined });
 }
 function navResume(s, rec) {
   if (rec && trk.cur?.state === 'paused') resumeRec();
@@ -625,7 +662,7 @@ function navResume(s, rec) {
 // A way kept from before: by its track, or — no track any more — straight to the place.
 function goOn(s) {
   const id = s.retrace?.id, t = id && (trk.cur?.id === id ? trk.cur : trk.list.find((x) => x.id === id));
-  if (t) startRetrace(t, { title: s.title, then: s.retrace.then || undefined, forward: s.retrace.forward });
+  if (t) startRetrace(t === trk.cur || s.retrace.whole ? wholeTrip(t) : t, { title: s.title, then: s.retrace.then || undefined, forward: s.retrace.forward, any: s.retrace.any || false });
   if (!t || !nav.retrace) startNav(s, { ask: false });
 }
 function stopNavState() {
@@ -776,7 +813,8 @@ function shoalAhead(me) {
   // The model along the course line and two lines CORRIDOR_M to the sides.
   for (const side of [0, -CORRIDOR_M, CORRIDOR_M]) {
     const start = side ? destPoint(me, (geo.cog + (side > 0 ? 90 : 270)) % 360, Math.abs(side)) : me;
-    for (let d = 30; d <= range; d += d < 200 ? 30 : d < 600 ? 60 : 120) {
+    // Every 30 m: the far steps of 60 and 120 m went over narrow shoals, and at 45 km/h they were told 10 s before (26.12.2026).
+    for (let d = 30; d <= range; d += 30) {
       const p = destPoint(start, geo.cog, d);
       const g = gridDepth(p);
       if (g == null || g < 0) continue;
@@ -834,13 +872,14 @@ function navOnFix() {
     navCase.setLatLngs(navLine.getLatLngs());
     const fresh = Date.now() - me.t < 10000;
     // Arrival: the radius never smaller than the GPS error allows.
-    const R = Math.max(+state.settings.arrivalR || 30, Math.min(100, 1.5 * me.acc));
+    // (At ±60 m «Вы на месте» was said 84 m short; by the phone towers — anywhere: 26.12.2026.)
+    const R = Math.max(+state.settings.arrivalR || 30, Math.min(60, me.acc));
     if (nav.d < 500) { navArrive.setLatLng([t.lat, t.lon]).setRadius(R); if (!layers.nav.hasLayer(navArrive)) navArrive.addTo(layers.nav); }
     else if (layers.nav.hasLayer(navArrive)) layers.nav.removeLayer(navArrive);
     // By the track the end is where the track ends, not where it passes near its end behind the reeds (24.12.2026).
     const near = nav.d <= R && (!nav.retrace || nav.retrace.left <= 1.5 * R);
-    if (fresh && !nav.arrived && near && !nav.mob) {
-      nav.arrived = true; nav.arriveT = Date.now(); nav.hold = false; nav.left = null;
+    if (fresh && !nav.arrived && near && !nav.mob && me.acc <= 100) {
+      nav.arrived = true; nav.arriveR = R; nav.arriveT = Date.now(); nav.hold = false; nav.left = null;
       logEvent('nav_arrived', { acc: Math.round(me.acc), retrace: !!nav.retrace });
       navigator.vibrate?.([200, 100, 200]);
       beep('arrive');
@@ -858,7 +897,7 @@ function navOnFix() {
       const step = Math.floor(nav.d / 50);
       nav.drift = true;
       if (fresh && step > (nav.holdStep || 0)) { nav.holdStep = step; navigator.vibrate?.([200, 100, 200]); say(`Сносит с точки: ${sayDist(nav.d)}`, { force: true }); }
-    } else if (nav.arrived && nav.d > 2 * R) {
+    } else if (nav.arrived && nav.d > 2 * Math.max(R, nav.arriveR || 0)) {
       nav.arrived = false; nav.hold = false; nav.left = nav.d; nav.leftT = Date.now();
       if (fresh) say(`Ушли с точки на ${sayDist(nav.d)}`, { force: true });
     }
@@ -878,7 +917,7 @@ function navOnFix() {
     // A shoal ahead — one at a time, the nearest; the sound no more than once in 5 minutes for the same one. On the
     // way back along the track the boat has passed there already: quiet while on the line (the shallow channels of
     // the reeds would warn at every bend), told again as soon as it leaves the line.
-    const onTrack = !!nav.retrace && !nav.retrace.offTrack;
+    const onTrack = !!nav.retrace && !nav.retrace.offTrack && !nav.retrace.offSince && !nav.retrace.inGap; // over a stretch not recorded nobody has passed by this line
     const hz = fresh && !onTrack ? hazardAhead(me) : null;
     if (hz) {
       const k = `${hz.lat},${hz.lon}`;
@@ -1001,12 +1040,19 @@ function wholeRoute() {
    the arrow shows the farthest spot along it that a straight run reaches without leaving the channel (at a bend —
    the bend); a step off the line, a turn ahead, a stretch not recorded are told on the screen and by voice. The way
    already passed is passable: on the line, the shoal warnings keep quiet. */
-function startRetrace(t, { title, then, forward = false } = {}) {
-  const path = rtBuild(t.segs, { forward });
+function startRetrace(t, { title, then, forward = false, any = null } = {}) {
+  // The way home begun before leads on along the way out, not back to the farthest place (rtHomePiece in retrace.js).
+  const homes = trackHomes(t), path = rtBuild(t.segs, { forward, homes: any ? 'any' : homes });
   if (!path || path.len < 20) { toast('В треке пока нет пройденного пути'); return; }
+  if (!forward && any == null) {
+    // Gone back beside the own track without the program: between the two may be open water or a crack — the person knows.
+    const short = rtBuild(t.segs, { homes: 'any' });
+    if (short && short.len < path.len - 300) { askHomeWay(t, { title, then }, short.len, path.len); return; }
+  }
   const end = path.pts[path.pts.length - 1], name = t.name || fmtTime(t.start);
   startNav({ lat: end.lat, lon: end.lon, title: title || (forward ? `Конец трека: ${name}` : `Начало трека: ${name}`) }, { quiet: true });
-  nav.retrace = { path, trackId: t.id, loc: null, aim: null, via: null, turn: null, gap: null, left: path.len, off: 0, offTrack: null, wrong: false, drawnFrom: -1, then: then || null, forward };
+  if (!forward && geo.me && !DEMO.on) homeBegun(t);
+  nav.retrace = { path, trackId: t.id, any, whole: !!t.parts, loc: null, aim: null, via: null, turn: null, gap: null, left: path.len, off: 0, offTrack: null, wrong: false, drawnFrom: -1, then: then || null, forward };
   navSave();
   drawRetrace();
   const gapNote = path.gapLen > 30 ? `. ${fmtDist(path.gapLen)} не записано — там смотрите по карте` : '';
@@ -1014,6 +1060,26 @@ function startRetrace(t, { title, then, forward = false } = {}) {
   say(`${forward ? 'Ведём по треку. До конца' : 'Ведём назад по треку. До начала'} ${sayDist(path.len)}${path.gapLen > 30 ? '. Часть пути не записана' : ''}`, { force: true });
   logEvent('retrace_start', { len: Math.round(path.len), gap: Math.round(path.gapLen), n: path.pts.length, then: !!then, forward });
   navOnFix();
+}
+// When «Назад по треку» was started on this track: kept with it, for the next start after a break.
+const trackHomes = (t) => t.homes || [];
+function homeBegun(t) {
+  const own = [t, ...(t.parts || [])].filter((x) => trk.list.includes(x) || x === trk.cur);
+  for (const x of own) {
+    const last = (x.homes || [])[x.homes?.length - 1] || 0;
+    if (Date.now() - last < 60000) continue;
+    x.homes = [...(x.homes || []), Date.now()].slice(-20);
+    if (x === trk.cur) saveCurTrack(true); else trackStore.put(x);
+  }
+}
+function askHomeWay(t, opt, short, whole) {
+  openModal({
+    key: 'home-way', title: 'Как вести назад?',
+    body: () => `<p style="margin-top:0">Ваш след на одном участке идёт туда и обратно рядом, до ${RT.homeM} м одна линия от другой.</p>
+      <p>Если между ними нет тростника, трещин и берега — короткий путь: лишний круг вырезан. Если есть — точно по следу, со всем кругом.</p>`,
+    foot: () => `<button type="button" class="btn" data-act="home-short">Короткий · ${fmtDist(short)}</button><button type="button" class="btn ghost" data-act="home-whole">Точно по следу · ${fmtDist(whole)}</button>`,
+    homeWay: (any) => startRetrace(t, { ...opt, any }),
+  });
 }
 // A saved track from its card: along it towards the end that is farther from the boat — from the launch to
 // yesterday's spot by the same channels, or from the spot back to the launch.
@@ -1029,7 +1095,7 @@ const navAim = () => (nav.retrace?.via || nav.target);
 function retraceStep(me) {
   const r = nav.retrace;
   if (!r) return;
-  const loc = r.loc = rtLocate(r.path, me, r.loc);
+  let loc = r.loc = rtLocate(r.path, me, r.loc);
   if (!loc) return;
   const acc = me.acc || 5, sog = geo.sog || 0;
   r.aim = r.via = rtAim(r.path, loc, me, { sog, corridor: Math.max(4, Math.min(8, acc)) });
@@ -1037,12 +1103,17 @@ function retraceStep(me) {
   r.off = loc.d;
   r.turn = rtTurn(r.path, loc.along, Math.max(150, sog * 25));
   r.gap = rtGapAhead(r.path, loc.along, 200);
-  // Off the line by more than the GPS error explains, for 4 s; back on it below 60 % of that.
-  const lim = Math.max(10, 1.5 * acc), inGap = !!r.path.gap[loc.seg]; // the straight line of a gap is not the way
-  if (loc.d > lim && !inGap) { if (!r.offSince) r.offSince = Date.now(); } else if (inGap || loc.d < lim * 0.6) r.offSince = 0;
+  // Off the line by more than the GPS error explains, for 4 s; back on it below 60 % of that — by metres, not by a GPS
+  // grown worse: at ±60 m «Снова на треке» was said 50 m off it (26.12.2026).
+  const lim = Math.max(10, 1.5 * acc), inGap = r.inGap = !!r.path.gap[loc.seg]; // the straight line of a gap is not the way
+  if (loc.d > lim && !inGap) { if (!r.offSince) r.offSince = Date.now(); } else if (inGap || loc.d < Math.min(lim * 0.6, 15)) r.offSince = 0;
+  r.onLine = !inGap && loc.d < 15;
   r.offTrack = r.offSince && Date.now() - r.offSince > 4000 ? { d: loc.d, side: loc.off > 0 ? 'right' : 'left' } : null;
   // The wrong way: going along the line away from its end for 6 s.
   let against = false;
+  const other = courseValid() && loc.d < 40 && !inGap && Math.abs(angleDiff(rtHeading(r.path, Math.max(0, loc.along - 10), Math.min(r.path.len, loc.along + 10)), geo.cog)) > 120
+    ? rtSameWay(r.path, me, geo.cog, Math.max(12, loc.d + 4)) : null;
+  if (other) loc = r.loc = other;
   if (courseValid() && loc.d < 40 && !inGap) against = Math.abs(angleDiff(rtHeading(r.path, Math.max(0, loc.along - 10), Math.min(r.path.len, loc.along + 10)), geo.cog)) > 120;
   if (against) { if (!r.wrongSince) r.wrongSince = Date.now(); } else r.wrongSince = 0;
   r.wrong = !!r.wrongSince && Date.now() - r.wrongSince > 6000;
@@ -1097,22 +1168,25 @@ function reedsAt(p) {
 function updateReeds(me) {
   const now = Date.now(), sog = geo.sog || 0, lv = levelNow();
   if (!nav.depth || now - nav.depthT > 3000) { nav.depth = depthAt(me); nav.depthT = now; }
-  const dep = nav.depth, d = dep ? (dep.value ?? dep.max) + lv : null;
   const inPoly = reedsAt(me);
   // A narrow channel: by the charts shallow (or land) 15 m to both sides of the course while the boat goes at speed —
   // the shoal look-ahead's side lines lie in the reeds there, and warned at every bend (the angler's day test).
   // Where no depth grid is loaded (no signal, or none made for the place) no depth is not shallow water: open water was
   // taken for reeds, and the navigator went quiet about shoals and the course (24.12.2026).
-  const known = gridKnown(me);
+  // By the model, not by a rock 40 m off: six seconds beside it were «reeds», and the next shoals went unsaid (26.12.2026).
+  const known = gridKnown(me), g0 = known ? gridDepth(me) : null, dep = nav.depth;
+  const d = known ? (g0 == null ? null : g0 + lv) : dep ? (dep.value ?? dep.max) + lv : null;
   let narrow = false;
   if (known && courseValid() && sog >= 1.5) {
     const side = (b) => { const g = gridDepth(destPoint(me, (geo.cog + b) % 360, 15)); return g == null || g + lv < 0.5; };
     narrow = side(90) && side(270);
   }
   const inside = inPoly || narrow || (sog >= 1.5 && (d == null ? known : d < 0.5));
-  const open = !inPoly && !narrow && d != null && d >= 1;
+  // A metre of water is out of the reeds in ten seconds; over a flat of 0,6–1 m it never came back: there in forty-five.
+  const open = !inPoly && !narrow && d != null && d >= 0.6;
   if (inside) { if (!nav.reedsIn) nav.reedsIn = now; } else nav.reedsIn = 0;
   if (open || (!known && !inPoly)) { if (!nav.reedsOut) nav.reedsOut = now; } else nav.reedsOut = 0;
+  if (open && d >= 1) { if (!nav.reedsDeep) nav.reedsDeep = now; } else nav.reedsDeep = 0;
   if (!known && !inPoly && sog >= 1.5 && !onIceNow()) { if (!nav.blindSince) nav.blindSince = now; } else nav.blindSince = 0;
   nav.blind = !!nav.blindSince && now - nav.blindSince > 10000;
   if (nav.blind && !nav.said.blind) { nav.said.blind = true; say('Глубин для этого места нет. О мелях не предупреждаю', { force: true }); logEvent('no_grid'); }
@@ -1121,14 +1195,31 @@ function updateReeds(me) {
     if (!nav.said.reedsTold) { nav.said.reedsTold = true; toast('Протока или тростник: карты глубин их не знают — о мели и курсе не подсказываю до открытой воды', 6000); }
     logEvent('reeds_in', { poly: inPoly, narrow, d: d == null ? null : Math.round(d * 10) / 10 });
   }
-  if (nav.inReeds && nav.reedsOut && now - nav.reedsOut > 10000) { nav.inReeds = false; logEvent('reeds_out'); }
+  if (nav.inReeds && nav.reedsOut && ((nav.reedsDeep || !known) ? now - (nav.reedsDeep || nav.reedsOut) > 10000 : now - nav.reedsOut > 45000)) { nav.inReeds = false; logEvent('reeds_out'); }
 }
 // The track to go back by: the one being recorded, or the last one finished within 12 h.
 function retraceTrack() {
   const t = trk.cur;
-  if (t && t.segs.flat().length > 1) return t;
-  const last = trk.list.find((x) => x.state === 'done' && x.segs?.flat().length > 1);
-  return last && Date.now() - (last.end || last.start) < 12 * 3600000 ? last : null;
+  if (t && t.segs.flat().length > 1) return wholeTrip(t);
+  const last = trk.list.find((x) => x.state === 'done' && !x.imported && x.segs?.flat().length > 1);
+  return last && Date.now() - (last.end || last.start) < 12 * 3600000 ? wholeTrip(last) : null;
+}
+// One trip in several tracks: saved at the fishing place, and the next one begun there by itself with «Вести» — «Назад по
+// треку» then led to the place where it began, on the lake, not home (26.12.2026). A track that ends where and not long
+// before this one begins goes before it.
+function wholeTrip(t) {
+  const parts = [];
+  let first = t;
+  for (;;) {
+    const a = first.segs.flat()[0];
+    const was = a && trk.list.filter((x) => x !== first && x.state === 'done' && !x.imported && !parts.includes(x) && x.segs?.flat().length > 1 && x.end <= a[2] + 60000 && a[2] - x.end < 12 * 3600000)
+      .sort((x, y) => y.end - x.end)[0];
+    const z = was && was.segs.flat().slice(-1)[0];
+    if (!z || distM({ lat: z[0], lon: z[1] }, { lat: a[0], lon: a[1] }) > 300) break;
+    parts.unshift(was); first = was;
+  }
+  if (!parts.length) return t;
+  return { ...t, name: parts[0].name, start: parts[0].start, segs: [...parts, t].flatMap((x) => x.segs), homes: [...parts, t].flatMap((x) => x.homes || []), parts: [...parts, t] };
 }
 // «К машине»: along the track when the track began at the car (a boat in the reeds cannot go «по прямой»), the
 // last metres straight.
@@ -1147,13 +1238,16 @@ function updateNavArrow() {
   if (!me) { box.classList.add('north'); arrow.style.transform = 'rotate(0deg)'; return; }
   const brg = bearing(me, navAim());
   const hd = headingNow();
-  box.classList.toggle('north', !hd);
-  arrow.style.transform = `rotate(${Math.round(hd ? angleDiff(hd.h, brg) : brg)}deg)`;
+  // Standing without a compass: the map keeps the last course up, and the arrow agrees with the map (it turned to «north
+  // up» by itself, 90° off the picture beside it: 26.12.2026).
+  const up = (360 - map.getBearing()) % 360, turned = !hd && Math.abs(angleDiff(0, up)) > 1;
+  box.classList.toggle('north', !hd && !turned);
+  arrow.style.transform = `rotate(${Math.round(hd ? angleDiff(hd.h, brg) : turned ? angleDiff(up, brg) : brg)}deg)`;
 }
 function updateNavFields(force = false) {
   if (!nav.on) return;
   const now = Date.now();
-  if (!force && now - nav.lastFields < 900) return;
+  if (!force && Math.abs(now - nav.lastFields) < 900) return;
   nav.lastFields = now;
   const me = geo.me, t = nav.target;
   const setText = (sel, v) => { const el = $(sel); if (el && el.textContent !== v) el.textContent = v; };
@@ -1175,7 +1269,7 @@ function updateNavFields(force = false) {
     setText('#ntDist', `${Math.round(d)} м`);
     setText('#ntLine2', `Снос: ${rumb(from)} от точки`);
   } else {
-    setText('#ntDist', `${me.est ? '≈ ' : ''}${fmtDist(d)}`);
+    setText('#ntDist', `${me.est || towerPlace(me) ? '≈ ' : ''}${fmtDist(d)}`);
     let eta = '';
     if (courseValid()) {
       const vmg = geo.sog * Math.cos(toRad(brg - geo.cog));
@@ -1183,8 +1277,8 @@ function updateNavFields(force = false) {
       else if (vmg < -0.3) eta = 'удаляетесь';
     }
     // On the way back: the next turn of the channel instead of the bearing (the bearing of a spot 20 m ahead says little).
-    const tr = nav.retrace?.turn;
-    const where = tr && tr.d <= 300 ? `${turnWords(tr.angle)} через ${fmtDist(tr.d)}` : `на ${deg0(brg)}° ${rumb(brg)}`;
+    const tr = nav.retrace?.offTrack ? null : nav.retrace?.turn;
+    const where = tr && tr.d <= 300 && nav.retrace.off < 30 ? `${turnWords(tr.angle)} через ${fmtDist(tr.d)}` : `на ${deg0(brg)}° ${rumb(brg)}`;
     setText('#ntLine2', `${stale ? (me.est ? 'примерно · ' : 'с последнего места · ') : nav.retrace ? 'по треку · ' : ''}${where}${eta ? ` · ${eta}` : ''}`);
   }
   // GPS quality: colour and words, not colour alone.
@@ -1229,19 +1323,36 @@ function turnWords(angle) {
 const dangerClose = () => (nav.hazard && nav.hazard.d < 300) || (nav.shoal && nav.shoal.d < 200);
 // Off the own track by a shoal: the track is the water already checked — said together with the shoal (24.12.2026:
 // for 40 s only «Мель! 30 метров» was heard, and not where the way was).
-const trackSide = () => { const o = nav.retrace?.offTrack; return o ? (o.side === 'right' ? 'левее' : 'правее') : ''; };
+// «Возьмите левее» is told by the boat's own course: by the direction of the track a boat turned the other way was sent
+// off it (26.12.2026). Going along the line (give or take 60°) — also on which side of it one is.
+function trackBack() {
+  const r = nav.retrace, o = r?.offTrack, me = geo.me;
+  if (!o || !me || !r.loc) return null;
+  if (!courseValid()) return { d: o.d, along: '', turn: '', back: false, on: false };
+  const line = rtHeading(r.path, Math.max(0, r.loc.along - 10), Math.min(r.path.len, r.loc.along + 10));
+  const along = Math.abs(angleDiff(line, geo.cog)) < 60 ? (o.side === 'right' ? 'правее' : 'левее') : '';
+  const diff = angleDiff(geo.cog, bearing(me, navAim())), on = Math.abs(diff) < 15;
+  return { d: o.d, along, turn: on ? '' : diff > 0 ? 'правее' : 'левее', back: Math.abs(diff) > 135, on };
+}
+const trackSide = () => trackBack()?.turn || '';
 const trackSay = () => (trackSide() ? `. След ${trackSide()}, ${sayDist(nav.retrace.offTrack.d)}` : '');
 function navBanner() {
   const me = geo.me;
   let b = null;
   const r = nav.retrace, gone = nav.mob ? null : lostBanner();
   if (nav.mob) { setBanner({ cls: 'danger', key: 'mob', html: mobBannerHtml() }); mobBannerTick(); return; }
+  // The red strip closed by hand: what was said by the last place says nothing of now («Поверните левее» stood on).
+  if (!nav.arrived && me && Date.now() - me.t > 15000) {
+    nav.offCourse = null; nav.offSince = 0; nav.shoal = null; nav.hazard = null; nav.place = null;
+    if (r) { r.wrong = false; r.wrongSince = 0; r.offTrack = null; r.offSince = 0; }
+  }
   if (gone) b = gone;
   else if (guard.on && guard.w.alarmed) b = guardBanner();
   else if (r?.wrong && !nav.arrived) b = { cls: 'danger', key: 'rtwrong', html: `${ic('restart-alt')} Не туда: трек ведёт в другую сторону — разворачивайтесь` };
   else if (r?.offTrack && !nav.arrived && !dangerClose()) {
-    const o = r.offTrack, back = o.side === 'right' ? 'левее' : 'правее';
-    b = { cls: o.d > 25 ? 'danger' : 'warn', key: `rtoff${o.side}${Math.round(o.d / 5)}`, html: `${ic(o.side === 'right' ? 'chevron-left' : 'chevron-right')} Вы ${o.side === 'right' ? 'правее' : 'левее'} трека на ${Math.round(o.d)} м — возьмите ${back}` };
+    const o = trackBack();
+    b = { cls: o.d > 25 ? 'danger' : 'warn', key: `rtoff${o.along}${o.turn}${o.back}${Math.round(o.d / 5)}`,
+      html: `${ic(o.back ? 'restart-alt' : o.turn === 'левее' ? 'chevron-left' : o.turn ? 'chevron-right' : 'warning')} ${o.along ? `Вы ${o.along} трека на ${Math.round(o.d)} м` : `Трек в ${Math.round(o.d)} м от вас`}${o.back ? ' — сзади, развернитесь' : o.turn ? ` — возьмите ${o.turn}` : ''}` };
   } else if (nav.hazard && !(nav.shoal && nav.shoal.d < nav.hazard.d)) {
     const h = nav.hazard;
     const where = courseValid() ? 'впереди' : 'рядом';
@@ -1337,6 +1448,7 @@ function handleNavAction(act, el) {
   switch (act) {
     case 'nav-continue': closeTop(); break;
     case 'far-straight': { const t = topLayer()?.target; if (t) startNav(t, { ask: false }); break; }
+    case 'home-short': case 'home-whole': { const go = topLayer()?.homeWay; if (go) go(act === 'home-short'); break; }
     case 'nav-end': endNav(); break;
     case 'nav-end-ask': confirmEndNav(false); break;
     case 'nav-hold': nav.hold = true; nav.holdAsk = true; navBanner(); navOnFix(); break;
@@ -1351,7 +1463,7 @@ function handleNavAction(act, el) {
     case 'reckon-ask': if (lost.dr) lost.dr.ask = true; navBanner(); break;
     case 'gps-jump-ok': jumpAccept(); break;
     case 'guard-on': closeTop(); guardStart(); break;
-    case 'mob': manOverboard(); break;
+    case 'mob': manOverboard(); break; // never the event as «more»
     case 'mob-done': mobDone(); break;
     case 'ice-fall': openIceFall(); break;
     case 'guard-sheet': closeTop(); openGuardSheet(); break;
@@ -1559,23 +1671,50 @@ function sayWhere(diff) {
 }
 // No fixes on the way: gpsWatch() — nogps.js.
 const SAY_MARKS = [5000, 2000, 1000, 500, 200, 100];
+/* One shoal ahead is one warning (and one more close to it, where there is under a metre), however the found spot shifts
+   as the boat moves. The banner shows a shoal up to two minutes ahead; the voice speaks a minute before it. ANOTHER
+   shoal is another warning: one episode covered them all, and at 45 km/h the rock behind the first bank got not a word
+   for 100 s (26.12.2026). Another is one over 150 m from the last told, when the boat itself is in deeper water or it is
+   clearly shallower; not oftener than every 10 s (30 s where there is a metre and more), so that no edge of a bank talks
+   without a break. Returns 1 — tell it, 2 — «Мель!», 0 — nothing new. */
+// The words about a shoal take five seconds: what comes after them must not cut them off.
+const dangerSaid = () => Date.now() - Math.max(nav.said?.shoalT || 0, nav.said?.hzT || 0) < 6000;
+function shoalNew(said) {
+  const s = nav.shoal, now = Date.now(), q = said.shoal;
+  if (!s) return 0;
+  const lim = +state.settings.shallow || 1.5, here = nav.depth ? (nav.depth.value ?? nav.depth.max) + levelNow() : null;
+  const other = q?.n && distM(q, s) > 150 && now - q.t > (s.depth < 1 ? 10000 : 30000) && (here == null || here > lim + 0.3 || s.depth < q.depth - 0.3);
+  if (!q || now - q.seen > 15000 || other) said.shoal = { n: 0, seen: now, t: 0, lat: s.lat, lon: s.lon, depth: s.depth };
+  const c = said.shoal;
+  c.seen = now;
+  if (distM(c, s) <= 150) { c.lat = s.lat; c.lon = s.lon; c.depth = Math.min(c.depth, s.depth); }
+  if (c.n === 0 && s.d <= Math.max(200, (geo.sog || 0) * 60)) { Object.assign(c, { n: 1, t: now, lat: s.lat, lon: s.lon, depth: s.depth }); return 1; }
+  if (c.n === 1 && s.d <= Math.max(120, (geo.sog || 0) * 12) && s.depth < 1 && now - c.t > 6000) { Object.assign(c, { n: 2, t: now }); return 2; }
+  return 0;
+}
+function shoalSay(said) {
+  const what = shoalNew(said), s = nav.shoal;
+  if (!what) return false;
+  said.shoalT = Date.now();
+  if (what === 1) { beep('hazard'); navigator.vibrate?.([100, 60, 100]); say(`Внимание! Впереди мелко: ${sayDepth(s.depth)}, через ${sayDist(s.d)}${trackSay()}`, { force: true }); }
+  else say(`Мель! ${sayDist(s.d)}${trackSay()}`, { force: true });
+  return true;
+}
 function navVoice() {
   if (nav.on && nav.mob) { mobVoice(); return; }
-  if (!nav.on || !geo.me || geo.me.est) return; // by the steps: its own words (nogps.js)
+  if (!nav.on || !geo.me || geo.me.est || towerPlace()) return; // by the steps: its own words (nogps.js)
+  if (Date.now() - geo.me.t > 15000) return; // an old place says nothing of now
   const said = nav.said;
   if (!state.settings.voice) { // «Тихо»: no words, the signal of a shoal stays
-    const s = nav.shoal, now = Date.now();
-    if (!s || nav.arrived) return;
-    if (!said.shoal || now - said.shoal.seen > 15000) said.shoal = { n: 0, seen: now };
-    said.shoal.seen = now;
-    if (said.shoal.n === 0 && s.d <= Math.max(200, (geo.sog || 0) * 60)) { said.shoal.n = 1; beep('hazard'); navigator.vibrate?.([100, 60, 100]); }
+    if (nav.arrived && !((geo.sog || 0) > 1.5)) return;
+    if (shoalNew(said) === 1) { beep('hazard'); navigator.vibrate?.([100, 60, 100]); }
     return;
   }
   const d = nav.retrace ? nav.retrace.left : nav.d;
   if (d == null) return;
   const moving = courseValid();
   const diff = moving ? angleDiff(geo.cog, nav.brg) : null;
-  if (nav.arrived) { if (!said.arrived) { said.arrived = true; say(`Вы на месте. ${nav.target.title}`, { force: true }); } return; }
+  if (nav.arrived) { if (!said.arrived) { said.arrived = true; say(`Вы на месте. ${nav.target.title}`, { force: true }); } else if ((geo.sog || 0) > 1.5) shoalSay(said); return; } // carried off the point, or gone from it: the shoals are told
   said.arrived = false;
   // The way back along the track: the wrong way, off the line, a stretch not recorded, the turns of the channel.
   const r = nav.retrace;
@@ -1585,11 +1724,11 @@ function navVoice() {
     if (r.offTrack) {
       if (!dangerClose() && now - (said.rtOffT || 0) > 15000) {
         said.rtOffT = now; said.rtOff = true;
-        const o = r.offTrack;
-        say(`Вы ${o.side === 'right' ? 'правее' : 'левее'} трека на ${sayDist(o.d)}. Возьмите ${o.side === 'right' ? 'левее' : 'правее'}`, { force: true });
+        const o = trackBack();
+        say(`${o.along ? `Вы ${o.along} трека на ${sayDist(o.d)}` : `Вы в стороне от трека: ${sayDist(o.d)}`}${o.back ? '. Трек сзади, разворачивайтесь' : o.turn ? `. Возьмите ${o.turn}` : ''}`, { force: true });
       }
       if (!dangerClose()) return;
-    } else if (said.rtOff) { said.rtOff = false; say('Снова на треке', { force: true }); return; }
+    } else if (said.rtOff && r.onLine) { said.rtOff = false; say('Снова на треке', { force: true }); return; }
     if (!r.offTrack && r.gap && r.gap.d < 120 && said.rtGap !== r.gap.seg) {
       said.rtGap = r.gap.seg;
       say(`Внимание: дальше ${sayDist(r.gap.len)} трек не записан. Смотрите по карте`, { force: true });
@@ -1607,9 +1746,10 @@ function navVoice() {
       if (tr.d <= near && said.rtTurnNear !== key && (sharp || said.rtTurnFar !== key)) { said.rtTurnNear = key; said.rtTurnFar = key; said.rtTurnT = now; const w = turnWords(tr.angle); say(w[0].toUpperCase() + w.slice(1), { force: true }); return; }
     }
   }
-  // Distance marks: once each, on the way in.
+  // Distance marks: once each, on the way in — and not over the words about a shoal: they were cut off in the middle.
+  const danger = dangerSaid();
   for (const mark of SAY_MARKS) {
-    if (d <= mark && d > mark * 0.6 && !said[`d${mark}`]) {
+    if (!danger && d <= mark && d > mark * 0.6 && !said[`d${mark}`]) {
       SAY_MARKS.forEach((m2) => { if (m2 >= mark) said[`d${m2}`] = true; });
       say(`До точки ${sayDist(d)}${diff != null ? `, ${sayWhere(diff)}` : ''}`);
       return;
@@ -1618,24 +1758,15 @@ function navVoice() {
   // By the place, not by the name: of the four «Остаток пирса» by Кобона only the first one was told.
   const hzKey = nav.hazard && `hz${nav.hazard.lat},${nav.hazard.lon}`;
   if (hzKey && nav.hazard.d < 500 && !(Date.now() - said[hzKey] < 300000)) {
-    said[hzKey] = Date.now();
+    said[hzKey] = said.hzT = Date.now();
     const h = nav.hazard;
     const least = parseFloat(String(h.depth || '').replace(',', '.'));
     const what = String(h.title || h.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
     say(`Внимание! Впереди ${what}${Number.isFinite(least) ? `, глубина ${sayDepth(Math.max(0, least + levelNow()))}` : ''}, ${sayDist(h.d)}`, { force: true });
     return;
   }
-  // One shoal ahead is one warning (and one more close to it), however the found spot shifts as the boat moves;
-  // it counts as a new one after 15 s without shallow water ahead.
-  // The banner shows a shoal up to two minutes ahead; the voice speaks a minute before it (at least 200 m), and once
-  // more close to it only if there is under a metre of water there.
-  if (nav.shoal) {
-    const s = nav.shoal, now = Date.now();
-    if (!said.shoal || now - said.shoal.seen > 15000) said.shoal = { n: 0, seen: now };
-    said.shoal.seen = now;
-    if (said.shoal.n === 0 && s.d <= Math.max(200, (geo.sog || 0) * 60)) { said.shoal.n = 1; said.shoalT = now; beep('hazard'); navigator.vibrate?.([100, 60, 100]); say(`Внимание! Впереди мелко: ${sayDepth(s.depth)}, через ${sayDist(s.d)}${trackSay()}`, { force: true }); return; }
-    if (said.shoal.n === 1 && s.d <= 120 && s.depth < 1) { said.shoal.n = 2; said.shoalT = now; say(`Мель! ${sayDist(s.d)}${trackSay()}`, { force: true }); return; }
-  }
+  if (shoalSay(said)) return;
+  if (danger) return;
   if (nav.place && !said[nav.place.key]) { said[nav.place.key] = true; say(nav.place.say, { force: true }); logEvent('place_note', { key: nav.place.key }); return; }
   // The water under the boat: said once when the boat comes into shallow water, again only if it gets half a metre
   // shallower still; out of it (0,5 m deeper than the limit) the next shallow stretch is a new one.
@@ -1665,8 +1796,15 @@ function navVoice() {
 
 /* ---------- «Человек за бортом»: one tap marks the place and turns the boat back to it (as on every plotter) ----------
    The place is the last fix (a few seconds old at most); without GPS it is taken from the first fix that comes. */
-function manOverboard() {
+function manOverboard(more = false) {
   unlockAudio();
+  // Pressed again on the way back to the person («вести назад к месту» in the SOS sheet): the mark moved to the boat, 150 m
+  // from where the person fell (26.12.2026). A second person is a second mark.
+  if (nav.mob && !more) {
+    if (topLayer()?.kind === 'modal') closeTop();
+    toast(`Уже ведём к месту падения (${fmtTime(nav.mob.t)})`, { ms: 9000, action: 'Упал ещё один', onAction: () => manOverboard(true) });
+    return;
+  }
   // Pressed again while the place is awaited: the first tap is where the person fell.
   if (geo.mobWait && Date.now() - geo.mobWait < 180000) { toast('Уже жду место от GPS. Смотрите на человека, не теряйте его из виду', 6000); return; }
   const at0 = mobPlaceNow();
@@ -1694,7 +1832,7 @@ function mobPlaceNow() {
   const me = geo.me;
   if (!me) return null;
   const age = Date.now() - me.t;
-  if (me.est) return age < 60000 ? { p: me, rough: true } : null;
+  if (me.est) return age < 60000 || me.acc <= 400 ? { p: me, rough: true } : null; // reckoned: rough, but a place
   if (me.acc > 50 || age >= 15000) return null;
   const on = age > 1500 && courseValid() && geo.sog > 0.8 ? geo.sog * age / 1000 : 0;
   return { p: on > 5 ? { ...me, ...destPoint(me, geo.cog, on) } : me, rough: age > 5000 };
@@ -1717,7 +1855,7 @@ function mobMark(p, rough) {
   $('#toast').classList.remove('show');
   // The way back by the track too: after the rescue it led straight over the shoals instead (found 25.12.2026).
   const r = nav.on && !nav.mob ? nav.retrace : null;
-  const prev = nav.on && !nav.mob ? { ...nav.target, retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then } : undefined } : nav.mob?.prev || null;
+  const prev = nav.on && !nav.mob ? { ...nav.target, retrace: r ? { id: r.trackId, forward: !!r.forward, then: r.then, any: r.any, whole: r.whole } : undefined } : nav.mob?.prev || null;
   startNav({ lat: p.lat, lon: p.lon, title: `Человек за бортом ${fmtTime(t)}` }, { quiet: true, mob: { t, rough, prev, sayT: t } });
   navigator.vibrate?.([300, 100, 300]);
   say(rough ? 'Человек за бортом! Место примерное, ищите вокруг' : 'Человек за бортом! Место отмечено. Ведём назад', { force: true });

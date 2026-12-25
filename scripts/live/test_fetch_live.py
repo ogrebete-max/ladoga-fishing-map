@@ -412,6 +412,17 @@ class VolgoBalt(unittest.TestCase):
         self.assertFalse(any("Череповец" in d["name"] for d in vb["depths"]))
         self.assertTrue(any("ветровым воздействием" in n for n in vb["notes"]))
 
+    def test_grealm_offset(self):
+        g = {"series": [["2026-11-10", -1.2, 0, 0], ["2026-11-20", -1.26, 0, 0], ["2026-11-30", -1.25, 0, 0]], "longterm_mean_m": -0.515}
+        vb = {"period": "2026-11", "decades": [["2026-11-01", "2026-11-10"], ["2026-11-11", "2026-11-20"], ["2026-11-21", "2026-11-30"]],
+              "posts": [{"id": "syasskie_ryadki", "values_bs_m": [3.8, 3.85, 3.9]}]}
+        off = fl.grealm_offset(g, vb, None)
+        self.assertEqual((off["m"], off["n"]), (-0.53, 3))
+        self.assertEqual(fl.grealm_offset(g, None, off), off)  # the consultation is gone: the measured one is kept
+        self.assertEqual(fl.grealm_offset(g, None, None)["m"], fl.GREALM_OFFSET)
+        vb["posts"][0]["values_bs_m"] = [4.9, 4.9, 4.9]  # a misprint does not turn the depths over
+        self.assertEqual(fl.grealm_offset(g, vb, off), off)
+
     def test_decades_and_depth_correction(self):
         for day, dec, m in ((5, 1, -1.3), (15, 2, -1.35), (24, 3, -1.4)):
             vb = fl.parse_volgobalt(self.html, dt.date(2026, 9, day))
@@ -583,6 +594,10 @@ class Pipeline(unittest.TestCase):
         self.assertIsNone(live["level"]["volgobalt"])
         self.assertEqual(live["meta"]["blocks"]["level.volgobalt"]["status"], "error")
         self.assertEqual(live["level"]["depth_correction"]["source"], "grealm")   # fallback
+        # …counted from the zero of the charts, not from the mean of 1993–2020: half a metre too deep (26.12.2026)
+        g = live["level"]["grealm"]
+        self.assertAlmostEqual(live["level"]["depth_correction"]["m"], g["depth_correction_m"] + live["level"]["grealm_offset"]["m"], places=2)
+        self.assertTrue(-0.9 <= live["level"]["grealm_offset"]["m"] <= -0.1)
         self.assertEqual(live["mchs"]["forecast"]["id"], 5831130)  # everything else still works
 
     def test_winter_run_stays_compact(self):

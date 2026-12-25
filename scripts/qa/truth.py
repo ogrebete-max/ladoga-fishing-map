@@ -175,7 +175,12 @@ with sync_playwright() as pw:
         check(page.evaluate("nav.on && nav.target.title === 'Банка' && !nav.mob"), "«Поднят на борт»: back to the way that was", page.evaluate("nav.target?.title"))
         names = page.evaluate("hazards().filter(hazardNow).map((h) => h.title).join('; ')")
         check("Промоина" not in names and "корюшк" not in names and len(names) > 100, "June: no holes in the ice, no nets of the spring", names[:200])
-        check(page.evaluate("""() => { nav.retrace = { offTrack: { side: 'right', d: 120 } }; const s = trackSay(); nav.retrace = null; return s; }""") == ". След левее, 120 метров", "by a shoal: where the track is")
+        check(page.evaluate("""() => { // the boat goes north, the track is 120 m to the west of it
+            const me = geo.me, w = destPoint(me, 270, 120), pts = [-600, 600].map((d) => destPoint(w, 0, d)), was = [geo.cog, geo.sog, geo.courseT];
+            const line = []; for (let d = -600; d <= 600; d += 10) { const p = destPoint(w, 0, d); line.push([p.lat, p.lon, 1000 + d, 5, 5]); }
+            const path = rtBuild([line], { forward: true }), loc = rtLocate(path, me, null);
+            nav.retrace = { path, loc, via: rtPointAt(path, loc.along + 30), offTrack: { side: 'right', d: 120 } };
+            const s = trackSay(); nav.retrace = null; return s; }""") == ". След левее, 120 метров", "by a shoal: where the track is")
         ctx.close()
 
     if args.part in (0, 3):

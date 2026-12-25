@@ -60,14 +60,16 @@ def main():
     for f in snd:
         lon, lat = f["geometry"]["coordinates"][:2]
         p = f["properties"]
-        d = p.get("danger_least_depth", p.get("depth_m"))
+        d = p.get("depth_m")  # danger_least_depth is only a mark «this one is over a danger» (true), not a figure:
+        # read as one it made 635 rocks of 1,0 m, 373 of them in deep water — false «Мель!» (26.12.2026)
         if d is None:
             continue
-        chart_pts.append((lat, lon, float(p["depth_m"]), p.get("danger_least_depth") is not None))
-        if d > MAX_DEPTH or (p.get("qc") and p.get("danger_least_depth") is None):
+        over = bool(p.get("danger_least_depth"))
+        chart_pts.append((lat, lon, float(p["depth_m"]), over))
+        if d > MAX_DEPTH or (p.get("qc") and not over):
             continue  # doubtful readings stay out unless they mark a danger
         m = grid.depth(lat, lon)
-        if p.get("danger_least_depth") is not None:
+        if over:
             out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["danger"] += 1
         elif m is not None and m - d >= 0.7:
             out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["smoothed"] += 1

@@ -7,15 +7,17 @@
    and the course (счисление, as on a chart), and the person says if the speed has changed; 4) a tap on
    the message gives the bearings from the last sure place for an ordinary compass. The step counter comes from «Ау»
    (C:\STT\au-les, core.js), the research behind it is there too (docs/research/G_bez_gps.md). */
-const NOGPS = { TOWER: 150, HOLD: 5 * 60000, HOLD_BUSY: 30 * 60000, VMAX: 60 };
+const NOGPS = { TOWER: 150, HOLD: 5 * 60000, HOLD_BUSY: 30 * 60000, VMAX: 60, NEAR: 3000 };
 const lost = {
   sure: null, kmh: 0, // the last place the satellites are believed about, and the speed there
   jump: null, told: false, calm: false, hush: false, coarseT: 0, movedT: 0, shakeT: 0, restT: 0, noT: 0, toldT: 0, fuzzyT: 0, voiceT: 0,
-  dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, fastT: 0, goT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
+  prev: null, dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, fastT: 0, goT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
 };
 const gpsBusy = () => nav.on || guard.on || trk.cur?.state === 'rec';
 const inLakeArea = (p) => p.lat > 59.6 && p.lat < 61.9 && p.lon > 30.8 && p.lon < 33.6;
 const jumpOn = () => !!lost.jump && lost.jump.n >= 3 && Date.now() - lost.jump.t < 30000;
+// The place is by the phone towers only: better than nothing, but no satellites and no figures to steer by.
+const towerPlace = (p = geo.me) => !!p && !p.est && p.acc > NOGPS.TOWER;
 
 /* ---------- which fixes are believed ---------- */
 // A saved place handed out as a new one after the watch was started again (found 25.12.2026): the boat jumped back and
@@ -47,13 +49,16 @@ function fixNo(why, p, d) {
 const stillHere = () => {
   const s = lost.sure;
   if (!s || lost.kmh >= 3 || lost.stepT > s.t || lost.movedT > s.t || lost.dr?.known) return false;
-  return Date.now() - Math.max(s.t, lost.coarseT, lost.awakeT || 0, depthAt(s) ? 0 : lost.restT) < 180000;
+  const wet = !!depthAt(s);
+  // Just unlocked — the satellites are given their time; but a place of three hours ago is not «the same place».
+  return Date.now() - Math.max(s.t, lost.coarseT, lost.awakeT - s.t < 600000 ? lost.awakeT : 0, wet ? 0 : lost.restT) < (wet && nav.on && !nav.arrived ? 90000 : 180000);
 };
 // What a rough place (Wi‑Fi, the towers) says about standing. It never moves the point: a hundred metres of its error
 // would be a false alarm of «Сторож места» and a spike in the track.
 function roughSays(p, d, t) {
   if (d > 2 * p.acc + lost.sure.acc) lost.movedT = t;
-  else if (p.acc <= 500) lost.coarseT = t;
+  // On the water ±500 m proves nothing: a boat went off by a kilometre and heard that it stood (26.12.2026).
+  else if (p.acc <= (depthAt(lost.sure) ? 100 : 500)) lost.coarseT = t;
 }
 function roughFix(pos) {
   const c = pos.coords, t = Date.now();
@@ -62,6 +67,18 @@ function roughFix(pos) {
   roughSays(p, d, t);
   fixNo('ask', p, d);
 }
+/* How far from the place s one can have got by the time t. While the program was awake and saw no satellites — at twice
+   the last speed (72 km/h at least): with 60 m/s a walker's five minutes of silence let in a false place 15 km off, and
+   then the true ones were refused (26.12.2026). A phone that slept may have been in a car. */
+function reachOf(s, acc, t) {
+  const slept = Date.now() - (lost.tickT || 0) > 5000 || (lost.awakeT || 0) > s.t;
+  return 200 + 3 * Math.max(acc, s.acc, 10) + (gpsBusy() && !slept ? Math.max(20, lost.kmh / 1.8) : NOGPS.VMAX) * Math.max(1, (t - s.t) / 1000);
+}
+/* A jump is held back, and the person is told. It must not be held for ever: a boat whose receiver hung for half a minute
+   was refused its true place to the end of the trip, and drawn 4 km aside (26.12.2026). So a place is believed
+   – that could be reached from the last sure one (a far jump that goes on is measured by the time of its start);
+   – by the place believed before a doubtful one: a false place let in earlier does not keep the true one out;
+   – not far off (3 km), good and steady for 20 s and a second more for every 40 m. Farther — only by «Я там». */
 function fixGate(p) {
   if (DEMO.on) { lost.sure = null; lost.jump = null; lost.dr = null; return true; }
   const s = geo.me && lost.sure ? { ...lost.sure, t: Math.min(lost.sure.t, geo.me.t) } : null;
@@ -69,29 +86,53 @@ function fixGate(p) {
   if (!s || (s.acc > NOGPS.TOWER && p.acc < s.acc / 2)) { fixBelieved(p); return true; }
   const t = p.t, d = distM(s, p);
   // The phone towers: kilometres off. The last place of the satellites is better, and its age says that they are gone.
-  if (p.acc > NOGPS.TOWER && s.acc <= 100 && (t - s.t < (gpsBusy() ? NOGPS.HOLD_BUSY : NOGPS.HOLD) || (geo.me.est && geo.me.acc < p.acc))) {
+  if (p.acc > NOGPS.TOWER && s.acc <= NOGPS.TOWER && (t - s.t < (gpsBusy() ? NOGPS.HOLD_BUSY : NOGPS.HOLD) || (geo.me.est && geo.me.acc < p.acc))) {
     roughSays(p, d, t);
     fixNo('tower', p, d);
     return false;
   }
-  const j = lost.jump;
-  const sameJump = !!j && distM(j.p, p) < 1000 + NOGPS.VMAX * (t - j.t) / 1000;
-  const dt = Math.max(1, (t - s.t) / 1000);
-  const could = sameJump ? j.could : 200 + 3 * Math.max(p.acc, s.acc, 10) + (j ? Math.max(20, lost.kmh / 1.8) : NOGPS.VMAX) * dt;
+  const j = lost.jump && t - lost.jump.t < 60000 ? lost.jump : null;
+  const goesOn = !!j && distM(j.p, p) < 100 + 3 * Math.max(p.acc, 10) + NOGPS.VMAX * Math.max(1, (t - j.t) / 1000);
+  // A false place far off wanders by hundreds of metres: still the same jump.
+  const could = j?.far && d > NOGPS.NEAR && (goesOn || distM(j.p, p) < 1000) ? j.could : reachOf(s, p.acc, t);
   if (d <= could || (!inLakeArea(s) && inLakeArea(p))) {
     if (j && j.n >= 3) logEvent('gps_jump_over', { d: Math.round(d) });
-    fixBelieved(p);
+    // Farther than the last speed explains: let in, but the place before it is kept, and the person is told.
+    if (d > 1000 && d > 200 + 3 * Math.max(p.acc, s.acc, 10) + (lost.kmh / 2.4 + 3) * Math.max(1, (t - s.t) / 1000) && inLakeArea(s)) {
+      if (gpsBusy() && !DEMO.on) doubtSay(d);
+      moveOn(s, p, d);
+    } else fixBelieved(p);
     return true;
   }
-  if (sameJump) Object.assign(j, { p, t, d, n: j.n + 1 });
-  else lost.jump = { p, t, t0: t, d, n: 1, could };
+  if (goesOn) Object.assign(j, { p, t, d, n: j.n + 1, run: j.run + 1 });
+  else lost.jump = { p, t, t0: j ? j.t0 : t, runT: t, run: 1, d, n: j ? j.n + 1 : 1, could, far: d > NOGPS.NEAR };
+  const q = lost.jump, b = lost.prev && t - lost.prev.t < 3600000 ? lost.prev : null, back = b ? distM(b, p) : Infinity;
+  if (q.run >= 3 && back < d / 2 && back <= reachOf({ ...b, acc: Math.min(b.acc, 50) }, p.acc, t)) {
+    logEvent('gps_jump_back', { d: Math.round(d) });
+    lost.prev = null;
+    moveOn(null, p, d);
+    return true;
+  }
+  if (!q.far && q.run >= 8 && p.acc <= 50 && t - q.runT > 20000 + 25 * d) {
+    logEvent('gps_jump_steady', { d: Math.round(d), s: Math.round((t - q.runT) / 1000) });
+    moveOn(s, p, d);
+    return true;
+  }
   // Just looking at the map: a new place is taken in a quarter of a minute. Under way the person decides («Я там»).
-  if (!gpsBusy() && lost.jump.n >= 5 && t - lost.jump.t0 > 15000) {
-    toast(`Место изменилось на ${fmtDist(d)}. Если вы не там — GPS глушат, не верьте точке на карте`, 9000);
-    fixBelieved(p);
+  if (!gpsBusy() && q.run >= 5 && t - q.runT > 15000) {
+    doubtSay(d);
+    moveOn(s, p, d);
     return true;
   }
   return false;
+}
+const doubtSay = (d) => toast(`Место изменилось на ${fmtDist(d)}. Если вы не там — GPS глушат, не верьте точке на карте`, 9000);
+// Believed after a leap: no line of the track across it, and the place before is remembered.
+function moveOn(from, p, d) {
+  if (from) lost.prev = { lat: from.lat, lon: from.lon, acc: from.acc, t: from.t };
+  if (trk.cur?.state === 'rec' && d > 250) newSegment();
+  geo.hist = []; geo.cogVec = null; geo.cog = null; // the leap is no course
+  fixBelieved(p);
 }
 function fixBelieved(p) {
   const seen = lost.steps, c = lost.cal;
@@ -244,13 +285,22 @@ function showReckoned() {
 /* ---------- once a second: the loss, the watch, the words ---------- */
 function gpsWatch() {
   motionWatch();
-  if (DEMO.on || !geo.me || !lost.sure || geo.watchId == null) return;
-  const now = Date.now(), age = now - lost.sure.t, jump = jumpOn();
+  if (DEMO.on) return;
+  const now = Date.now();
+  clockBack(now);
   // The phone was locked, or the app put away: nothing was lost, it just was not asked. The seconds of silence are
   // counted from the return — «Нет сигнала GPS» was said at every unlocking (found 25.12.2026).
   if (now - (lost.tickT || 0) > 5000) lost.awakeT = now;
   lost.tickT = now;
+  // Before anything else: with no first place, or the permission taken back, the watch said nothing for an hour (26.12.2026).
   if (guard.on) guardBlind(now);
+  if (!geo.me || !lost.sure || geo.watchId == null) { noFirstFix(now); return; }
+  const age = now - lost.sure.t, jump = jumpOn();
+  if (age < 10000 && !jump && towerPlace(lost.sure)) {
+    // The towers after the satellites are no «GPS снова есть».
+    if (nav.on && !nav.arrived && now - (nav.t0 || 0) > 30000 && now - lost.fuzzyT > 180000) { lost.fuzzyT = now; say('Место уже слишком примерное. Остановитесь на открытом месте и подождите спутники', { force: true }); }
+    return;
+  }
   if (age < 10000 && !jump) {
     if (age > 2000) boatStep(now);
     lost.hush = false;
@@ -269,8 +319,12 @@ function gpsWatch() {
     // Under a roof the exact place may not come for minutes, the rough one (Wi‑Fi) comes at once: for one who stands it will do.
     if (still) gps.once(roughFix, () => {}, { enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
   }
-  const active = nav.on ? !nav.arrived : trk.cur?.state === 'rec';
-  if (!active) return;
+  const active = nav.on ? !nav.arrived || lost.kmh >= 3 || lost.stepT > lost.sure.t + 5000 : trk.cur?.state === 'rec';
+  if (!active) {
+    // At the point, standing: once, without the siren — leaving it unseen, one would go on by an old arrow.
+    if (nav.on && age > 180000 && !nav.said.lostThere && depthAt(lost.sure)) { nav.said.lostThere = true; say('Нет сигнала GPS. На карте последнее точное место', { force: true }); }
+    return;
+  }
   // Under way 15 s without a fix is 100 m blind; standing or on foot a phone may be silent longer — it is asked again first.
   const wait = lost.kmh > 5 && !lost.dr?.foot ? 15000 : 40000, quiet = Math.min(age, now - lost.awakeT);
   // Standing: a yellow line after a minute and a half, no siren and no voice. Starts to walk — the alarm below, at once.
@@ -290,6 +344,25 @@ function gpsWatch() {
     return;
   }
   if (geo.me.est && nav.on) voiceReckoned(now);
+}
+// Led from the start without a single place: fifteen minutes of silence looked like «всё в порядке» (26.12.2026).
+function noFirstFix(now) {
+  if (!nav.on || geo.me || now - (nav.t0 || now) < 60000 || now - (nav.said.noFixT || 0) < 180000) return;
+  nav.said.noFixT = now;
+  beep('hazard');
+  say('Спутники пока не найдены, вести не могу. Выйдите на открытое место', { force: true });
+  logEvent('no_first_fix', { s: Math.round((now - nav.t0) / 1000), err: geo.error || 0 });
+}
+// The phone's clock was put back (a change of the zone by hand, the network time): every «not more often than» waited for
+// the old hour to come, the figures stood still with a green dot, the track was not written (26.12.2026).
+function clockBack(now) {
+  if (now > (lost.tickT || 0) - 2000) return;
+  for (const o of [nav, nav.said, nav.retrace, nav.mob, nav.hazardSeen, lost, lost.sure, lost.dr, lost.jump, geo, geo.me, guard, trk, voiceState]) {
+    if (o) for (const k of Object.keys(o)) if (typeof o[k] === 'number' && o[k] > 1.6e12 && o[k] > now) o[k] = now;
+  }
+  geo.hist = []; lost.awakeT = now;
+  if (trk.cur?.state === 'rec') newSegment();
+  logEvent('clock_back');
 }
 function lostWords() {
   if (walksNow()) return 'Пропал сигнал GPS. Держите телефон перед собой: веду примерно, по шагам и компасу';
@@ -334,10 +407,11 @@ function lostBanner() {
   const age = Date.now() - geo.me.t, clock = `<b id="nbAge">${fmtClock(age)}</b>`;
   // One line: it used to take a third of the screen, and the map is what one looks at (the owner, 25.12.2026).
   const more = '<button type="button" data-act="nogps">Что делать</button>', x = `<button type="button" class="nb-x" data-act="gps-hide" aria-label="Скрыть">${ic('close')}</button>`;
+  if (towerPlace() && age < 60000) return { cls: 'danger slim', key: `gpsrough${Math.round(geo.me.acc / 100)}`, html: `<button type="button" class="nb-t" data-act="nogps">${ic('warning')} Место примерное, ±${fmtDist(geo.me.acc)}: по вышкам связи. Жду спутники</button>` };
   if (jumpOn()) return { cls: 'danger slim two', key: 'gpsjump', html: `<span>${ic('warning')} GPS прыгнул на ${fmtDist(lost.jump.d)} — похоже на помехи. Держусь прежнего места</span><span class="nbb">${more}<button type="button" data-act="gps-jump-ok">Я там</button></span>` };
   if (lost.hush) return null;
   if (stillHere()) return lost.told ? { cls: 'warn slim', key: 'gpsq', html: `<button type="button" class="nb-t" data-act="nogps">${ic('info')} GPS молчит ${clock} · место прежнее</button>${x}` } : null;
-  if (age <= (lost.told ? 10000 : 60000)) return null;
+  if (age <= (lost.told ? 10000 : 60000) || (!lost.told && Date.now() - lost.awakeT < 8000)) return null;
   const est = geo.me.est, d = lost.dr;
   if (est === 'boat' && d) {
     const now = d.v ?? lost.kmh, one = (v, t) => `<button type="button" data-act="reckon" data-kmh="${v}" class="${now === v ? 'on' : ''}">${t}</button>`;

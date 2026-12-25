@@ -1588,6 +1588,7 @@ function sosWhereHtml() {
   const me = typeof geo !== 'undefined' ? geo.me : null;
   return `
         <b>Где я — продиктуйте спасателям</b>
+        ${me && !me.est && me.acc > NOGPS.TOWER && Date.now() - me.t <= 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>Место примерное, ±${fmtDist(me.acc)}</b>: по вышкам связи. Ждите спутники под открытым небом.</p>` : ''}
         ${me && Date.now() - me.t > 60000 ? `<p class="small wx-danger" style="margin:4px 0"><b>${me.est ? `Спутников нет ${fmtDur(Date.now() - me.t)}.</b> Место примерное: посчитано ${me.est === 'boat' ? 'по ходу и курсу лодки' : 'по вашим шагам'}.` : `Это место ${fmtDur(Date.now() - me.t)} назад.</b> Уточняю, где вы сейчас…`}</p>` : ''}
         ${me ? `<div class="coord big" style="margin-top:4px">${dmHtml(me.lat, me.lon)}</div>
           <div class="coord">${fmtDec(me.lat, me.lon)} · ${me.est ? 'примерно' : 'точность'} ±${Math.round(me.acc || 0)} м${Date.now() - me.t > 60000 ? ` · ${fmtDur(Date.now() - me.t)} назад` : ''}</div>
@@ -1595,6 +1596,11 @@ function sosWhereHtml() {
           <div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-copy">${ic('content-copy')}Скопировать</button><button type="button" class="btn ghost" data-act="sos-share">${ic('share')}Отправить координаты</button></div>`
         : geo.watchId != null ? `<p class="small" style="margin:4px 0"><b>Ищу спутники…</b> Выйдите под открытое небо, это до двух минут. Координаты появятся здесь сами.</p>${lastPlaceHtml()}`
         : `<p class="small">Геопозиция не включена.</p><div class="btns" style="margin-bottom:0"><button type="button" class="btn" data-act="sos-locate">${ic('my-location')}Определить, где я</button></div>${lastPlaceHtml()}`}`;
+}
+// What the rescuers must know of the place besides the figures: ±1800 m by the phone towers went out as exact (26.12.2026).
+function placeDoubt(me) {
+  const age = Date.now() - me.t;
+  return `${me.est ? `, примерно, ±${fmtDist(me.acc)}: спутников нет, посчитано по ходу` : me.acc > 30 ? `, примерно, ±${fmtDist(me.acc)}` : ''}${age > 60000 ? `, это было ${fmtDur(age)} назад` : ''}`;
 }
 // No satellites yet: the end of the last track, if it is of today — better than nothing for the rescuers, and its age is said.
 function lastPlaceHtml() {
@@ -1832,9 +1838,9 @@ function handleAction(act, el) {
     case 'wb-year': state.wbYear = +d.val; store.set('ladoga-wb-year', state.wbYear); BASES.arch.layer = null; if (state.base === 'arch') setBase('arch'); if (topLayer()?.key === 'layers') renderModalBody(topLayer(), true); break;
     case 'pack-clear': store.set(`ladoga-pack-${d.season}`, []); refreshPage(); break;
     case 'sos': openSos(); break;
-    case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})${geo.me.est ? `, примерно, ±${Math.round(geo.me.acc)} м` : ''}${Date.now() - geo.me.t > 60000 ? `, ${fmtDur(Date.now() - geo.me.t)} назад` : ''}`, 'Координаты'); break;
+    case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})${placeDoubt(geo.me)}`, 'Координаты'); break;
     case 'sos-share': if (geo.me) {
-      const txt = `Нужна помощь. Я на Ладоге: ${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)}), ${sectorName(geo.me)}${geo.me.est ? `. Место примерное, ±${Math.round(geo.me.acc)} м: спутников нет` : Date.now() - geo.me.t > 60000 ? `. Место было ${fmtDur(Date.now() - geo.me.t)} назад` : ''}`;
+      const txt = `Нужна помощь. Я на Ладоге: ${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)}), ${sectorName(geo.me)}${placeDoubt(geo.me)}`;
       if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else copy(txt, 'Текст');
     } break;
     case 'sos-locate': geoStart({ reason: 'sos' }); toast('Определяю место…'); break;
