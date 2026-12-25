@@ -88,6 +88,9 @@ GPS = """(() => { let n = 0; const W = new Map(), once = [];
 def phone(b, pw, when, clock=True):
     conf = {k: v for k, v in pw.devices["iPhone 13"].items() if k != "default_browser_type"}
     ctx = b.new_context(**conf, locale="ru-RU", timezone_id="Europe/Moscow", service_workers="block")
+    # The Safari engine of Playwright has no speech at all: say() left at once, and the same words were asked for every second.
+    ctx.add_init_script("""if (!('speechSynthesis' in window)) { window.speechSynthesis = { speak() {}, cancel() {}, getVoices: () => [], addEventListener() {} };
+      window.SpeechSynthesisUtterance = function (t) { this.text = t; }; }""")
     ctx.add_init_script(GPS + "localStorage.getItem('ladoga-settings') || localStorage.setItem('ladoga-settings', '{\"voice\":true,\"sendLog\":false}'); localStorage.setItem('ladoga-hint-v2', 'true'); localStorage.setItem('ladoga-nav-hint', 'true');")
     page = ctx.new_page()
     page.on("pageerror", lambda e: check(False, f"page error {e}"))
