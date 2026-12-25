@@ -203,6 +203,11 @@ function rtBuild(segs, opt = {}) {
     for (let i = m + 1; i < out.length && along[i] - along[joint + 1] <= 4 * RT.homeM; i += 1) if (rtD(out[joint], out[i]) < rtD(out[joint], out[m])) m = i;
     out.splice(joint + 1, m - joint - 1);
     out[joint].gapNext = rtD(out[joint], out[joint + 1]) > 15;
+    // Begun here, beside the way out: that is the way, and the boat is a little off it. With the step across as the first
+    // stretch the arrow showed square to the track, and the voice said «Налево» to one going right (26.12.2026).
+    let to = 0;
+    for (let i = 1; i <= joint; i += 1) to += rtD(out[i - 1], out[i]);
+    if (to <= 30) out.splice(0, joint + 1);
   }
   // 5. Simplified between the gaps: the bends stay, the noise between them goes.
   const pts = [], gap = [];

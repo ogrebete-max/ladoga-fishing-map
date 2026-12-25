@@ -233,9 +233,11 @@ with sync_playwright() as pw:
         said(page)
         page.evaluate("startRetrace(retraceTrack())")
         page.clock.run_for(500)
-        key = page.evaluate("[topLayer()?.key, nav.retrace?.path.pts.map((p) => Math.round((p.lat - 60.36) * 111195)).slice(0, 12), nav.retrace?.loc, nav.retrace?.via, trk.cur.homes, trk.cur.segs.flat().slice(-1)[0], Date.now()]")
+        key = page.evaluate("topLayer()?.key || ''")
         r = page.evaluate("nav.retrace && { len: nav.retrace.path.len, brg: bearing(geo.me, navAim()) }")
-        check(r and r["len"] < 800 and abs((r["brg"] - 180 + 180) % 360 - 180) < 60, "begun again half way: on home, 600 m, not back to the far end", [key, r])
+        check(r and r["len"] < 660 and 170 < r["brg"] < 230, "begun again half way: on home, 600 m, not back to the far end", [key, r])
+        s = said(page)
+        check(not any_(s, "алево") and not any_(s, "евее"), "…nothing said to turn left: the track is to the right", s)
         go_xy(page, OPEN, [(12, 600), (0, 520), (0, 0)], 10)
         check(page.evaluate("nav.arrived"), "…and it brings to the beginning")
         ctx.close()
@@ -458,6 +460,20 @@ with sync_playwright() as pw:
         check(any_(s, "Впереди мелко"), "25 April at 6 km/h, the opening of the navigation not heard of: a boat, not a walker", s)
         ctx.close()
 
+        # a rock the chart marks without a depth, in 8 m of water: told as a rock, once, no figure made up
+        ctx, page = new()
+        ROCK = (60.549253, 32.581872)
+        page.evaluate("Promise.resolve(loadDepthDangers())"); page.clock.run_for(500)
+        nav(page, at(page, ROCK, 0, 3000)); said(page)
+        go(page, at(page, ROCK, 0, -700), 0, 8, 80)
+        s = [x for x in said(page) if "камень" in x]
+        check(len(s) == 1 and "глубина" not in s[0], "a rock without a depth on the chart: «Впереди подводный камень», once", s)
+        page.evaluate("nav.said = {}; nav.hazardSeen = {}")
+        go(page, at(page, ROCK, 120, -700), 0, 8, 80)
+        s = [x for x in said(page) if "камень" in x]
+        check(not s, "…and 120 m to the side of it nothing", s)
+        ctx.close()
+
         ctx, page = new("2026-11-25")
         r = page.evaluate("""() => { const n = [-0.64, -0.68, -0.6, -0.42, -0.28, -0.27, -0.32, -0.41, -0.54, -0.65, -0.69, -0.69]; state.settings.levelHand = null;
           state.live = { level: { depth_correction: { m: -0.8, date: '2026-06-11', valid_to: '2026-06-20' }, grealm: { month_norms_m: n } } }; const old = levelNow();
@@ -469,8 +485,14 @@ with sync_playwright() as pw:
         pts = json.loads((pathlib.Path(args.site) / "data" / "depth_dangers.json").read_text(encoding="utf-8"))["points"]
         real = {(round(f["geometry"]["coordinates"][1], 6), round(f["geometry"]["coordinates"][0], 6)): f["properties"]["depth_m"]
                 for f in json.loads((root / "research" / "soundings.geojson").read_text(encoding="utf-8"))["features"]}
+        marks = json.loads((root / "research" / "rock_marks.json").read_text(encoding="utf-8"))["marks"]
+        real.update({(round(m["lat"], 6), round(m["lon"], 6)): m["depth_m"] for m in marks if m["depth_m"] is not None})
         wrong = [p for p in pts if p[3] == "c" and (p[0], p[1]) in real and abs(real[(p[0], p[1])] - p[2]) > 0.06]
         check(len(pts) > 600 and not wrong, "every danger point has the depth printed on the chart", [len(pts), len(wrong), wrong[:3]])
+        # a depth in brackets stands beside its rock, 70–150 m off: the point must be on the rock
+        rocks = [(q[0], q[1], m["depth_m"]) for m in marks if m.get("rocks") and m["depth_m"] <= 5 for q in m["rocks"]]
+        off_ = [r for r in rocks if not any(abs(p[0] - r[0]) < 0.0003 and abs(p[1] - r[1]) < 0.0006 and p[2] <= r[2] + 0.05 for p in pts)]
+        check(len(rocks) > 450 and not off_, "…and stands on the rock itself, not at the figure beside it", [len(rocks), len(off_), off_[:3]])
 
     if args.part in (0, 6):
         print("6. «Сторож», the windows")

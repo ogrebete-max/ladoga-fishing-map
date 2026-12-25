@@ -726,9 +726,10 @@ function drawNavTarget() {
 // Shoals and hazards from the sailing directions, with their depths — the only points left on the map in navigation.
 let HAZARDS = null;
 function hazards() {
-  if (HAZARDS && HAZARDS.n === state.M.length) return HAZARDS;
+  const rocks = dangers.rocks || [];
+  if (HAZARDS && HAZARDS.n === state.M.length + rocks.length) return HAZARDS;
   HAZARDS = [];
-  HAZARDS.n = state.M.length;
+  HAZARDS.n = state.M.length + rocks.length;
   state.M.forEach((m) => {
     if (m.kind !== 'hazard' && m.kind !== 'structure') return;
     const r = state.R[m.r[0]];
@@ -739,6 +740,8 @@ function hazards() {
     if (r.until && r.until < todayYmd()) return; // logs that floated there one summer years ago
     HAZARDS.push({ lat: m.lat, lon: m.lon, name: poiLabel(r) || r.title || 'опасность', title: r.title || 'Опасность', depth: r.depth || '', season: r.season, months: r.months });
   });
+  // Rocks the charts mark in water over 2 m without a depth: told as rocks, no figure made up (26.12.2026).
+  for (const p of rocks) HAZARDS.push({ ...p, name: 'подводный камень', title: 'подводный камень', depth: '', rock: true });
   return HAZARDS;
 }
 // In their season only: in June the voice warned of a hole in the ice of February 2016, and of the nets of the spring
@@ -767,9 +770,11 @@ function drawNavHazards() {
     const nearBoat = me && distM(me, h) < 1000;
     const nearLine = distToSegmentM(h, [from.lat, from.lon], [t.lat, t.lon]) < 300;
     if (!nearBoat && !nearLine) continue;
-    L.marker([h.lat, h.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'poi', html: `<div class="shape hazard"></div><span class="poi-label" style="display:block">${esc(h.name)}</span>`, iconSize: [20, 18], iconAnchor: [10, 9] }) }).addTo(layers.navHazards);
+    L.marker([h.lat, h.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'poi', html: `<div class="shape hazard"></div>${h.rock ? '' : `<span class="poi-label" style="display:block">${esc(h.name)}</span>`}`, iconSize: [20, 18], iconAnchor: [10, 9] }) }).addTo(layers.navHazards);
   }
 }
+// The next rock of the same group within a minute is the same warning.
+const rockTold = (h) => h.rock && nav.said.rock && Date.now() - nav.said.rock.t < 60000 && distM(nav.said.rock, h) < 300;
 function hazardAhead(me) {
   const moving = courseValid();
   const range = Math.max(400, (geo.sog || 0) * 120);
@@ -777,7 +782,10 @@ function hazardAhead(me) {
   for (const h of hazards()) {
     const d = distM(me, h);
     if (d > (moving ? range : 150) || !hazardNow(h)) continue;
-    if (moving && Math.abs(angleDiff(geo.cog, bearing(me, h))) > 45) continue;
+    const a = moving ? Math.abs(angleDiff(geo.cog, bearing(me, h))) : 0;
+    if (a > 45) continue;
+    // A rock is a spot: ahead is within 60 m of the course, a minute of the way — they stand by the dozen.
+    if (h.rock && moving && (d * Math.sin(a * Math.PI / 180) > 60 || d > Math.min(600, Math.max(200, geo.sog * 60)))) continue;
     if (!best || d < best.d) best = { ...h, d };
   }
   return best;
@@ -921,7 +929,7 @@ function navOnFix() {
     const hz = fresh && !onTrack ? hazardAhead(me) : null;
     if (hz) {
       const k = `${hz.lat},${hz.lon}`;
-      if (!nav.hazardSeen[k] || Date.now() - nav.hazardSeen[k] > 300000) { nav.hazardSeen[k] = Date.now(); beep('hazard'); navigator.vibrate?.([100, 60, 100, 60, 100]); }
+      if ((!nav.hazardSeen[k] || Date.now() - nav.hazardSeen[k] > 300000) && !rockTold(hz)) { nav.hazardSeen[k] = Date.now(); beep('hazard'); navigator.vibrate?.([100, 60, 100, 60, 100]); }
     }
     nav.hazard = hz;
     if (Date.now() - hazardsDrawnAt > 5000) { hazardsDrawnAt = Date.now(); drawNavHazards(); }
@@ -1757,8 +1765,9 @@ function navVoice() {
   }
   // By the place, not by the name: of the four «Остаток пирса» by Кобона only the first one was told.
   const hzKey = nav.hazard && `hz${nav.hazard.lat},${nav.hazard.lon}`;
-  if (hzKey && nav.hazard.d < 500 && !(Date.now() - said[hzKey] < 300000)) {
+  if (hzKey && nav.hazard.d < 500 && !(Date.now() - said[hzKey] < 300000) && !rockTold(nav.hazard)) {
     said[hzKey] = said.hzT = Date.now();
+    if (nav.hazard.rock) said.rock = { ...nav.hazard, t: Date.now() };
     const h = nav.hazard;
     const least = parseFloat(String(h.depth || '').replace(',', '.'));
     const what = String(h.title || h.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();

@@ -327,9 +327,10 @@ function gpsWatch() {
   }
   // Under way 15 s without a fix is 100 m blind; standing or on foot a phone may be silent longer — it is asked again first.
   const wait = lost.kmh > 5 && !lost.dr?.foot ? 15000 : 40000, quiet = Math.min(age, now - lost.awakeT);
-  // Standing: a yellow line after a minute and a half, no siren and no voice. Starts to walk — the alarm below, at once.
+  // Standing: a yellow line after a minute and a half (on the water, led somewhere, — after a minute: the alarm comes at
+  // ninety seconds), no siren and no voice. Starts to walk — the alarm below, at once.
   if (still) {
-    if (!lost.told && quiet > 90000 && now - lost.coarseT > 60000) { lost.told = true; lost.calm = true; lost.toldT = now; logEvent('gps_quiet', { s: Math.round(age / 1000) }); }
+    if (!lost.told && quiet > (nav.on && !nav.arrived && depthAt(lost.sure) ? 55000 : 90000) && now - lost.coarseT > 60000) { lost.told = true; lost.calm = true; lost.toldT = now; logEvent('gps_quiet', { s: Math.round(age / 1000) }); }
     return;
   }
   if ((jump || quiet > wait) && (!lost.told || lost.calm || now - lost.toldT > 300000)) {

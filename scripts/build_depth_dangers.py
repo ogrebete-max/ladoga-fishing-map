@@ -6,7 +6,11 @@ the owner's check of 25.09.2026 found e.g. the rock of 1.2 m on the Northern Tor
 1.6 m patch at the Sodomskie islands as 5.6 m (scripts/qa/depth_check.py, research/depth_check.md). The navigator
 therefore takes the SMALLER of the model and these points:
   chart  — soundings of the ГУНиО charts over a danger (in brackets / a dotted circle: danger_least_depth), and
-           chart soundings the model shows ≥ 0.7 m deeper than printed (research/soundings.geojson, our OCR);
+           chart soundings the model shows ≥ 0.7 m deeper than printed (research/soundings.geojson, our OCR). A depth in
+           brackets is printed beside its rock, 70–150 m from it on the ground: the point stands on the rock
+           (research/rock_marks.json, every pair looked at; until 26.12.2026 the warning was at the figure);
+  seen   — soundings the reading of the charts took for errors or missed, found real by eye (SEEN and «seen» of
+           research/rock_marks.json: thirty rocks of the Volkhov mouth, «1₁ м» beside the mark);
   garmin — soundings of the free anglers' Garmin maps (site/data/depth_community.geojson, a hand digitisation of the
            same charts) ≥ 1.5 m shallower than the model, kept only when a chart sounding within 150 m confirms a
            shallow place there (≤ the Garmin depth + 1 m) or it is a danger the OCR missed next to charted rocks —
@@ -14,7 +18,8 @@ therefore takes the SMALLER of the model and these points:
            where the model says under 8 m, a Garmin shoal is kept unless a chart sounding within 15 m says ≥ 1,5 m deeper.
 Only places to 5 m: deeper ones are no danger to a boat (the warnings go to 5 m at most).
 
-Writes site/data/depth_dangers.json: {"v":1, "points": [[lat, lon, depth_m, src], ...]} (src: c chart, g garmin).
+Writes site/data/depth_dangers.json: {"v":1, "points": [[lat, lon, depth_m, src], ...], "rocks": [[lat, lon], ...]} (src: c
+chart, g garmin; rocks — marked on the charts without a depth, in water over 2 m: told as rocks, no depth made up).
 
     python scripts/build_depth_dangers.py
 """
@@ -28,6 +33,10 @@ from depth_check import Grid  # noqa: E402  (the app's own lookup)
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_DEPTH = 5.0
+# Rejected by the automatic checks as unlike their neighbours — which is what a rock is; read by eye on 26.12.2026.
+SEEN = [(60.68908, 32.86650, 1.8), (60.40760, 32.68240, 0.8), (60.23935, 32.62300, 0.5), (60.34005, 31.68734, 4.6), (60.31090, 31.73475, 1.0),
+        (59.97386, 31.10560, 0.6), (59.96133, 31.10314, 1.2), (60.11240, 32.32815, 3.9), (60.16251, 32.45290, 3.6), (60.54470, 32.59203, 4.8),
+        (60.44378, 32.12662, 4.8), (60.44346, 32.60031, 4.8)]
 
 
 def dist_m(a_lat, a_lon, b_lat, b_lon):
@@ -56,7 +65,12 @@ class Cells:
 def main():
     grid = Grid()
     snd = json.loads((ROOT / "research" / "soundings.geojson").read_text(encoding="utf-8"))["features"]
-    chart_pts, out, why = [], [], {"danger": 0, "smoothed": 0, "garmin_confirmed": 0, "garmin_near_danger": 0}
+    looked = json.loads((ROOT / "research" / "rock_marks.json").read_text(encoding="utf-8"))
+    marks = {(round(m["lat"], 5), round(m["lon"], 5)): m for m in looked["marks"]}
+    seen = SEEN + [tuple(p) for p in looked["seen"]]
+    chart_pts, out, why = [], [], {"danger": 0, "smoothed": 0, "seen": len(seen), "garmin_confirmed": 0, "garmin_near_danger": 0}
+    for lat, lon, d in seen:
+        chart_pts.append((lat, lon, d, True)); out.append([lat, lon, d, "c"])
     for f in snd:
         lon, lat = f["geometry"]["coordinates"][:2]
         p = f["properties"]
@@ -65,12 +79,19 @@ def main():
         if d is None:
             continue
         over = bool(p.get("danger_least_depth"))
-        chart_pts.append((lat, lon, float(p["depth_m"]), over))
+        mark = marks.get((round(lat, 5), round(lon, 5))) if over else None
+        if mark:
+            d = mark["depth_m"]
+            if d is None:
+                continue  # «грПр(2)» is a light, not a depth
+        chart_pts.append((lat, lon, float(d), over))
         if d > MAX_DEPTH or (p.get("qc") and not over):
             continue  # doubtful readings stay out unless they mark a danger
         m = grid.depth(lat, lon)
         if over:
-            out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["danger"] += 1
+            for la, lo in (mark or {}).get("rocks") or [(lat, lon)]:
+                out.append([round(la, 6), round(lo, 6), round(float(d), 1), "c"])
+            why["danger"] += 1
         elif m is not None and m - d >= 0.7:
             out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["smoothed"] += 1
     cells = Cells(chart_pts)
@@ -113,11 +134,12 @@ def main():
         kept.append(p)
         keep_cells.cells.setdefault((round(p[0] / 0.002), round(p[1] / 0.002)), []).append((p[0], p[1]))
     kept.sort(key=lambda p: (p[0], p[1]))
+    rocks = [p for p in looked["bare"] if not any(True for _ in keep_cells.near(p[0], p[1], 40))]
     doc = {"v": 1, "about": "Мелкие места, которые модель глубин сглаживает: отметки карт ГУНиО над опасностями, сглаженные "
                             "моделью отметки и подтверждённые картой отметки любительских карт Garmin. Глубина — от нуля карт.",
-           "counts": why, "points": kept}
+           "counts": why, "points": kept, "rocks": rocks}
     (ROOT / "site" / "data" / "depth_dangers.json").write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(json.dumps({**why, "kept": len(kept)}, ensure_ascii=False))
+    print(json.dumps({**why, "kept": len(kept), "rocks": len(rocks)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

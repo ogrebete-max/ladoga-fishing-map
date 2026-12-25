@@ -817,11 +817,11 @@ async function loadChartIsobaths() {
 /* ---------- shallow places the model smooths: a rock on a bank, a small shoal, a narrow shallow band ----------
    The owner's check of 25.09.2026 (research/depth_check.md): between the chart soundings the model is usually right
    to 0,3 m, but a single rock or a small shoal can vanish in it (the 1,2 m rock of the Северная Торпакова bank came
-   out 6,7 m). data/depth_dangers.json keeps ~900 such places — chart soundings over dangers, soundings the model
+   out 6,7 m). data/depth_dangers.json keeps ~800 such places — chart soundings over dangers, soundings the model
    smoothed, shoals of the anglers' Garmin maps checked against the charts — and the depth anywhere is the smaller
    of the model and a danger within DANGER_R metres. */
 const DANGER_R = 40;
-const dangers = { cells: null, loading: null };
+const dangers = { cells: null, rocks: null, loading: null };
 function loadDepthDangers() {
   const url = state.ctx.depth?.dangers;
   if (!url || dangers.loading) return dangers.loading;
@@ -833,6 +833,7 @@ function loadDepthDangers() {
       cells.get(k).push({ lat, lon, depth, src });
     }
     dangers.cells = cells;
+    dangers.rocks = (j?.rocks || []).map(([lat, lon]) => ({ lat, lon })); // marked on the chart without a depth: hazards() in geo.js
   }).catch(() => { dangers.loading = null; });
   return dangers.loading;
 }
