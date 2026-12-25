@@ -114,7 +114,7 @@ SAID = "window.__said.join(' | ')"
 
 def silent(b, pw, when):
     ctx, page = page_on(b, pw, clock=True, when=when)
-    page.evaluate("""() => { window.__said = []; const s0 = say; say = function (t) { window.__said.push(t); return s0.apply(this, arguments); }; window.__asked = 0; gps.src = () => ({ watchPosition: () => 7, getCurrentPosition: (ok, er, o) => { window.__asked += 1; }, clearWatch() {} }); geo.watchId = 7;
+    page.evaluate("""() => { window.__said = []; const s0 = say; say = function (t) { window.__said.push(t); return s0.apply(this, arguments); }; window.__asked = 0; gps.src = () => ({ watchPosition: () => 7, getCurrentPosition: (ok, er, o) => { window.__asked += 1; const r = window.__rough; if (r && !o.enableHighAccuracy) setTimeout(() => ok({ coords: { latitude: r[0], longitude: r[1], accuracy: r[2], speed: null, heading: null }, timestamp: Date.now() }), 1500); }, clearWatch() {} }); geo.watchId = 7;
       window.__fix = (la, lo, acc = 60, v = 0, h = null) => onFix({ coords: { latitude: la, longitude: lo, accuracy: acc, speed: v, heading: h }, timestamp: Date.now() }); }""")
     page.clock.run_for(3000)
 
@@ -166,8 +166,25 @@ def part2(b, pw):
         tick(30)
         page.evaluate("__fix(60.1203, 30.4203, 400)")
     check("Нет GPS" not in page.evaluate(TOP) and "GPS молчит" not in page.evaluate(TOP), "rough places that agree: quiet", page.evaluate(TOP))
-    tick(240)
-    check("Нет GPS" not in page.evaluate(TOP) and page.evaluate("lost.calm"), "four minutes more at home: still no more than the yellow line", page.evaluate(TOP))
+    page.evaluate("__fix(60.1203, 30.4203); window.__said = []; window.__rough = [60.1211, 30.4214, 90]")  # 110 m off
+    tick(260)
+    check("Нет GPS" not in page.evaluate(TOP) and "сигнала" not in page.evaluate(SAID), "four minutes at home, Wi‑Fi answers: no alarm", [page.evaluate(TOP), page.evaluate(SAID)])
+    check(page.evaluate("distM(geo.me, { lat: 60.1203, lon: 30.4203 })") < 1 and page.evaluate("trk.cur.segs.flat().every((q) => distM({ lat: q[0], lon: q[1] }, { lat: 60.1201, lon: 30.4201 }) < 60)"),
+          "the rough place moves neither the point nor the track")
+    page.evaluate("window.__rough = null; __fix(60.1203, 30.4203); window.__said = []")
+    for _ in range(260):  # nobody answers, but the phone lies on the table
+        page.evaluate("onMotion({ timeStamp: Date.now(), accelerationIncludingGravity: { x: 0.02, y: 0.1, z: 9.8 + Math.random() * 0.05 } })")
+        page.clock.run_for(1000)
+    check("Нет GPS" not in page.evaluate(TOP) and "сигнала" not in page.evaluate(SAID), "nobody answers, the phone lies without a tremor: no alarm", [page.evaluate(TOP), page.evaluate(SAID)])
+    page.evaluate("__fix(60.1203, 30.4203); lost.restT = 0; window.__said = []")
+    tick(190)
+    check("Нет GPS" in page.evaluate(TOP) and "сигнала" in page.evaluate(SAID), "nothing confirms it for three minutes: the alarm", [page.evaluate(TOP), page.evaluate(SAID)])
+    page.locator("#navBanner [data-act=gps-hide]").click()
+    tick(2)
+    hid = page.evaluate(TOP)
+    page.locator("#ntGps").click()
+    page.clock.run_for(600)
+    check("GPS" not in hid and "Нет GPS" in page.evaluate(TOP) and page.evaluate("topLayer()?.key") == "nogps", "put away, it comes back by a tap on «GPS»", [hid, page.evaluate(TOP)])
     ctx.close()
 
 
@@ -185,6 +202,26 @@ def part3(b, pw):
             tick(3)
         check("Нет GPS" in page.evaluate(TOP) and "сигнала" in page.evaluate(SAID), f"{name}: the real alarm, aloud", [page.evaluate(TOP), page.evaluate(SAID)])
         ctx.close()
+    # On the ice, no steps (a snowmobile, or the sensor is refused), nobody answers.
+    ctx, page, tick = silent(b, pw, "2027-01-20T10:00:00")
+    page.evaluate("closeAll(); __fix(60.36, 32.05, 8); startNav({ lat: 60.45, lon: 32.2, title: 'Банка' }, { quiet: true, ask: false })")
+    tick(190)
+    check("Нет GPS" in page.evaluate(TOP) and "сигнала" in page.evaluate(SAID), "on the ice without steps: the real alarm in three minutes", [page.evaluate(TOP), page.evaluate(SAID)])
+    ctx.close()
+    # «Сторож места» is on, the phone lies still, the Wi‑Fi gives a place 120 m away.
+    ctx, page, tick = silent(b, pw, "2027-01-20T10:00:00")
+    page.evaluate("closeAll(); __fix(60.36, 32.05, 8)")
+    tick(2)
+    page.evaluate("guardStart()")
+    for _ in range(30):
+        page.evaluate("__fix(60.36, 32.05, 8)")
+        tick(1)
+    page.evaluate("window.__said = []; window.__rough = [60.3611, 32.05, 90]")
+    tick(170)
+    said = page.evaluate(SAID)
+    check("относит" not in said and "движ" not in said.replace("не движется ли место", "") and page.evaluate("distM(geo.me, { lat: 60.36, lon: 32.05 })") < 1, "the guard raises no false alarm from the Wi‑Fi", said)
+    check("не видит спутников" in said, "and says that it is blind", said)
+    ctx.close()
 
 
 with sync_playwright() as pw:

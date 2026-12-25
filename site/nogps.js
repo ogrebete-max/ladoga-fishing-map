@@ -10,7 +10,7 @@
 const NOGPS = { TOWER: 150, HOLD: 5 * 60000, HOLD_BUSY: 30 * 60000, VMAX: 60 };
 const lost = {
   sure: null, kmh: 0, // the last place the satellites are believed about, and the speed there
-  jump: null, told: false, calm: false, hush: false, coarseT: 0, movedT: 0, noT: 0, toldT: 0, fuzzyT: 0, voiceT: 0,
+  jump: null, told: false, calm: false, hush: false, coarseT: 0, movedT: 0, shakeT: 0, restT: 0, noT: 0, toldT: 0, fuzzyT: 0, voiceT: 0,
   dr: null, stepLen: 0.7, steps: 0, cal: null, cmpX: 0, cmpY: 0, cmpN: 0, motionT: 0, fastT: 0, goT: 0, cog: null, boat: { x: 0, y: 0, n: 0 }, held: false, heldT: 0, stepT: 0, motionOn: false,
 };
 const gpsBusy = () => nav.on || guard.on || trk.cur?.state === 'rec';
@@ -42,12 +42,26 @@ function fixNo(why, p, d) {
 // Not going anywhere since the last sure place: no speed then and not a step after it. An iPhone lying still sends a
 // place once in half a minute, sometimes in two or three: at home, with everything in order, «Нет сигнала GPS» was cried
 // with a siren and the red message could not be taken away (the owner, 25.12.2026).
-// Afloat it is believed for three minutes: a boat may start its motor, and without the motion sensor nothing tells of it.
+// It is believed for three minutes only: a snowmobile and a boat give no steps, and the motion sensor may be refused. Longer —
+// while something confirms it: a rough place near the old one, or, away from the lake, a phone that lies without a tremor.
 const stillHere = () => {
-  const s = lost.sure, now = Date.now();
+  const s = lost.sure;
   if (!s || lost.kmh >= 3 || lost.stepT > s.t || lost.movedT > s.t || lost.dr?.known) return false;
-  return now - Math.max(s.t, lost.coarseT, lost.awakeT || 0) < 180000 || isIceMonth(new Date().getMonth() + 1) || !depthAt(s);
+  return Date.now() - Math.max(s.t, lost.coarseT, lost.awakeT || 0, depthAt(s) ? 0 : lost.restT) < 180000;
 };
+// What a rough place (Wi‑Fi, the towers) says about standing. It never moves the point: a hundred metres of its error
+// would be a false alarm of «Сторож места» and a spike in the track.
+function roughSays(p, d, t) {
+  if (d > 2 * p.acc + lost.sure.acc) lost.movedT = t;
+  else if (p.acc <= 500) lost.coarseT = t;
+}
+function roughFix(pos) {
+  const c = pos.coords, t = Date.now();
+  if (!lost.sure || !(c.accuracy > 0) || t - pos.timestamp > 30000 || t - lost.sure.t < 10000) return;
+  const p = { lat: c.latitude, lon: c.longitude, acc: c.accuracy }, d = distM(lost.sure, p);
+  roughSays(p, d, t);
+  fixNo('ask', p, d);
+}
 function fixGate(p) {
   if (DEMO.on) { lost.sure = null; lost.jump = null; lost.dr = null; return true; }
   const s = geo.me && lost.sure ? { ...lost.sure, t: Math.min(lost.sure.t, geo.me.t) } : null;
@@ -56,8 +70,7 @@ function fixGate(p) {
   const t = p.t, d = distM(s, p);
   // The phone towers: kilometres off. The last place of the satellites is better, and its age says that they are gone.
   if (p.acc > NOGPS.TOWER && s.acc <= 100 && (t - s.t < (gpsBusy() ? NOGPS.HOLD_BUSY : NOGPS.HOLD) || (geo.me.est && geo.me.acc < p.acc))) {
-    if (d > 2 * p.acc + s.acc) lost.movedT = t; // even so rough a place is not where the person stood: they go
-    else if (p.acc <= 500) lost.coarseT = t; // rough, but it agrees: they stand where they stood
+    roughSays(p, d, t);
     fixNo('tower', p, d);
     return false;
   }
@@ -145,7 +158,12 @@ class StepDetector { // from «Ау» core.js: peaks of the smoothed acceleratio
   }
 }
 const stepper = new StepDetector();
-const onMotion = (e) => { if (e.accelerationIncludingGravity?.x != null) lost.motionT = Date.now(); const n = stepper.push(e.timeStamp || performance.now(), e.accelerationIncludingGravity); for (let i = 0; i < n; i++) onStep(); };
+const onMotion = (e) => { if (e.accelerationIncludingGravity?.x != null) lost.motionT = Date.now(); const n = stepper.push(e.timeStamp || performance.now(), e.accelerationIncludingGravity); for (let i = 0; i < n; i++) onStep(); restWatch(e.accelerationIncludingGravity); };
+function restWatch(a) {
+  if (a?.x == null || stepper.m == null) return;
+  const now = Date.now();
+  if (Math.abs(Math.hypot(a.x, a.y, a.z) - stepper.m) > 0.5) lost.shakeT = now; else if (now - lost.shakeT > 10000) lost.restT = now;
+}
 // iPhone asks once for the compass and the motion together; called inside the same tap («Вести»).
 function askMotion() {
   try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch { /* not a tap: without the steps */ }
@@ -249,7 +267,7 @@ function gpsWatch() {
   if (age > 20000 && !jump && gpsBusy() && now - geo.restartT > 30000) {
     restartWatch();
     // Under a roof the exact place may not come for minutes, the rough one (Wi‑Fi) comes at once: for one who stands it will do.
-    if (still) gps.once(onFix, () => {}, { enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
+    if (still) gps.once(roughFix, () => {}, { enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
   }
   const active = nav.on ? !nav.arrived : trk.cur?.state === 'rec';
   if (!active) return;

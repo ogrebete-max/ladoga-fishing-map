@@ -602,7 +602,7 @@ $('#zoomAuto').addEventListener('click', toggleAutoZoom);
 $('#zoomRoute').addEventListener('click', () => wholeRoute());
 $('#ntVoice').addEventListener('click', toggleVoice);
 $('#btnDark').addEventListener('click', showSaver);
-$('#ntGps').addEventListener('click', () => { if (lost.told) openNoGps(); }); // the message is hidden: the advice stays here
+$('#ntGps').addEventListener('click', () => { if (!lost.told) return; lost.hush = false; navBanner(); openNoGps(); }); // the message was put away: here it comes back, with the advice
 $('#mbPrev').addEventListener('click', () => { setAutoplay(false); showSeasonMonth((state.seasonMonth + 10) % 12 + 1); });
 $('#mbNext').addEventListener('click', () => { setAutoplay(false); showSeasonMonth(state.seasonMonth % 12 + 1); });
 $('#mbPlay').addEventListener('click', () => setAutoplay(!state.playing));
