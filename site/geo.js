@@ -787,8 +787,9 @@ function hazardAhead(me) {
     if (d > (moving ? range : 150) || !hazardNow(h)) continue;
     const a = moving ? Math.abs(angleDiff(geo.cog, bearing(me, h))) : 0;
     if (a > 45) continue;
-    // A rock is a spot: ahead is within 60 m of the course, a minute of the way — they stand by the dozen.
-    if (h.rock && moving && (d * Math.sin(a * Math.PI / 180) > 60 || d > Math.min(600, Math.max(200, geo.sog * 60)))) continue;
+    // A rock is a spot: ahead is within 60 m of the course, a minute of the way — they stand by the dozen. Standing or
+    // drifting near one, as anglers do, it is on the map and nothing is said.
+    if (h.rock && (!moving || d * Math.sin(a * Math.PI / 180) > 60 || d > Math.min(600, Math.max(200, geo.sog * 60)))) continue;
     if (!best || d < best.d) best = { ...h, d };
   }
   return best;

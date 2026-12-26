@@ -472,6 +472,10 @@ with sync_playwright() as pw:
         go(page, at(page, ROCK, 120, -700), 0, 8, 80)
         s = [x for x in said(page) if "камень" in x]
         check(not s, "…and 120 m to the side of it nothing", s)
+        page.evaluate("nav.said = {}; nav.hazardSeen = {}")
+        go(page, at(page, ROCK, 0, -90), 0, 0, 60)
+        s = [x for x in said(page) if "камень" in x]
+        check(not s, "…standing 90 m from it: nothing", s)
         ctx.close()
 
         ctx, page = new("2026-11-25")
