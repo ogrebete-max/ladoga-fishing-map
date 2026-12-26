@@ -38,7 +38,7 @@ const poiLabel=(r)=>r.title;
 +ln('geo',/^const courseValid.*$/m)+src.geo.slice(src.geo.indexOf('let HAZARDS = null;'),src.geo.indexOf('function drawNavHazards'))+fn('geo','hazardAhead')
 +src.geo.slice(src.geo.indexOf('const onIceNow = '),src.geo.indexOf('// «Где вы»: a ban area'))
 +fn('geo','reedsAt')+fn('geo','updateReeds')+src.geo.slice(src.geo.indexOf('const dangerClose'),src.geo.indexOf('function navBanner'))
-+fn('geo','sayDist')+fn('geo','sayDepth')+fn('geo','sayWhere')+ln('geo',/^const SAY_MARKS.*$/m)+ln('geo',/^const dangerSaid =.*$/m)+fn('geo','shoalNew')+fn('geo','shoalSay')+fn('geo','navVoice')+fn('geo','turnWords')+`
++fn('geo','sayDist')+fn('geo','sayDepth')+fn('geo','sayWhere')+ln('geo',/^const SAY_MARKS.*$/m)+ln('geo',/^const dangerSaid =.*$/m)+ln('geo',/^const rockTold =.*$/m)+fn('geo','shoalNew')+fn('geo','shoalSay')+fn('geo','navVoice')+fn('geo','turnWords')+`
 return {state,chartState,geo,nav,dangers,REEDS,SAID,LOG,BEEP,distM,bearing,destPoint,angleDiff,dangersNear,gridDepth,gridKnown,depthAt,levelNow,shoalAhead,updateReeds,navVoice,hazardAhead,hazards,channels,channelNear,onFairway,wayBlock,wayStep,onFootNow,onIceNow,lost,StepDetector,navigationState,voiceState,distToSegmentM,courseValid,guard};
 `;
 const A=new Function('Date',code)(FDate);
@@ -69,7 +69,13 @@ A.setLevel(LV);
 const soundings = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'research', 'soundings.geojson'), 'utf8')).features;
 const real = new Set(soundings.map((f) => `${f.geometry.coordinates[1]},${f.geometry.coordinates[0]}`));
 // The truth: what is printed on the charts, and the points of the danger list that are not from them.
-const truth = soundings.filter((f) => f.properties.used_in_model).map((f) => ({ lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], d: f.properties.depth_m }));
+// What was looked at by eye counts as it was read then (null — no depth at all: a compass, a light), and where the rock is.
+const eye = new Map(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'research', 'rock_marks.json'), 'utf8')).marks.map((m) => [`${m.lat},${m.lon}`, m]));
+const truth = soundings.filter((f) => f.properties.used_in_model).map((f) => {
+  const [lon, lat] = f.geometry.coordinates, k = `${lat},${lon}`;
+  const m = eye.get(k), at = m?.rocks?.[0];
+  return { lat: at ? at[0] : lat, lon: at ? at[1] : lon, d: m ? m.depth_m : f.properties.depth_m };
+}).filter((t) => t.d != null);
 for (const z of A.dangerPts) if (!real.has(`${z[0]},${z[1]}`)) truth.push({ lat: z[0], lon: z[1], d: z[2] });
 const cells = new Map();
 for (const t of truth) { const k = `${Math.round(t.lat / 0.001)},${Math.round(t.lon / 0.002)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
