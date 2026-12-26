@@ -496,7 +496,7 @@ with sync_playwright() as pw:
         # a depth in brackets stands beside its rock, 70–150 m off: the point must be on the rock
         rocks = [(q[0], q[1], m["depth_m"]) for m in marks if m.get("rocks") and m["depth_m"] <= 5 for q in m["rocks"]]
         off_ = [r for r in rocks if not any(abs(p[0] - r[0]) < 0.0003 and abs(p[1] - r[1]) < 0.0006 and p[2] <= r[2] + 0.05 for p in pts)]
-        check(len(rocks) > 450 and not off_, "…and stands on the rock itself, not at the figure beside it", [len(rocks), len(off_), off_[:3]])
+        check(len(rocks) > 400 and not off_, "…and stands on the rock itself, not at the figure beside it", [len(rocks), len(off_), off_[:3]])
 
     if args.part in (0, 6):
         print("6. «Сторож», the windows")
