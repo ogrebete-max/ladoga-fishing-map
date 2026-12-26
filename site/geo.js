@@ -1560,7 +1560,12 @@ function unlockAudio() {
     // iPhone: play even with the ring/silent switch on silent.
     if (navigator.audioSession && state.settings.sound) navigator.audioSession.type = 'playback';
   } catch { nav.audio = null; }
-  if (state.settings.voice && hasOwn()) OwnVoice.unlock(true);
+  if (!state.settings.voice || !hasOwn()) return;
+  OwnVoice.unlock(true);
+  // The phone's own voice is the fallback, and an iPhone lets it speak later only if a tap has woken it (as «Ау» does).
+  if (voiceState.primed || !('speechSynthesis' in window)) return;
+  voiceState.primed = true;
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* no speech */ }
 }
 function beep(kind) {
   if (!state.settings.sound || !nav.audio) return;
