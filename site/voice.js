@@ -60,17 +60,26 @@
   const parse = (buf) => { const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); return { idx: head.idx, clips: head.clips, at: 4 + n, buf }; };
   // net: false — only what lies in the phone already: this file or, until it is here, the one of the release before (what it
   // has no words for, the voice of the phone says). A file that cannot be read is thrown away and taken anew.
-  const take = async (url, r) => { const p = parse(await r.arrayBuffer()); pack = p; mine = url; bufs.clear(); };
+  const take = (url, buf) => { const p = parse(buf); pack = p; mine = url; bufs.clear(); };
+  // Read from the phone. A phone short of memory may fail to read a file that is whole: it is asked again a little later and
+  // never thrown away for that — on the lake there is nowhere to take another.
+  const kept = async (store, url) => {
+    for (const ms of [0, 2000, 6000]) {
+      if (ms) await new Promise((ok) => { setTimeout(ok, ms); });
+      let buf; try { const r = await store.match(url); if (!r) return false; buf = await r.arrayBuffer(); } catch { continue; }
+      try { take(url, buf); return true; } catch { await store.delete(url); return false; }
+    }
+    return false;
+  };
   api.load = async (url, net = true) => {
     if (taking || mine === url) return mine === url;
     taking = true;
     try {
       let store = null; try { store = await caches.open(STORE); } catch { /* a private window: only for this visit */ }
-      const r = store && await store.match(url);
-      if (r) { try { await take(url, r); return true; } catch { await store.delete(url); } }
-      if (!net) { for (const k of store && !pack ? await store.keys() : []) { try { await take(k.url, await store.match(k)); break; } catch { await store.delete(k); } } return false; }
+      if (store && await kept(store, url)) return true;
+      if (!net) { for (const k of store && !pack ? await store.keys() : []) if (!k.url.endsWith(url) && await kept(store, k.url)) break; return false; }
       const f = await fetch(url); if (!f.ok) return false;
-      const copy = f.clone(); await take(url, f);
+      const copy = f.clone(); take(url, await f.arrayBuffer());
       if (store) { try { await store.put(url, copy); for (const k of await store.keys()) if (!k.url.endsWith(url)) await store.delete(k); } catch { /* no room: it speaks until the page is closed */ } }
       return true;
     } catch { return false; } finally { taking = false; }

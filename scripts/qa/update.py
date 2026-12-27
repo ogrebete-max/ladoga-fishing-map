@@ -256,7 +256,10 @@ def part3(pw):
     page.reload()
     ready(page)
     page.evaluate("() => { depthAt({ lat: 60.167, lon: 32.325 }); }")  # a depth asked for there: its file is in the phone
-    page.wait_for_timeout(2500)
+    # Its file comes in a second or two; on a busy computer later (v50 says nothing before it, v49 guessed by the lines).
+    with contextlib.suppress(Exception):
+        page.wait_for_function("depthAt({ lat: 60.167, lon: 32.325 })", timeout=20000)
+    page.wait_for_timeout(1000)
     check(bool(page.evaluate("depthAt({ lat: 60.167, lon: 32.325 })")), "the release before: a depth was looked at")
     page.close()
     s.version = NOW

@@ -1,7 +1,8 @@
 """The recorded voice in the program itself: which voice took a phrase, in what order, and what is said when there is none.
 
-  python scripts/qa/voice_app.py --part 1..4 [--engine webkit] [--shots DIR]
-  1 speaking, 2 the settings, 3 offline and a new release, 4 no file, no sound, a sound that stands
+  python scripts/qa/voice_app.py --part 1..5 [--engine webkit] [--shots DIR]
+  1 speaking, 2 the settings, 3 offline and a new release, 4 no file, no sound, a sound that stands,
+  5 closed and opened again offline
 
 Not a sound is made: the audio device is a made-up one here (a clock and a list of what was started), only the decoding is real.
 """
@@ -11,6 +12,7 @@ import json
 import pathlib
 import re
 import sys
+import tempfile
 import threading
 
 from playwright.sync_api import sync_playwright
@@ -117,6 +119,7 @@ FAKE = """(() => {
   for (const n of ['AudioContext', 'webkitAudioContext']) Object.defineProperty(window, n, { get: () => Ctx, set() {}, configurable: false });
   try { SpeechSynthesis.prototype.speak = function (u) { if (String(u.text).trim()) window.__phone.push(u.text); }; } catch (e) { /* no speech in this engine */ }
   if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) { window.SpeechSynthesisUtterance = function (t) { this.text = t; }; Object.defineProperty(window, 'speechSynthesis', { value: { speak: (u) => window.__phone.push(u.text), cancel() {}, getVoices: () => [] } }); }
+  try { if (localStorage.getItem('__torn')) { const ab = Response.prototype.arrayBuffer; window.__torn = 0; Response.prototype.arrayBuffer = async function () { const b = await ab.call(this); if (b.byteLength > 1e7 && !window.__torn) { window.__torn = 1; throw new Error('short of memory'); } return b; }; } } catch (e) { /* about:blank */ }
   window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.zero = () => { OwnVoice.stop(); __phone.length = 0; __own.length = 0; __cut = 0; __beeps.length = 0; voiceState.last = ''; nav.beepEnd = 0; };
   window.cnt = () => ({ phone: [...__phone], own: __own.length, cut: __cut, state: OwnVoice.state(), busy: OwnVoice.busy() });
@@ -129,7 +132,8 @@ def phone(b, pw, extra="", settings=None, sw="block"):
     ctx.add_init_script(FAKE + extra)
     ctx.add_init_script("localStorage.getItem('ladoga-settings') || localStorage.setItem('ladoga-settings', %s);" % json.dumps(json.dumps({"voice": True, "sendLog": False, **(settings or {})})))
     page = ctx.new_page()
-    page.on("pageerror", lambda e: re.search("Access is denied for this document|operation is insecure", str(e)) or check(False, f"page error {e}"))
+    # …the last two: WebKit's own words for a file the worker has no copy of while the network is down.
+    page.on("pageerror", lambda e: re.search("Access is denied for this document|operation is insecure" + ("|served by service worker is an error|Cannot load" if site["down"] else ""), str(e)) or check(False, f"page error {e}"))
     page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE) else r.abort())
     return ctx, page
 
@@ -252,6 +256,13 @@ def part3(b, pw):
     ctx, page = phone(b, pw, sw="allow", extra="addEventListener('load', () => { if (typeof programUpdates === 'function') programUpdates(); });")  # the program does it on https only
     go(page)
     page.evaluate("async () => { await caches.open('au-voice-1'); await navigator.serviceWorker.ready; }")
+    if args.engine == "webkit":
+        # The WebKit of the tests is a private window: a cache no page holds open is emptied as soon as the page is left, even
+        # of ten bytes (27.12.2026; on the disk it keeps nothing at all on Windows). A second page holds ours, as the disk of a
+        # phone does; closing and opening again is seen in Chromium — part 5.
+        hold = ctx.new_page()
+        hold.goto(BASE + "look.js")
+        hold.evaluate("async () => { window.held = [await caches.open('ladoga-speech'), await caches.open('au-voice-1')]; }")
     page.wait_for_timeout(2500)
     where = page.evaluate("async () => { const o = {}; for (const n of await caches.keys()) for (const k of await (await caches.open(n)).keys()) if (/\\/voice\\//.test(k.url)) o[n] = (o[n] || 0) + 1; return o; }")
     check(where == {"ladoga-speech": 1}, "the file lies in the phone once, in its own place", where)
@@ -262,6 +273,14 @@ def part3(b, pw):
     go(page)
     r = run(page, "say('Внимание! Впереди мелко: полтора метра, через 150 метров', { force: true })")
     check(r["own"] >= 3 and not r["phone"], "without the network: it speaks", r)
+    # a phone short of memory cannot read the file at the first try: it is not thrown away, a little later it speaks
+    page.evaluate("localStorage.setItem('__torn', '1')")
+    page.goto("about:blank")
+    go(page)
+    r = run(page, "say('Вы на месте', { force: true })")
+    left = page.evaluate("async () => (await (await caches.open('ladoga-speech')).keys()).length")
+    check(page.evaluate("window.__torn") == 1 and left == 1 and r["own"] == 1 and not r["phone"], "the file could not be read once: kept, read again", [page.evaluate("window.__torn"), left, r])
+    page.evaluate("localStorage.removeItem('__torn')")
     site["down"] = False
     site["next"] = True
     for _ in range(12):
@@ -289,14 +308,44 @@ def part3(b, pw):
     ctx.close()
 
 
+def part5(b, pw):
+    print("5. the program closed and opened again without the network (a real profile on the disk)")
+    if args.engine == "webkit":
+        print("  --    not here: the WebKit of the tests keeps nothing on the disk")
+        return
+    with tempfile.TemporaryDirectory(prefix="ladoga_voice_", ignore_cleanup_errors=True) as d:
+        for k in range(2):
+            site["down"] = k > 0
+            conf = {a: v for a, v in pw.devices["iPhone 13"].items() if a != "default_browser_type"}
+            ctx = pw.chromium.launch_persistent_context(d, headless=True, **conf, locale="ru-RU", service_workers="allow")
+            ctx.add_init_script(FAKE + "addEventListener('load', () => { if (typeof programUpdates === 'function') programUpdates(); });")
+            ctx.add_init_script("try { localStorage.setItem('ladoga-settings', JSON.stringify({ voice: true, sendLog: false })); } catch (e) { /* about:blank */ }")
+            page = ctx.pages[0]
+            go(page)
+            if not k:
+                page.evaluate("async () => { await navigator.serviceWorker.ready; }")
+                page.wait_for_timeout(2500)
+                n = len(asked)
+            else:
+                r = run(page, "say('Внимание! Впереди мелко: полтора метра, через 150 метров', { force: true })")
+                check(r["own"] >= 3 and not r["phone"] and len(asked) == n, "it speaks, and nothing was fetched", [r, len(asked) - n])
+            ctx.close()
+    site["down"] = False
+
+
 def part4(b, pw):
     print("4. no file, no sound, a sound that stands")
     for how in ("no", "portal"):
         site["voice"] = how
         ctx, page = phone(b, pw)
+        n = len(asked)
         go(page, ready=False)
-        page.wait_for_function("voiceState.asked !== 0", timeout=20000)
-        page.wait_for_timeout(500)
+        for _ in range(40):  # by the server: the mark in the page is put away at once when the file does not come
+            if len(asked) > n:
+                break
+            page.wait_for_timeout(500)
+        check(len(asked) > n, "the file was asked for")
+        page.wait_for_timeout(1000)
         r = run(page, "say('Внимание! Впереди мелко: полтора метра', { force: true })")
         check(r["own"] == 0 and r["phone"] == ["Внимание! Впереди мелко: полтора метра"], f"the file did not come ({how}): the phone's voice", r)
         kept = page.evaluate("async () => (await (await caches.open('ladoga-speech')).keys()).length")
@@ -338,7 +387,7 @@ def part4(b, pw):
 
 with sync_playwright() as pw:
     b = getattr(pw, args.engine).launch(headless=True)
-    for i, f in enumerate((part1, part2, part3, part4), 1):
+    for i, f in enumerate((part1, part2, part3, part4, part5), 1):
         if args.part in (0, i):
             f(b, pw)
     b.close()
