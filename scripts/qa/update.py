@@ -1,6 +1,6 @@
 """Updating: a release reaches the phone whole, on any signal, and nothing of the person's or of the ice bans is lost.
 
-  python scripts/qa/update.py --part 1..6 [--engine webkit] [--shots DIR]
+  python scripts/qa/update.py --part 1..7 [--engine webkit] [--shots DIR]
 
 A server of its own on 127.0.0.1 with the real service worker: the releases before (from git), this one (site/) and a
 made-up next one. Nothing goes outside. (Found 25.12.2026: with the signal waking up 4–6 s after the start the old page
@@ -288,6 +288,38 @@ def part3(pw):
     b.close()
 
 
+def part7(pw):
+    print("7. Installed at home, not one depth looked at; on the lake without a signal: the depths of every sheet")
+    from depth_check import Grid
+    grid = Grid()
+    s, b, ctx = start(pw, NOW)
+    page = page_on(s, ctx, "load")
+    ready(page)
+    worker(page, NOW)
+    held = "async () => { let n = 0; for (const k of (await caches.keys()).filter((x) => /^ladoga-v/.test(x))) n += (await (await caches.open(k)).keys()).filter((r) => /data\\/depth(\\/depth_\\d+|_grid)\\.json/.test(r.url)).length; return n; }"
+    want = 1 + len(json.loads((SITE / "data/depth_grid.json").read_text(encoding="utf-8"))["files"])
+    n = 0
+    for _ in range(40):
+        n = page.evaluate(held)
+        if n >= want:
+            break
+        page.wait_for_timeout(1000)
+    check(n == want, f"the sheets of depths came by themselves ({n} of {want})", n)
+    page.close()
+    s.down = True
+    page = page_on(s, ctx)
+    ready(page)
+    page.wait_for_timeout(1500)
+    for name, lat, lon in (("the open water", 60.167, 32.325), ("the bay of Volkhov", 60.20, 32.45), ("the bay of Svir", 60.55, 32.75), ("Petrokrepost", 59.99, 31.20), ("Kobona", 60.08, 31.45), ("the west", 60.10, 31.30)):
+        real = grid.depth(lat, lon)
+        with contextlib.suppress(Exception):
+            page.wait_for_function(f"depthAt({{ lat: {lat}, lon: {lon} }})", timeout=6000)
+        d = page.evaluate(f"depthAt({{ lat: {lat}, lon: {lon} }})")
+        got = d and d.get("value")
+        check(real is not None and got is not None and (got <= real + 0.3 if d.get("danger") else abs(got - real) <= 0.3), f"{name}: {got} m, by the chart {None if real is None else round(real, 1)}", d)
+    b.close()
+
+
 def part4(pw):
     print("4. A crawling signal: every answer takes 3 s")
     s, b, ctx = start(pw, NOW)
@@ -361,7 +393,7 @@ def part5(pw):
 
 
 with sync_playwright() as pw:
-    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6)):
+    for n, f in ((1, part1), (2, part2), (3, part3), (4, part4), (5, part5), (6, part6), (7, part7)):
         if args.part in (0, n):
             f(pw)
 print("ALL RIGHT" if not bad else f"{len(bad)} WRONG")

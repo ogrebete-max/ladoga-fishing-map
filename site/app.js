@@ -863,7 +863,7 @@ function depthSource(p) {
   return null;
 }
 async function loadDepthGrid() {
-  const url = state.ctx.depth?.grid;
+  const url = state.ctx?.depth?.grid;
   if (!url || chartState.gridIndex) return;
   try {
     const idx = await fetch(url).then((r) => (r.ok ? r.json() : null));
@@ -873,6 +873,28 @@ async function loadDepthGrid() {
     chartState.gridFiles = new Map();
     if (typeof onDepthReady === 'function') onDepthReady();
   } catch { /* no grid */ }
+}
+// The sheets of depths go into the phone by themselves, a megabyte in all over the network: at a place not looked at before
+// the trip there was neither a depth nor a shoal by the grid once the signal was gone (27.12.2026). The worker keeps them
+// and carries them over to the next release (sw.js); only the missing ones are asked for. → true when all are here.
+async function keepDepths() {
+  await loadDepthGrid();
+  if (!chartState.gridIndex || navigator.onLine === false || !navigator.serviceWorker.controller) return false;
+  try {
+    const own = (await caches.keys()).filter((k) => k.startsWith('ladoga-')); // never the caches of the other programs here
+    for (const file of [state.ctx.depth.grid, ...chartState.gridIndex.files.map((f) => f.file)]) {
+      let here = false;
+      for (const cacheName of own) here = here || !!(await caches.match(file, { cacheName }));
+      if (here) continue;
+      const r = await fetch(file); if (!r.ok) return false;
+      await r.arrayBuffer();
+    }
+    return true;
+  } catch { return false; }
+}
+if ('serviceWorker' in navigator && 'caches' in window) {
+  const keep = () => keepDepths().catch(() => false).then((ok) => { if (!ok) setTimeout(keep, navigator.serviceWorker.controller ? 60000 : 10000); });
+  setTimeout(keep, 6000); // after the map and the forecast
 }
 function gridFile(f) {
   let g = chartState.gridFiles.get(f.file);
