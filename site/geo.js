@@ -1991,7 +1991,7 @@ setInterval(() => {
   if (dark && dark.hidden === wantDark) dark.hidden = !wantDark;
   if (geo.me) refreshMeIcon();
   sosRefresh();
-  gpsWatch();
+  if (typeof gpsWatch === 'function') gpsWatch(); // nogps.js comes after this file: on a slow start the clock ticks before it
   if (nav.on) {
     updateNavFields();
     const ar = +state.settings.autoReturn;
