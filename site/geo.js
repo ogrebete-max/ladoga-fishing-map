@@ -743,7 +743,7 @@ function hazards() {
     if (r.until && r.until < todayYmd()) return; // logs that floated there one summer years ago
     HAZARDS.push({ lat: m.lat, lon: m.lon, name: poiLabel(r) || r.title || 'опасность', title: r.title || 'Опасность', depth: r.depth || '', season: r.season, months: r.months });
   });
-  // Rocks the charts mark in water over 2 m without a depth: told as rocks, no figure made up (26.12.2026).
+  // Rocks the charts mark without a depth: told as rocks, no figure made up (26.12.2026; all of the charts — 27.12.2026).
   for (const p of rocks) HAZARDS.push({ ...p, name: 'подводный камень', title: 'подводный камень', depth: '', rock: true });
   return HAZARDS;
 }

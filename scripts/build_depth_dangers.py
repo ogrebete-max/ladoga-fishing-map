@@ -19,7 +19,7 @@ therefore takes the SMALLER of the model and these points:
 Only places to 5 m: deeper ones are no danger to a boat (the warnings go to 5 m at most).
 
 Writes site/data/depth_dangers.json: {"v":1, "points": [[lat, lon, depth_m, src], ...], "rocks": [[lat, lon], ...]} (src: c
-chart, g garmin; rocks — marked on the charts without a depth, in water over 2 m: told as rocks, no depth made up).
+chart, g garmin; rocks — marked on the charts without a depth: told as rocks, no depth made up).
 
     python scripts/build_depth_dangers.py
 """
@@ -129,6 +129,13 @@ def main():
                 # real small shoal every time (a closed 1.8 m contour at Железница, 1.6 m at the Содомские islands, a
                 # 0.4 m band at Кобона); in deeper water it was a Garmin error (an isobath label read as «1»).
                 out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "g"]); why["garmin_shallow_area"] = why.get("garmin_shallow_area", 0) + 1
+    # The rocks the first search passed over (27.12.2026: it knew two marks of three).
+    bare = [list(p) for p in looked["bare"]]
+    for lat, lon, d, _ in looked.get("found", []):
+        if d is not None and d <= MAX_DEPTH:
+            out.append([lat, lon, d, "c"]); why["found"] = why.get("found", 0) + 1
+        elif d is None:  # all of them stand in 1,6 m by the model and over: in less the water itself is told as shallow
+            bare.append([lat, lon])
     # One point per 30 m: the shallowest.
     out.sort(key=lambda p: p[2])
     kept, keep_cells = [], Cells([])
@@ -138,7 +145,8 @@ def main():
         kept.append(p)
         keep_cells.cells.setdefault((round(p[0] / 0.002), round(p[1] / 0.002)), []).append((p[0], p[1]))
     kept.sort(key=lambda p: (p[0], p[1]))
-    rocks = [p for p in looked["bare"] if not any(True for _ in keep_cells.near(p[0], p[1], 40))]
+    shoal = Cells([(p[0], p[1], p[2], True) for p in kept if p[2] <= 2])  # a rock of (3,8) m beside it says nothing of this one
+    rocks = [p for p in bare if not any(True for _ in shoal.near(p[0], p[1], 40))]
     doc = {"v": 1, "about": "Мелкие места, которые модель глубин сглаживает: отметки карт ГУНиО над опасностями, сглаженные "
                             "моделью отметки и подтверждённые картой отметки любительских карт Garmin. Глубина — от нуля карт.",
            "counts": why, "points": kept, "rocks": rocks}

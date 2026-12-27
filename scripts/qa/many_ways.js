@@ -70,7 +70,7 @@ for (const t of charts) if (t.d + LV < 0.5) { const k = `${Math.round(t.lat / 0.
 const low = [...cells.values()].flat();
 const shoalsAt = (p, r) => { const o = [], i = Math.round(p.lat / 0.001), j = Math.round(p.lon / 0.002); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(`${i + a},${j + b}`) || []) if (exact(p, t).d <= r) o.push(t); return o; };
 A.setLevel(LV);
-const end = [], ratio = [], wrongSide = [], wrongDist = [], lost = [], blind = [], mute = []; let phrases = 0, met = 0, reeds = 0, km = 0, trips = 0, tries = 0;
+const end = [], ratio = [], wrongSide = [], wrongDist = [], lost = [], blind = [], mute = []; let phrases = 0, met = 0, reeds = 0, warned = 0, km = 0, trips = 0, tries = 0;
 while (trips < TRIPS && tries++ < TRIPS * 60) {
   // Two trips of three anywhere; the third right over a shoal, from deep water, whatever else lies on the way.
   const over = trips % 3 === 2 ? low[Math.floor(rnd() * low.length)] : null, brg = rnd() * 360, L = over ? 1500 + rnd() * 2500 : 1000 + rnd() * 6000;
@@ -101,7 +101,7 @@ while (trips < TRIPS && tries++ < TRIPS * 60) {
     cog = (cog + Math.max(-15, Math.min(15, turn(A.nav.brg, cog))) + 360) % 360;
     if (s + 1 >= 3 * L / v + 120) lost.push([a, b]);
   }
-  ratio.push(way / L); km += way / 1000;
+  warned += A.SAID.slice(told0).filter((w) => /Мель|мелко|Внимание! Впереди/.test(w[1])).length; ratio.push(way / L); km += way / 1000;
 }
 check(trips === TRIPS && !lost.length, `${trips} trips, ${Math.round(km)} km: everyone came to the point, lost ${lost.length}`);
 check(at(end, 0.95) <= 40 && at(end, 1) <= 90, `…the end: beyond the error of the GPS itself half within ${Math.max(0, at(end, 0.5)).toFixed(0)} m, the worst ${at(end, 1).toFixed(0)} m`);
@@ -110,4 +110,24 @@ check(!wrongSide.length, `…${phrases} phrases: the wrong side in ${wrongSide.l
 check(!wrongDist.length, `…the wrong distance in ${wrongDist.length} ${JSON.stringify(wrongDist.slice(0, 3))}`);
 check(met >= TRIPS / 12 && !blind.length, `…passed over ${met} soundings under half a metre of water, not shown at least 5 s before: ${blind.length} ${JSON.stringify(blind.slice(0, 4))}`);
 check(!mute.length, `…and over ${reeds} in the reeds and on dry flats; not said that shoals are not told there: ${mute.length} ${JSON.stringify(mute.slice(0, 4))}`);
+/* 4. every rock of the charts: straight over it from a random side; something of it must be said in time */
+{
+  const eye = read('research/rock_marks.json'), near = (p, l, r) => l.some((q) => A.distM(p, q) <= r), pts = A.dangerPts.map(([lat, lon, depth]) => ({ lat, lon, depth }));
+  const all = [...eye.bare.map(([lat, lon]) => [lat, lon, null]), ...eye.found, ...eye.marks.filter((m) => m.depth_m != null && m.depth_m <= 5).flatMap((m) => (m.rocks || []).map(([lat, lon]) => [lat, lon, m.depth_m]))].map(([lat, lon, d]) => ({ lat, lon, d }));
+  const gone = all.filter((z) => !near(z, pts, 45) && !near(z, A.dangers.rocks, 5));
+  check(!gone.length, `${all.length} rocks looked at by eye: missing from the list ${gone.length} ${JSON.stringify(gone.slice(0, 3))}`);
+  const mute4 = [], ahead = []; let i = 0, flat = 0;
+  for (const z of all) {
+    if (z.d != null && z.d + LV > 1.2) continue; // water enough over it
+    const kmh = [10, 25, 45][i++ % 3], v = kmh / 3.6, brg = rnd() * 360, L = Math.max(500, v * 90), from = A.destPoint(z, (brg + 180) % 360, L);
+    A.resetNav(A.destPoint(z, brg, 3000)); let p = from, first = null; const n0 = A.SAID.length, t0 = A.clock.t;
+    for (let s = 0; s < L / v; s++) { A.clock.t += 1000; p = A.destPoint(p, brg, v); A.fix(p, brg, kmh, 5); const it = [A.nav.hazard, A.nav.shoal].some((h) => h && A.distM(h, z) <= 100), told = A.SAID.slice(n0).some((w) => /Мель|мелко|Внимание! Впереди|О мелях не предупреждаю/.test(w[1])); if (first == null && told && (it || A.nav.inReeds)) first = L / v - s; }
+    if (first != null && first >= 5) { ahead.push(first); continue; }
+    // As much water over the rock as all round it (or the rock has no figure and the water is under 1,1 m): «мелко» said beforehand is enough.
+    const round = Math.max(...[150, 100, 50].map((d) => (A.gridDepth(A.destPoint(z, (brg + 180) % 360, d)) ?? 9) + LV)), low = z.d == null ? round <= 1.1 : round <= Math.max(1.8, z.d + LV + 0.7) && z.d + LV >= 0.8;
+    if (low && A.SAID.slice(n0).some((w) => /[Мм]елко|Мель/.test(w[1]))) flat += 1; else mute4.push([z.lat, z.lon, z.d, kmh]);
+  }
+  check(!mute4.length, `…straight over ${ahead.length + flat + mute4.length} of them at 10, 25 and 45 km/h: this very place is shown, and spoken of, ${at(ahead, 0).toFixed(0)} s before at the latest, half of them ${at(ahead, 0.5).toFixed(0)} s; ${flat} are no shallower than the water all round, and that was said; not said in time ${mute4.length} ${JSON.stringify(mute4.slice(0, 6))}`);
+}
+console.log(`     warnings on the trips: ${(warned / km * 10).toFixed(1)} for 10 km`);
 console.log(bad ? `FAILED: ${bad}` : 'ALL RIGHT'); process.exit(bad ? 1 : 0);
