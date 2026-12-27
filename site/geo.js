@@ -1206,6 +1206,8 @@ function updateReeds(me) {
   if (!nav.inReeds && nav.reedsIn && now - nav.reedsIn > (inPoly ? 3000 : 6000)) {
     nav.inReeds = true; nav.shoal = null; nav.offSince = 0; nav.offCourse = null;
     if (!nav.said.reedsTold) { nav.said.reedsTold = true; toast('Протока или тростник: карты глубин их не знают — о мели и курсе не подсказываю до открытой воды', 6000); }
+    // Aloud too: whoever goes by ear took the silence for clear water (27.12.2026). Again after ten minutes.
+    if (!onIceNow() && !onFootNow() && !(now - nav.said.reedsSaidT < 600000)) { nav.said.reedsSaidT = now; say('О мелях не предупреждаю. Смотрите по карте', { force: true }); }
     logEvent('reeds_in', { poly: inPoly, narrow, d: d == null ? null : Math.round(d * 10) / 10 });
   }
   if (nav.inReeds && nav.reedsOut && ((nav.reedsDeep || !known) ? now - (nav.reedsDeep || nav.reedsOut) > 10000 : now - nav.reedsOut > 45000)) { nav.inReeds = false; logEvent('reeds_out'); }

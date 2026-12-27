@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+/* The navigator against a truth of its own: hundreds of random trips all over the south of Ladoga, by the program's functions
+   (taken out of site/*.js by shoal_sim.js), with a GPS that errs. The distances and bearings are compared with the exact
+   formula of Vincenty on the ellipsoid, the depths with every sounding of the charts and with the anglers' Garmin map.
+   (The owner, 27.12.2026: «навигация — это основное, это безопасность на воде».)
+
+   node scripts/qa/many_ways.js [SEED] [TRIPS]      (exit code 1 on a failure; about a minute for 300 trips)
+*/
+'use strict';
+const fs0 = require('fs'), path0 = require('path');
+const text = fs0.readFileSync(path0.join(__dirname, 'shoal_sim.js'), 'utf8').replace(/\r\n/g, '\n').replace(/^#!.*\n/, '');
+const A = new Function('require', '__dirname', 'process', `${text.slice(0, text.indexOf('/* ---------- the runs ---------- */'))}\nreturn A;`)(require, __dirname, process);
+let seed = +(process.argv[2] || 1); const TRIPS = +(process.argv[3] || 300), LV = -0.9;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}`); if (!ok) bad += 1; };
+const at = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : NaN);
+const turn = (a, b) => ((a - b + 540) % 360) - 180;
+
+// Vincenty, the inverse problem, WGS-84: metres and the first azimuth
+function exact(p, q) {
+  const R = Math.PI / 180, a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), L = (q.lon - p.lon) * R;
+  const U1 = Math.atan((1 - f) * Math.tan(p.lat * R)), U2 = Math.atan((1 - f) * Math.tan(q.lat * R)), s1 = Math.sin(U1), c1 = Math.cos(U1), s2 = Math.sin(U2), c2 = Math.cos(U2);
+  let l = L, was, ss, cs, si, sa, ca, cm, n = 0;
+  do {
+    const sl = Math.sin(l), cl = Math.cos(l); ss = Math.hypot(c2 * sl, c1 * s2 - s1 * c2 * cl); if (!ss) return { d: 0, b: 0 };
+    cs = s1 * s2 + c1 * c2 * cl; si = Math.atan2(ss, cs); sa = c1 * c2 * sl / ss; ca = 1 - sa * sa; cm = ca ? cs - 2 * s1 * s2 / ca : 0;
+    const C = f / 16 * ca * (4 + f * (4 - 3 * ca)); was = l; l = L + (1 - C) * f * sa * (si + C * ss * (cm + C * cs * (2 * cm * cm - 1)));
+  } while (Math.abs(l - was) > 1e-12 && ++n < 100);
+  const u = ca * (a * a - b * b) / (b * b), K = 1 + u / 16384 * (4096 + u * (-768 + u * (320 - 175 * u))), B = u / 1024 * (256 + u * (-128 + u * (74 - 47 * u)));
+  const ds = B * ss * (cm + B / 4 * (cs * (2 * cm * cm - 1) - B / 6 * cm * (4 * ss * ss - 3) * (4 * cm * cm - 3)));
+  return { d: b * K * (si - ds), b: (Math.atan2(c2 * Math.sin(l), c1 * s2 - s1 * c2 * Math.cos(l)) / R + 360) % 360 };
+}
+const place = () => ({ lat: 59.85 + rnd() * 0.95, lon: 30.95 + rnd() * 2.05 });
+
+/* 1. distances and bearings */
+{
+  let d = 0, b = 0, back = 0;
+  for (let i = 0; i < 50000; i++) {
+    const p = place(), q = i % 2 ? place() : A.destPoint(p, rnd() * 360, 30 + rnd() * 5000), e = exact(p, q);
+    if (e.d < 20) continue;
+    d = Math.max(d, Math.abs(A.distM(p, q) / e.d - 1)); if (e.d < 60000) b = Math.max(b, Math.abs(turn(A.bearing(p, q), e.b)));
+    const r = A.destPoint(p, e.b, e.d); if (e.d < 5000) back = Math.max(back, exact(r, q).d / e.d);
+  }
+  check(d < 0.005, `50 000 pairs of places: the distance is out by ${(d * 100).toFixed(2)} % at the worst`);
+  check(b < 0.3, `…the bearing by ${b.toFixed(2)}° at the worst`);
+  check(back < 0.006, `…a point put by bearing and distance by ${(back * 100).toFixed(2)} % of the way`);
+}
+
+/* 2. depths: every sounding of the charts; the Garmin map (another source, its own survey) */
+const read = (f) => JSON.parse(fs0.readFileSync(path0.join(__dirname, '../..', f), 'utf8'));
+const marks = new Map(read('research/rock_marks.json').marks.map((m) => [`${m.lat},${m.lon}`, m]));
+const charts = read('research/soundings.geojson').features.filter((f) => f.properties.used_in_model).map((f) => {
+  const [lon, lat] = f.geometry.coordinates, m = marks.get(`${lat},${lon}`), r = m?.rocks?.[0];
+  return { lat: r ? r[0] : lat, lon: r ? r[1] : lon, d: m ? m.depth_m : f.properties.depth_m };
+}).filter((t) => t.d != null);
+const garmin = read('site/data/depth_community.geojson').features.filter((f) => f.geometry.type === 'MultiPoint' && f.properties.depth_m != null).flatMap((f) => f.geometry.coordinates.map(([lon, lat]) => ({ lat, lon, d: f.properties.depth_m })));
+for (const [name, list, lim] of [['the soundings of the charts', charts, 0.02], ['the Garmin map, not used for the charts', garmin, 0.12]]) {
+  const off = [], shallow = []; let none = 0, deep = 0;
+  for (const t of list) {
+    const v = A.depthAt(t)?.value; if (v == null) { none += 1; continue; }
+    off.push(Math.abs(v - t.d)); if (t.d <= 3) { shallow.push(v - t.d); if (v - t.d > 1) deep += 1; }
+  }
+  check(at(off, 0.5) <= 0.3 && deep / shallow.length <= lim, `${name}: ${off.length} depths (${none} with no answer), half within ${at(off, 0.5).toFixed(2)} m, 90 % within ${at(off, 0.9).toFixed(2)} m; at places up to 3 m shown more than a metre too deep: ${deep} of ${shallow.length}`);
+}
+
+/* 3. the trips: the boat goes only where the arrow says, by a GPS that errs; everything said is compared with the truth */
+const cells = new Map(); // the shoals under half a metre
+for (const t of charts) if (t.d + LV < 0.5) { const k = `${Math.round(t.lat / 0.001)},${Math.round(t.lon / 0.002)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+const low = [...cells.values()].flat();
+const shoalsAt = (p, r) => { const o = [], i = Math.round(p.lat / 0.001), j = Math.round(p.lon / 0.002); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(`${i + a},${j + b}`) || []) if (exact(p, t).d <= r) o.push(t); return o; };
+A.setLevel(LV);
+const end = [], ratio = [], wrongSide = [], wrongDist = [], lost = [], blind = [], mute = []; let phrases = 0, met = 0, reeds = 0, km = 0, trips = 0, tries = 0;
+while (trips < TRIPS && tries++ < TRIPS * 60) {
+  // Two trips of three anywhere; the third right over a shoal, from deep water, whatever else lies on the way.
+  const over = trips % 3 === 2 ? low[Math.floor(rnd() * low.length)] : null, brg = rnd() * 360, L = over ? 1500 + rnd() * 2500 : 1000 + rnd() * 6000;
+  const a = over ? A.destPoint(over, (brg + 180) % 360, L - 400) : place(), b = A.destPoint(a, brg, L);
+  let water = true; for (let d = 0; d <= L && water; d += 100) { const g = A.gridDepth(A.destPoint(a, brg, d)); if (g == null || ((d < 100 || (d > L - 100 && !over)) && g + LV < 1.2)) water = false; } // straight on, shoals or not: people do
+  if (!water) continue;
+  trips += 1; const kmh = [8, 15, 25, 40][trips % 4], acc = [5, 5, 15, 35][(trips >> 2) % 4], v = kmh / 3.6;
+  A.resetNav(b); let p = a, cog = rnd() * 360, way = 0, ex = 0, ey = 0, heard = 0; const seen = [], hit = new Set(), t0 = A.clock.t, told0 = A.SAID.length; heard = told0;
+  for (let s = 0; s < 3 * L / v + 120; s++) {
+    A.clock.t += 1000; p = A.destPoint(p, cog, v); way += v;
+    ex = ex * 0.95 + gauss() * acc * 0.5 * 0.31; ey = ey * 0.95 + gauss() * acc * 0.5 * 0.31; // the error wanders, as it does
+    const fix = { lat: p.lat + ey / 111400, lon: p.lon + ex / (111400 * Math.cos(p.lat * Math.PI / 180)) }, course = cog;
+    A.fix(fix, course, kmh, acc);
+    const e = exact(p, b);
+    for (; heard < A.SAID.length; heard++) {
+      const w = A.SAID[heard][1]; phrases += 1;
+      const m = /До точки (?:(\d+) километр\S*)? ?(?:(\d+) метр)?/.exec(w); if (m && (m[1] || m[2])) { const said = (+m[1] || 0) * 1000 + (+m[2] || 0); if (Math.abs(said - e.d) > Math.max(60 + 2 * acc, e.d * 0.12)) wrongDist.push([w, Math.round(e.d)]); }
+      const x = turn(e.b, course), side = /До точки|^Через|^Поверните/.test(w) && (/(прав(ее|о))/.test(w) ? 1 : /(лев(ее|о))/.test(w) ? -1 : 0); // of the point, not of a trace round a shoal
+      if (side && !/След/.test(w) && Math.abs(x) > 12 + 60 * acc / Math.max(e.d, 60) && Math.abs(x) < 165 && Math.sign(x) !== side) wrongSide.push([w, Math.round(x)]);
+    }
+    if (A.nav.shoal || A.nav.hazard || A.dangersNear(fix, 40).length) seen.push(s);
+    for (const z of shoalsAt(p, 20)) if (!hit.has(z) && way > 60 && s > 20) {
+      hit.add(z);
+      // In the reeds or on a flat with no water at all the shoals are not told one by one; that it is so must have been said.
+      if (A.nav.inReeds) { reeds += 1; if (!A.SAID.slice(told0).some((w) => /О мелях не предупреждаю/.test(w[1]))) mute.push([z.lat.toFixed(5), z.lon.toFixed(5)]); continue; }
+      met += 1; if (!seen.some((q) => s - q <= 60 && s - q >= 5)) blind.push([z.lat.toFixed(5), z.lon.toFixed(5), z.d, kmh, acc]); }
+    if (A.nav.d <= 30 + acc / 2) { end.push(e.d - acc); break; }
+    cog = (cog + Math.max(-15, Math.min(15, turn(A.nav.brg, cog))) + 360) % 360;
+    if (s + 1 >= 3 * L / v + 120) lost.push([a, b]);
+  }
+  ratio.push(way / L); km += way / 1000;
+}
+check(trips === TRIPS && !lost.length, `${trips} trips, ${Math.round(km)} km: everyone came to the point, lost ${lost.length}`);
+check(at(end, 0.95) <= 40 && at(end, 1) <= 90, `…the end: beyond the error of the GPS itself half within ${Math.max(0, at(end, 0.5)).toFixed(0)} m, the worst ${at(end, 1).toFixed(0)} m`);
+check(at(ratio, 0.95) < 1.12, `…the way is ${at(ratio, 0.5).toFixed(3)} of the straight one, 95 % under ${at(ratio, 0.95).toFixed(2)}, the worst ${at(ratio, 1).toFixed(2)}`);
+check(!wrongSide.length, `…${phrases} phrases: the wrong side in ${wrongSide.length} ${JSON.stringify(wrongSide.slice(0, 3))}`);
+check(!wrongDist.length, `…the wrong distance in ${wrongDist.length} ${JSON.stringify(wrongDist.slice(0, 3))}`);
+check(met >= TRIPS / 12 && !blind.length, `…passed over ${met} soundings under half a metre of water, not shown at least 5 s before: ${blind.length} ${JSON.stringify(blind.slice(0, 4))}`);
+check(!mute.length, `…and over ${reeds} in the reeds and on dry flats; not said that shoals are not told there: ${mute.length} ${JSON.stringify(mute.slice(0, 4))}`);
+console.log(bad ? `FAILED: ${bad}` : 'ALL RIGHT'); process.exit(bad ? 1 : 0);

@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "qa"))
 from depth_check import Grid  # noqa: E402  (the app's own lookup)
 
 ROOT = Path(__file__).resolve().parents[1]
+LOW = 1.8  # over it now about 0,7 m (the level is 1,1 m under the zero of the charts)
 MAX_DEPTH = 5.0
 # Rejected by the automatic checks as unlike their neighbours — which is what a rock is; read by eye on 26.12.2026.
 SEEN = [(60.68908, 32.86650, 1.8), (60.40760, 32.68240, 0.8), (60.23935, 32.62300, 0.5), (60.34005, 31.68734, 4.6), (60.31090, 31.73475, 1.0),
@@ -111,10 +112,13 @@ def main():
             continue
         for lon, lat in f["geometry"]["coordinates"]:
             m = grid.depth(lat, lon)
-            if m is None or m - d < 1.5:
+            # Water that hardly floats a boat by Garmin and none of a shoal by the model: told from a metre of difference on
+            # (27.12.2026: 16 such places at the source of the Neva were passed over in silence).
+            low = d <= LOW and m is not None and 2.4 < m < 8 and d != int(d)
+            if m is None or m - d < (1.0 if low else 1.5):
                 continue
-            if any(True for _ in line_cells.near(lat, lon, 20)):
-                continue  # on an isobath: a label read as a sounding
+            if not low and any(True for _ in line_cells.near(lat, lon, 20)):
+                continue  # on an isobath: a label read as a sounding (they are whole metres)
             near = list(cells.near(lat, lon, 150))
             if any(q[2] <= d + 1 for q in near):
                 out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "g"]); why["garmin_confirmed"] += 1
