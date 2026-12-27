@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "qa"))
 from depth_check import Grid  # noqa: E402  (the app's own lookup)
 
 ROOT = Path(__file__).resolve().parents[1]
+LETTERS = {(60.077604, 31.171484)}  # «П» (sand) grown together with an isobath, read as 11 → 1,1 m
 LOW = 1.8  # over it now about 0,7 m (the level is 1,1 m under the zero of the charts)
 MAX_DEPTH = 5.0
 # Rejected by the automatic checks as unlike their neighbours — which is what a rock is; read by eye on 26.12.2026.
@@ -86,14 +87,14 @@ def main():
             if d is None:
                 continue  # «грПр(2)» is a light, not a depth
         chart_pts.append((lat, lon, float(d), over))
-        if d > MAX_DEPTH or (p.get("qc") and not over):
-            continue  # doubtful readings stay out unless they mark a danger
+        if d > MAX_DEPTH or (not over and (not p.get("used_in_model") or "isobath" in (p.get("qc") or []) or (lat, lon) in LETTERS)):
+            continue  # doubtful readings stay out unless they mark a danger; «18» read again as 1,8 m is none (27.12.2026)
         m = grid.depth(lat, lon)
         if over:
             for la, lo in (mark or {}).get("rocks") or [(lat, lon)]:
                 out.append([round(la, 6), round(lo, 6), round(float(d), 1), "c"])
             why["danger"] += 1
-        elif m is not None and m - d >= (0.4 if d <= 1 else 0.7):  # dry or awash now, half a metre in a year of high water
+        elif m is not None and m - d >= (0.4 if d <= LOW else 0.7):  # under 0,7 m of water at the winter level: half a metre matters
             out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["smoothed"] += 1
     cells = Cells(chart_pts)
 
@@ -114,7 +115,7 @@ def main():
             m = grid.depth(lat, lon)
             # Water that hardly floats a boat by Garmin and none of a shoal by the model: told from a metre of difference on
             # (27.12.2026: 16 such places at the source of the Neva were passed over in silence).
-            low = d <= LOW and m is not None and 2.4 < m < 8 and d != int(d)
+            low = d <= LOW and m is not None and 1.3 < m < 8 and d != int(d)
             if m is None or m - d < (1.0 if low else 1.5):
                 continue
             if not low and any(True for _ in line_cells.near(lat, lon, 20)):

@@ -64,6 +64,16 @@ for (const [name, list, lim] of [['the soundings of the charts', charts, 0.02], 
   check(at(off, 0.5) <= 0.3 && deep / shallow.length <= lim, `${name}: ${off.length} depths (${none} with no answer), half within ${at(off, 0.5).toFixed(2)} m, 90 % within ${at(off, 0.9).toFixed(2)} m; at places up to 3 m shown more than a metre too deep: ${deep} of ${shallow.length}`);
 }
 
+// Every sounding of 2 m and less: is there one with under half a metre of water that the program shows as 1,5 m and more, and so passes in silence?
+{
+  const near = (z) => { let v = Infinity; for (let r = 0; r <= 45; r += 15) for (let a = 0; a < 360; a += r ? 30 : 360) v = Math.min(v, A.gridDepth(r ? A.destPoint(z, a, r) : z) ?? Infinity); for (const [la, lo, d] of listed) if (Math.abs(la - z.lat) < 0.0006 && d < v && A.distM({ lat: la, lon: lo }, z) <= 45) v = d; return v; };
+  const listed = read('site/data/depth_dangers.json').points, low = [...charts.map((z) => [z, 'chart']), ...garmin.map((z) => [z, 'garmin'])].filter(([z]) => z.d <= 1.65).map(([z, src]) => [z, src, near(z)]);
+  for (const lv of [-1.12, -0.4, 0.2]) {
+    const under = low.filter(([z]) => z.d + lv < 0.5), silent = under.filter(([z, src, v]) => v !== Infinity && v + lv >= 1.5 && !(src === 'garmin' && v >= 8)); // «0» and «1» of the Garmin map in 9–30 m of water: isobath labels read as soundings
+    check(!silent.length, `…with the level at ${lv} m: ${under.length} soundings under half a metre of water, shown as 1,5 m and more ${silent.length} ${JSON.stringify(silent.slice(0, 5).map(([z, src, v]) => [z.lat, z.lon, z.d, src, v]))}`);
+  }
+}
+
 /* 3. the trips: the boat goes only where the arrow says, by a GPS that errs; everything said is compared with the truth */
 const cells = new Map(); // the shoals under half a metre
 for (const t of charts) if (t.d + LV < 0.5) { const k = `${Math.round(t.lat / 0.001)},${Math.round(t.lon / 0.002)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
@@ -116,7 +126,7 @@ check(!mute.length, `…and over ${reeds} in the reeds and on dry flats; not sai
   const all = [...eye.bare.map(([lat, lon]) => [lat, lon, null]), ...eye.found, ...eye.marks.filter((m) => m.depth_m != null && m.depth_m <= 5).flatMap((m) => (m.rocks || []).map(([lat, lon]) => [lat, lon, m.depth_m]))].map(([lat, lon, d]) => ({ lat, lon, d }));
   const gone = all.filter((z) => !near(z, pts.filter((q) => q.depth <= Math.max(1.2, (z.d ?? 0) + 0.05)), 45) && !near(z, A.dangers.rocks, 5));
   check(!gone.length, `${all.length} rocks looked at by eye: missing from the list ${gone.length} ${JSON.stringify(gone.slice(0, 3))}`);
-  const WARN = /Мель|[Мм]елко|Внимание! Впереди|О мелях не предупреждаю/, mute4 = [], ahead = [], late = []; let i = 0, flat = 0, few = 0;
+  const WARN = /Мель|[Мм]елко|Внимание! Впереди|О мелях не предупреждаю/, mute4 = [], ahead = [], late = [], up = []; let i = 0, flat = 0, few = 0;
   for (const z of all) {
     if (z.d != null && z.d + LV > 1.2) continue; // water enough over it
     const kmh = [10, 25, 45][i++ % 3], v = kmh / 3.6, brg = rnd() * 360, L = Math.max(500, v * 90), from = A.destPoint(z, (brg + 180) % 360, L);
@@ -134,9 +144,13 @@ check(!mute.length, `…and over ${reeds} in the reeds and on dry flats; not sai
     // Not told one by one, as the program is meant to do: 0,8 m and more over the rock and no more than 0,7 m less than all
     // round; or the boat is already in under 1,1 m of water, «мелко» or «Мель!» was said, and the rock is on the screen.
     const round = Math.max(...[150, 100, 50].map((d) => (A.gridDepth(A.destPoint(z, (brg + 180) % 360, d)) ?? 9) + LV)), warned4 = A.SAID.slice(n0).some((w) => /[Мм]елко|Мель/.test(w[1]));
-    if ((z.d != null && z.d + LV >= 0.8 && z.d + LV >= round - 0.75) || (round <= 1.15 && warned4 && (shown || z.d == null))) flat += 1; else mute4.push([z.lat, z.lon, z.d, kmh]);
+    if ((z.d != null && z.d + LV >= 0.8 && z.d + LV >= round - 0.75) || (round <= 1.15 && warned4 && (shown || z.d == null))) {
+      flat += 1; const last = A.SAID.slice(n0).filter((w) => /[Мм]елко|Мель/.test(w[1])).pop(), ago = last ? Math.round((A.clock.t - last[0]) / 1000) : null;
+      if (z.d != null && (z.d + LV < 0.5 || round - z.d - LV >= 0.5) && z.d + LV < 0.8 && !(ago < 30)) up.push([z.lat, z.lon, +(z.d + LV).toFixed(1), +round.toFixed(1), kmh, ago]);
+    } else mute4.push([z.lat, z.lon, z.d, kmh]);
   }
   check(!mute4.length, `…straight over ${ahead.length + flat + mute4.length} of them at 10, 25 and 45 km/h: this very place is shown, and spoken of, ${at(ahead, 0).toFixed(0)} s before at the latest, half of them ${at(ahead, 0.5).toFixed(0)} s; ${flat} have 0,8 m and more over them, or the boat is in shallow water already and that was said; not said in time ${mute4.length} ${JSON.stringify(mute4.slice(0, 6))}`);
+  console.log(`     of these ${flat} the rock stands up out of the shallow water (under 0,5 m over it, or 0,5 m and more less than round it) and the last word was over 30 s before: ${up.length} ${JSON.stringify(up)}  [lat, lon, over it, round it, km/h, s]`);
   check(late.length <= all.length * 0.02, `…under 20 s ${few}, under 12 s ${late.length} ${JSON.stringify(late.slice(0, 6))}`);
 
   // 5. where the rocks stand by the dozen the voice must not wear one out: past them at 60–150 m, and along the stony western shore
