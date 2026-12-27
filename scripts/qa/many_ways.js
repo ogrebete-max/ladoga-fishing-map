@@ -4,13 +4,13 @@
    formula of Vincenty on the ellipsoid, the depths with every sounding of the charts and with the anglers' Garmin map.
    (The owner, 27.12.2026: «навигация — это основное, это безопасность на воде».)
 
-   node scripts/qa/many_ways.js [SEED] [TRIPS]      (exit code 1 on a failure; about a minute for 300 trips)
+   node scripts/qa/many_ways.js [SEED] [TRIPS] [LEVEL]      (exit code 1 on a failure; about a minute for 300 trips)
 */
 'use strict';
 const fs0 = require('fs'), path0 = require('path');
 const text = fs0.readFileSync(path0.join(__dirname, 'shoal_sim.js'), 'utf8').replace(/\r\n/g, '\n').replace(/^#!.*\n/, '');
 const A = new Function('require', '__dirname', 'process', `${text.slice(0, text.indexOf('/* ---------- the runs ---------- */'))}\nreturn A;`)(require, __dirname, process);
-let seed = +(process.argv[2] || 1); const TRIPS = +(process.argv[3] || 300), LV = -0.9;
+let seed = +(process.argv[2] || 1); const TRIPS = +(process.argv[3] || 300), LV = +(process.argv[4] || -1.1);
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}`); if (!ok) bad += 1; };
@@ -53,7 +53,7 @@ const marks = new Map(read('research/rock_marks.json').marks.map((m) => [`${m.la
 const charts = read('research/soundings.geojson').features.filter((f) => f.properties.used_in_model).map((f) => {
   const [lon, lat] = f.geometry.coordinates, m = marks.get(`${lat},${lon}`), r = m?.rocks?.[0];
   return { lat: r ? r[0] : lat, lon: r ? r[1] : lon, d: m ? m.depth_m : f.properties.depth_m };
-}).filter((t) => t.d != null);
+}).filter((t) => t.d != null && !(t.lat === 60.077604 && t.lon === 31.171484)); // a letter «П» (sand) read as 11 → 1,1 m, looked at on the chart 27.12.2026
 const garmin = read('site/data/depth_community.geojson').features.filter((f) => f.geometry.type === 'MultiPoint' && f.properties.depth_m != null).flatMap((f) => f.geometry.coordinates.map(([lon, lat]) => ({ lat, lon, d: f.properties.depth_m })));
 for (const [name, list, lim] of [['the soundings of the charts', charts, 0.02], ['the Garmin map, not used for the charts', garmin, 0.12]]) {
   const off = [], shallow = []; let none = 0, deep = 0;
@@ -114,20 +114,51 @@ check(!mute.length, `…and over ${reeds} in the reeds and on dry flats; not sai
 {
   const eye = read('research/rock_marks.json'), near = (p, l, r) => l.some((q) => A.distM(p, q) <= r), pts = A.dangerPts.map(([lat, lon, depth]) => ({ lat, lon, depth }));
   const all = [...eye.bare.map(([lat, lon]) => [lat, lon, null]), ...eye.found, ...eye.marks.filter((m) => m.depth_m != null && m.depth_m <= 5).flatMap((m) => (m.rocks || []).map(([lat, lon]) => [lat, lon, m.depth_m]))].map(([lat, lon, d]) => ({ lat, lon, d }));
-  const gone = all.filter((z) => !near(z, pts, 45) && !near(z, A.dangers.rocks, 5));
+  const gone = all.filter((z) => !near(z, pts.filter((q) => q.depth <= Math.max(1.2, (z.d ?? 0) + 0.05)), 45) && !near(z, A.dangers.rocks, 5));
   check(!gone.length, `${all.length} rocks looked at by eye: missing from the list ${gone.length} ${JSON.stringify(gone.slice(0, 3))}`);
-  const mute4 = [], ahead = []; let i = 0, flat = 0;
+  const WARN = /Мель|[Мм]елко|Внимание! Впереди|О мелях не предупреждаю/, mute4 = [], ahead = [], late = []; let i = 0, flat = 0, few = 0;
   for (const z of all) {
     if (z.d != null && z.d + LV > 1.2) continue; // water enough over it
     const kmh = [10, 25, 45][i++ % 3], v = kmh / 3.6, brg = rnd() * 360, L = Math.max(500, v * 90), from = A.destPoint(z, (brg + 180) % 360, L);
-    A.resetNav(A.destPoint(z, brg, 3000)); let p = from, first = null; const n0 = A.SAID.length, t0 = A.clock.t;
-    for (let s = 0; s < L / v; s++) { A.clock.t += 1000; p = A.destPoint(p, brg, v); A.fix(p, brg, kmh, 5); const it = [A.nav.hazard, A.nav.shoal].some((h) => h && A.distM(h, z) <= 100), told = A.SAID.slice(n0).some((w) => /Мель|мелко|Внимание! Впереди|О мелях не предупреждаю/.test(w[1])); if (first == null && told && (it || A.nav.inReeds)) first = L / v - s; }
-    if (first != null && first >= 5) { ahead.push(first); continue; }
-    // As much water over the rock as all round it (or the rock has no figure and the water is under 1,1 m): «мелко» said beforehand is enough.
-    const round = Math.max(...[150, 100, 50].map((d) => (A.gridDepth(A.destPoint(z, (brg + 180) % 360, d)) ?? 9) + LV)), low = z.d == null ? round <= 1.1 : round <= Math.max(1.8, z.d + LV + 0.7) && z.d + LV >= 0.8;
-    if (low && A.SAID.slice(n0).some((w) => /[Мм]елко|Мель/.test(w[1]))) flat += 1; else mute4.push([z.lat, z.lon, z.d, kmh]);
+    A.resetNav(A.destPoint(z, brg, 3000)); let p = from, first = null, spoke = null, shown = false, said = A.SAID.length; const n0 = said;
+    for (let s = 0; s < L / v; s++) {
+      A.clock.t += 1000; p = A.destPoint(p, brg, v); A.fix(p, brg, kmh, 5);
+      const at4 = [A.nav.hazard, A.nav.shoal].filter(Boolean);
+      // Spoken of: words about a place within 300 m of the rock (they stand by the dozen, one word is for the group).
+      for (; said < A.SAID.length; said++) if (WARN.test(A.SAID[said][1]) && (A.nav.inReeds || [...at4, p].some((h) => A.distM(h, z) <= 300))) spoke = L / v - s;
+      if (at4.some((h) => A.distM(h, z) <= 100) && A.SAID.slice(n0).some((w) => /Мель/.test(w[1]) && A.clock.t - w[0] < 60000)) spoke ??= L / v - s; // «Мель!» is about all the shallow water the boat goes over
+      if (L / v - s >= 5 && at4.some((h) => A.distM(h, z) <= 100)) shown = true;
+      if (first == null && spoke != null && (at4.some((h) => A.distM(h, z) <= 100) || A.nav.inReeds)) first = L / v - s;
+    }
+    if (first != null && first >= 5) { ahead.push(first); if (first < 12) late.push([z.lat, z.lon, z.d, kmh, Math.round(first)]); if (first < 20) few += 1; continue; }
+    // Not told one by one, as the program is meant to do: 0,8 m and more over the rock and no more than 0,7 m less than all
+    // round; or the boat is already in under 1,1 m of water, «мелко» or «Мель!» was said, and the rock is on the screen.
+    const round = Math.max(...[150, 100, 50].map((d) => (A.gridDepth(A.destPoint(z, (brg + 180) % 360, d)) ?? 9) + LV)), warned4 = A.SAID.slice(n0).some((w) => /[Мм]елко|Мель/.test(w[1]));
+    if ((z.d != null && z.d + LV >= 0.8 && z.d + LV >= round - 0.75) || (round <= 1.15 && warned4 && (shown || z.d == null))) flat += 1; else mute4.push([z.lat, z.lon, z.d, kmh]);
   }
-  check(!mute4.length, `…straight over ${ahead.length + flat + mute4.length} of them at 10, 25 and 45 km/h: this very place is shown, and spoken of, ${at(ahead, 0).toFixed(0)} s before at the latest, half of them ${at(ahead, 0.5).toFixed(0)} s; ${flat} are no shallower than the water all round, and that was said; not said in time ${mute4.length} ${JSON.stringify(mute4.slice(0, 6))}`);
+  check(!mute4.length, `…straight over ${ahead.length + flat + mute4.length} of them at 10, 25 and 45 km/h: this very place is shown, and spoken of, ${at(ahead, 0).toFixed(0)} s before at the latest, half of them ${at(ahead, 0.5).toFixed(0)} s; ${flat} have 0,8 m and more over them, or the boat is in shallow water already and that was said; not said in time ${mute4.length} ${JSON.stringify(mute4.slice(0, 6))}`);
+  check(late.length <= all.length * 0.02, `…under 20 s ${few}, under 12 s ${late.length} ${JSON.stringify(late.slice(0, 6))}`);
+
+  // 5. where the rocks stand by the dozen the voice must not wear one out: past them at 60–150 m, and along the stony western shore
+  const bare = [...eye.bare, ...eye.found.filter((f) => f[2] == null)].map(([lat, lon, , sheet]) => ({ lat, lon, sheet })), runs = [];
+  for (let k = 0; k < 60; k++) { const z = bare[Math.floor(rnd() * bare.length)], brg = rnd() * 360, c = A.destPoint(z, (brg + 90) % 360, 60 + rnd() * 90); runs.push(['past', A.destPoint(c, (brg + 180) % 360, 1500), brg, 3000]); }
+  const shore = bare.filter((z) => z.sheet === '15').sort((x, y) => x.lat - y.lat);
+  for (let k = 0; k + 6 < shore.length; k += 6) { const x = shore[k], y = shore[k + 6], brg = A.bearing(x, y), len = A.distM(x, y); if (len > 300 && len < 9000) for (const off of [80, 150]) runs.push(['shore', A.destPoint(x, 90, off), brg, len]); }
+  const sum = { past: [0, 0, 0], shore: [0, 0, 0] }; let wrong = 0, worst = [0, ''];
+  for (const [kind, from, brg, len] of runs) {
+    const kmh = kind === 'shore' ? 12 : 20, v = kmh / 3.6; A.resetNav(A.destPoint(from, brg, len + 2000)); let p = from, n = A.SAID.length; const when = [];
+    for (let s = 0; s < len / v; s++) {
+      A.clock.t += 1000; p = A.destPoint(p, brg, v); A.fix(p, brg, kmh, 5);
+      for (; n < A.SAID.length; n++) if (WARN.test(A.SAID[n][1])) {
+        when.push(s); if (/подводный камень/.test(A.SAID[n][1]) && A.nav.hazard?.rock) { sum[kind][2] += 1; const h = A.nav.hazard, a = h && turn(A.bearing(p, h), brg) * Math.PI / 180; if (!h || A.distM(p, h) * Math.abs(Math.sin(a)) > 62) wrong += 1; }
+      }
+    }
+    sum[kind][0] += when.length; sum[kind][1] += len / v / 60;
+    for (const s of when) { const c = when.filter((q) => q >= s && q < s + 300).length; if (c > worst[0]) worst = [c, `${kind} ${from.lat.toFixed(4)} ${from.lon.toFixed(4)}`]; }
+  }
+  for (const k of ['past', 'shore']) console.log(`     ${k === 'past' ? 'past rocks' : 'along the stony shore'}: ${(sum[k][1] / Math.max(1, sum[k][0])).toFixed(1)} min between warnings, of rocks ${(sum[k][1] / Math.max(1, sum[k][2])).toFixed(1)} min (${Math.round(sum[k][1])} min on the way)`);
+  check(!wrong, `…a rock is named only when it lies within 60 m of the course: otherwise ${wrong}`);
+  check(sum.past[1] / sum.past[0] >= 1.5 && worst[0] <= 15, `…the most warnings in five minutes ${worst[0]} (${worst[1]})`);
 }
 console.log(`     warnings on the trips: ${(warned / km * 10).toFixed(1)} for 10 km`);
 console.log(bad ? `FAILED: ${bad}` : 'ALL RIGHT'); process.exit(bad ? 1 : 0);

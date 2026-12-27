@@ -1730,7 +1730,7 @@ function shoalNew(said) {
   const s = nav.shoal, now = Date.now(), q = said.shoal;
   if (!s) return 0;
   const lim = +state.settings.shallow || 1.5, here = nav.depth ? (nav.depth.value ?? nav.depth.max) + levelNow() : null;
-  const other = q?.n && distM(q, s) > 150 && now - q.t > (s.depth < 1 ? 10000 : 30000) && (here == null || here > lim + 0.3 || s.depth < q.depth - 0.3);
+  const other = q?.n && distM(q, s) > 150 && now - q.t > (s.depth < 1 ? 10000 : 30000) && (here == null || here > lim + 0.3 || s.depth < q.depth - 0.3 || s.depth <= here - 0.7); // half a metre ahead of a boat in 1,4 m was «the same shoal» (27.12.2026)
   if (!q || now - q.seen > 15000 || other) said.shoal = { n: 0, seen: now, t: 0, lat: s.lat, lon: s.lon, depth: s.depth };
   const c = said.shoal;
   c.seen = now;

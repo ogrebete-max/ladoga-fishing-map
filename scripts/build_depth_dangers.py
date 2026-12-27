@@ -93,7 +93,7 @@ def main():
             for la, lo in (mark or {}).get("rocks") or [(lat, lon)]:
                 out.append([round(la, 6), round(lo, 6), round(float(d), 1), "c"])
             why["danger"] += 1
-        elif m is not None and m - d >= 0.7:
+        elif m is not None and m - d >= (0.4 if d <= 1 else 0.7):  # dry or awash now, half a metre in a year of high water
             out.append([round(lat, 6), round(lon, 6), round(float(d), 1), "c"]); why["smoothed"] += 1
     cells = Cells(chart_pts)
 
@@ -145,7 +145,7 @@ def main():
         kept.append(p)
         keep_cells.cells.setdefault((round(p[0] / 0.002), round(p[1] / 0.002)), []).append((p[0], p[1]))
     kept.sort(key=lambda p: (p[0], p[1]))
-    shoal = Cells([(p[0], p[1], p[2], True) for p in kept if p[2] <= 2])  # a rock of (3,8) m beside it says nothing of this one
+    shoal = Cells([(p[0], p[1], p[2], True) for p in kept if p[2] <= 1.2])  # told at any level; a rock of (3,8) m beside it says nothing of this one
     rocks = [p for p in bare if not any(True for _ in shoal.near(p[0], p[1], 40))]
     doc = {"v": 1, "about": "Мелкие места, которые модель глубин сглаживает: отметки карт ГУНиО над опасностями, сглаженные "
                             "моделью отметки и подтверждённые картой отметки любительских карт Garmin. Глубина — от нуля карт.",
