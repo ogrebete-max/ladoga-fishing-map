@@ -1590,7 +1590,7 @@ function beep(kind) {
    What it cannot say, or while its file is not here yet — the voice of the phone, never silence. The first phrase is said
    inside the tap on «Вести» — iPhone lets a page sound only after that. A phrase is not repeated within a minute. */
 const voiceState = { last: '', lastT: 0, asked: 0, by: '' };
-const VOICE_PACK = 'voice/ladoga-1.bin'; // recorded anew after a release — a new name, or people keep the old one
+const VOICE_PACK = 'voice/ladoga-2.bin'; // recorded anew after a release — a new name, or people keep the old one
 const hasOwn = () => typeof OwnVoice !== 'undefined' && state.settings.voiceBy !== 'phone';
 const hush = () => { try { speechSynthesis.cancel(); } catch { /* no speech */ } if (typeof OwnVoice !== 'undefined') OwnVoice.stop(); };
 // Some seventeen megabytes, apart from the program: an update never waits for them. From the phone at once; from the network some

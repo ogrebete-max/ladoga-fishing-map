@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np, torch
 ROOT = Path(__file__).resolve().parents[2]; os.environ.setdefault('HF_HUB_OFFLINE', '1')
-args = [a for a in sys.argv[1:] if not a.startswith('--')]; NAME = args[0]; OUT = Path(args[1]) if len(args) > 1 else ROOT / 'site/voice/ladoga-1.bin'
+args = [a for a in sys.argv[1:] if not a.startswith('--')]; NAME = args[0]; OUT = Path(args[1]) if len(args) > 1 else ROOT / 'site/voice/ladoga-2.bin'
 VER, SPEAKER = NAME.split('_', 1); SR = 48000; RATE = '48k'
 MODELS = Path.home() / '.cache/torch/hub/snakers4_silero-models_master/src/silero/model'
 P = json.loads(subprocess.run(['node', str(ROOT / 'scripts/voice/phrases.js')], capture_output=True, check=True).stdout.decode('utf-8'))

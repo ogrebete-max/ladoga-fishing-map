@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]; sys.stdout.reconfigure(encoding='utf-8')
 KEPT = '--kept' in sys.argv; args = [a for a in sys.argv[1:] if a != '--kept']
-PACK = Path(args[0]) if args else ROOT / 'site/voice/ladoga-1.bin'; OUT = Path(args[1]) if len(args) > 1 else ROOT / 'voice_sample.html'
+PACK = Path(args[0]) if args else ROOT / 'site/voice/ladoga-2.bin'; OUT = Path(args[1]) if len(args) > 1 else ROOT / 'voice_sample.html'
 T = [('Начало пути', 'Ведём к точке. 1 километр 200 метров'), ('Поворот', 'Через 60 метров налево'), ('По дороге', 'До точки 200 метров, чуть правее'), ('На месте', 'Вы на месте'),
      ('Мелко впереди', 'Внимание! Впереди мелко: полтора метра, через 150 метров. След левее, 40 метров'), ('Опасное место', 'Внимание! Впереди Банка Железница, глубина 1 метр, 400 метров'), ('Мелко под лодкой', 'Под лодкой мелко: меньше полуметра'),
      ('Человек за бортом', 'Человек за бортом! Место отмечено. Ведём назад'), ('До человека', 'До человека 60 метров, сзади, разворачивайтесь'),
