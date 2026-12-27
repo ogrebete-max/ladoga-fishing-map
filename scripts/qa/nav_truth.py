@@ -21,6 +21,7 @@ import random
 import re
 import sys
 import threading
+import zlib
 
 import numpy as np
 from playwright.sync_api import sync_playwright
@@ -33,6 +34,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--site", default=str(ROOT / "site"))  # another copy: the release people have
 ap.add_argument("--part", type=int, default=0)
 ap.add_argument("--case", type=int, default=-1)  # one of the ways of parts 2, 3, 5: several may go at the same time
+ap.add_argument("--seed", type=int, default=3)  # another row of errors of the GPS in parts 2 and 3
 ap.add_argument("--engine", default="chromium", choices=["chromium", "webkit"])
 args = ap.parse_args()
 SITE = pathlib.Path(args.site)
@@ -99,6 +101,10 @@ def phone(b, pw, when, clock=True):
     page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE) else r.abort())
     page.goto(BASE, wait_until="domcontentloaded")
     page.wait_for_function("typeof state !== 'undefined' && state.M && state.M.length > 0", timeout=60000)
+    if clock:
+        # From here on the time of the page goes only when the test winds it. An installed clock goes on by itself as well: on a
+        # busy computer 11 s passed between a fix and the look at the screen, and the boat was rightly drawn «≈» 67 m ahead.
+        page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 1)
     page.evaluate("""() => { closeAll(); window.__said = []; const s0 = say; window.say = (t, o) => { __said.push([Date.now(), t]); return s0(t, o); }; }""")
     return ctx, page
 
@@ -255,10 +261,14 @@ def model(gs, lat, lon):
     return None
 
 
+# The page's clock is wound on by the test, but the boat's icon glides to a new fix by the real one (CSS, 0,9 s): it was read half
+# way there, up to a second behind the boat. So the glide is brought to its end first; `moving` is where it was read before.
 SCREEN = """() => { const q = (s) => document.querySelector(s), c = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const moving = q('.boat') && c(q('.boat'));
+  for (const e of document.querySelectorAll('.leaflet-marker-icon')) for (const k of e.getAnimations()) k.finish();
   const a = /rotate\\((-?[\\d.]+)deg\\)/.exec(q('#ntArrow').style.transform), boat = q('.boat'), ring = q('.target-ring');
   return { dist: q('#ntDist').textContent, line: q('#ntLine2').textContent, arrow: a ? +a[1] : null, north: q('#ntArrowBox').classList.contains('north'), course: q('#nfCourse').textContent, speed: q('#nfSpeed').textContent, depth: q('#nfDepth').textContent,
-    boat: boat && c(boat), ring: ring && c(ring), banner: q('#navBanner').hidden ? '' : q('#navBanner').innerText, bearing: map.getBearing(), gliding: !!map._panAnim?._inProgress || !!map._animatingZoom, arrived: nav.arrived, on: nav.on }; }"""
+    moving, boat: boat && c(boat), ring: ring && c(ring), banner: q('#navBanner').hidden ? '' : q('#navBanner').innerText, bearing: map.getBearing(), gliding: !!map._panAnim?._inProgress || !!map._animatingZoom, arrived: nav.arrived, on: nav.on }; }"""
 KM = {"километр": 1000, "метр": 1}
 
 
@@ -272,7 +282,7 @@ def metres(t):
 
 def lead(b, pw, name, start_d, start_az, v, sensor, noise, acc, current=0.0, months="2026-07-10T09:00:00"):
     """A boat that sees nothing but the arrow. Returns what went wrong."""
-    rnd = random.Random(hash(name) % 1000 + 3)
+    rnd = random.Random(zlib.crc32(name.encode()) % 1000 + args.seed)  # not hash(): that one is new in every run, and a failure could not be had again
     ctx, page = phone(b, pw, months)
     gs, _ = grids()
     T = (60.262, 32.05)  # open water of the Волхов bay
@@ -285,7 +295,7 @@ def lead(b, pw, name, start_d, start_az, v, sensor, noise, acc, current=0.0, mon
     page.evaluate("(t) => startNav({ lat: t[0], lon: t[1], title: 'Цель' }, { ask: false })", T)
     page.clock.run_for(500)
     wrong, seen, told, made, arrived = [], 0, 0, 0.0, None
-    worst = {"dist": 0, "brg": 0, "arrow": 0, "screen": 0, "depth": 0}
+    worst = {"dist": 0, "brg": 0, "arrow": 0, "screen": 0, "gliding": 0, "depth": 0}
     last_say = page.evaluate("__said.length")
     limit = int(3 * start_d / v) + 60
     for i in range(limit):
@@ -331,7 +341,9 @@ def lead(b, pw, name, start_d, start_az, v, sensor, noise, acc, current=0.0, mon
             if math.hypot(dx, dy) > 40:
                 es = abs(turn((math.degrees(math.atan2(dx, -dy)) - s["bearing"]) % 360, brg))
                 worst["screen"] = max(worst["screen"], es)
-                if es > 6:
+                gx, gy = s["ring"][0] - s["moving"][0], s["ring"][1] - s["moving"][1]
+                worst["gliding"] = max(worst["gliding"], abs(turn((math.degrees(math.atan2(gx, -gy)) - s["bearing"]) % 360, brg)))
+                if es > 3:
                     wrong.append(("on the map", i, round(es), s["bearing"]))
         # the figure of the depth: today's water is 0,9 m lower than on the charts
         g = model(gs, *f)
@@ -367,7 +379,10 @@ def lead(b, pw, name, start_d, start_az, v, sensor, noise, acc, current=0.0, mon
     ctx.close()
 
 
-WAYS = {2: [("25 km/h, 1,3 km", 1300, 220, 7, "full", 3, 5), ("a current across, 12 km/h", 600, 20, 3.4, "full", 3, 6, .8)],
+# The Windows build of WebKit loses about 40 MB a minute in each of its processes even with an empty page (27.12.2026): on a
+# computer short of memory a long way there got slower and slower and never came to its end. So a shorter one for it.
+ACROSS = 350 if args.engine == "webkit" else 600
+WAYS = {2: [("25 km/h, 1,3 km", 1300, 220, 7, "full", 3, 5), ("a current across, 12 km/h", ACROSS, 20, 3.4, "full", 3, 6, .8)],
         3: [("no speed and no course (null)", 700, 120, 6, "null", 3, 6), ("−1 for both, as an iPhone", 700, 300, 6, "minus", 3, 6), ("a poor GPS, ±35 m", 700, 75, 6, "full", 11, 35)]}
 
 
