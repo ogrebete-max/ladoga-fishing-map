@@ -50,7 +50,7 @@ def shift(a, b):
 
 class Finger:
     def __init__(self, ph):
-        self.p, self.cdp = ph.p, ph.ctx.new_cdp_session(ph.p)
+        self.p, self.cdp = ph.p, None if PC else ph.ctx.new_cdp_session(ph.p)   # a mouse needs no CDP: WebKit has none
 
     def send(self, kind, x=0, y=0):
         if PC:
@@ -70,6 +70,8 @@ ALONE = """(k) => { const [name, turn] = k.split('+'); for (const n in layers) i
   if (turn) map.setBearing(40); }"""
 # the points come back by themselves at the end of every move: for the other layers they are put out of sight, not taken off
 HIDE = "(k) => { document.body.classList.toggle('qa-no-points', !['cluster', 'plain', 'mine'].includes(k.split('+')[0])); }"
+# render() waits for the finger to be lifted; what draws the heat by itself does not
+AGAIN = "() => { if (map.hasLayer(layers.heat)) layers.heat.setLatLngs(layers.heat._latlngs); }"
 PANE = "() => { const r = new DOMMatrix(getComputedStyle(map.getPane('mapPane')).transform); return [r.e, r.f]; }"
 CSS = "body > *:not(#map):not(:has(#map)) { visibility: hidden !important } .leaflet-control-container, #toast, #hint, .leaflet-tile-pane, .leaflet-charts-pane { visibility: hidden !important } .leaflet-tile, .qa-no-points .hit, .qa-no-points .marker-cluster { display: none !important }"
 
@@ -79,7 +81,7 @@ with sync_playwright() as pw:
     f = Finger(ph); w, h = (1200, 800) if PC else (390, 844)
     ph.p.add_style_tag(content=CSS)
     ph.p.evaluate("""() => { window.__up = (sel) => { for (let e = document.querySelector(sel); e && e !== document.body; e = e.parentElement) for (const s of e.parentElement.children) if (s !== e && !s.contains(e)) s.style.visibility = 'hidden'; }; __up('#map');
-      const t0 = Date.now() - 3600000; state.mine.push({ id: 'qa1', lat: 60.14, lon: 32.24, type: 'fish', name: 'Проба', t: Date.now() }, { id: 'qa2', lat: 60.15, lon: 32.27, type: 'fish', name: 'Ещё', t: Date.now() }); drawMine(); trk.list.unshift({ id: 'qa', name: 'Проба', state: 'done', start: t0, end: t0 + 1200000, dist: 3000, dur: 1200000, moving: 1200000, vmax: 3, color: TRACK_COLOR, segs: [Array.from({ length: 40 }, (_, i) => [60.10 + i * .0012, 32.20 + i * .002, t0 + i * 30000, 8, 2])] }); }""")
+      const t0 = Date.now() - 3600000; state.trkAll = 1; state.mine.push({ id: 'qa1', lat: 60.14, lon: 32.24, type: 'fish', name: 'Проба', t: Date.now() }, { id: 'qa2', lat: 60.15, lon: 32.27, type: 'fish', name: 'Ещё', t: Date.now() }); drawMine(); trk.list.unshift({ id: 'qa', name: 'Проба', state: 'done', start: t0, end: t0 + 1200000, dist: 3000, dur: 1200000, moving: 1200000, vmax: 3, color: TRACK_COLOR, segs: [Array.from({ length: 40 }, (_, i) => [60.10 + i * .0012, 32.20 + i * .002, t0 + i * 30000, 8, 2])] }); }""")
     # --- the two fingers and the buttons of the zoom: one stain of the heat against a dot that Leaflet itself keeps there
     if "zoom" in LAYERS:
         for turn in (0, 40):
@@ -109,7 +111,11 @@ with sync_playwright() as pw:
                 v = where(); check(v is None or far(v) < 4, f"…and after it{t}", v and f"{far(v):.0f} px")
             ph.p.evaluate("() => { map.removeLayer(__dot); layers.heat.setLatLngs(__heatWas); map.setBearing(0); }")
     for k in [x for x in LAYERS if x != "zoom"]:
-        AT = PLACES.get(k, AREA)
+        AT = PLACES.get(k, AREA); ph.p.evaluate(ALONE, k); ph.p.wait_for_timeout(700)
+        if k not in ("heat", "heat+course", "cluster", "plain"):
+            at = ph.p.evaluate("""(k) => { const b = []; const go = (l) => l.eachLayer ? l.eachLayer(go) : b.push(l.getBounds ? l.getBounds().getCenter() : l.getLatLng ? l.getLatLng() : null); if (layers[k]) go(layers[k]);
+              const p = b.filter(Boolean).sort((x, y) => map.distance(x, [60.12, 32.25]) - map.distance(y, [60.12, 32.25]))[0]; return p ? [p.lat, p.lng] : null; }""", k)
+            if at: AT = (at, AT[1])
         ph.view(AT); ph.p.evaluate("map.setBearing(0)"); ph.p.evaluate(ALONE, k); ph.p.evaluate(HIDE, k); ph.view(AT); ph.p.wait_for_timeout(900)
         s0 = shot(ph); empty = float((np.abs(s0 - np.median(s0)) > 12).mean())
         if empty < .0005:
@@ -119,10 +125,10 @@ with sync_playwright() as pw:
             x, y = w // 2, h // 2 + (160 if how == "a long way" else 0)
             f.drag(x, y, *d)
             if how == "with a fix and a redraw":
-                ph.p.evaluate("render(); true"); ph.p.evaluate(HIDE, k); ph.p.wait_for_timeout(120)
+                ph.p.evaluate("render(); true"); ph.p.evaluate(AGAIN); ph.p.evaluate(HIDE, k); ph.p.wait_for_timeout(120)
                 f.send("touchMove", x + d[0], y + d[1])
             if how == "back and forth":
-                ph.p.evaluate("render(); true"); ph.p.evaluate(HIDE, k); d = (-60, 40); f.send("touchMove", x + d[0], y + d[1])
+                ph.p.evaluate("render(); true"); ph.p.evaluate(AGAIN); ph.p.evaluate(HIDE, k); d = (-60, 40); f.send("touchMove", x + d[0], y + d[1])
             ph.p.wait_for_timeout(250); m = shot(ph)
             went = ph.p.evaluate(PANE)
             f.send("touchEnd"); ph.p.wait_for_timeout(900); z = shot(ph)
@@ -135,6 +141,15 @@ with sync_playwright() as pw:
             Image.fromarray(np.concatenate([a, m, z], axis=1).astype("uint8")).resize((w * 3 // 2, a.shape[0] // 2)).save(OUT / f"{k.replace('+', '_')}_{how.split()[0]}{'_pc' if PC else ''}.png")
             check(slid < .004, f"{k}, {how}: goes with the map", f"{slid:.2%} of the picture is elsewhere")
             check(back < .004 and (whole is None or whole < .006), f"{k}, {how}: nothing jumps when the finger is lifted", f"{back:.2%}{'' if whole is None else f', {whole:.2%} of the whole screen'}")
+        # thrown: the map still rolls, the finger is gone. It is held still in the middle of the way for the picture, no event is told
+        ph.view(AT); ph.p.wait_for_timeout(350); a = shot(ph); start = ph.p.evaluate(PANE)
+        ph.p.evaluate("map.panBy([170, 130], { animate: true, duration: .8 }); true"); ph.p.wait_for_timeout(180)
+        ph.p.evaluate("() => { L.Util.cancelAnimFrame(map._panAnim._animId); }"); ph.p.evaluate("render(); true"); ph.p.evaluate(AGAIN); ph.p.wait_for_timeout(200)
+        m = shot(ph); went = ph.p.evaluate(PANE); ph.p.evaluate("map._panAnim._animate(); true"); ph.p.wait_for_timeout(1300)
+        way = tuple(round(went[i] - start[i]) for i in (0, 1)); slid = off(a, m, way)
+        check(20 < -way[0] < 171, f"{k}, thrown: caught on the way", way) if not 20 < -way[0] < 171 else None
+        check(slid < .004, f"{k}, thrown, redrawn while it rolls: goes with the map", f"{slid:.2%} of the picture is elsewhere")
+        Image.fromarray(np.concatenate([a, m], axis=1).astype("uint8")).save(OUT / f"{k.replace('+', '_')}_thrown{'_pc' if PC else ''}.png")
         # two fingers, exactly twice as wide: the zoom is whole already, so lifting them must not move a thing
         if not PC:
             ph.view(AT); ph.p.wait_for_timeout(350)
