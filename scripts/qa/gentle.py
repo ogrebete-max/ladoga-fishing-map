@@ -21,7 +21,7 @@ def tree(p):
     except psutil.Error: return []
 def run(name, cmd):
     t0 = time.time()
-    while free() < floor + 1200:
+    while free() < floor + min(1200, cap / 2):
         if time.time() - t0 > 900: say(f"WAIT {name}: only {free():.0f} MB free for 15 min, not started"); return
         time.sleep(5)
     t0 = time.time(); peak = 0; low = free(); why = ""; seen = {}
@@ -37,7 +37,7 @@ def run(name, cmd):
         peak, low = max(peak, s), min(low, free())
         if s > cap: why = f"over {cap} MB"
         elif free() < floor: why = f"less than {floor} MB free in the computer"
-        elif time.time() - t0 > 900: why = "longer than 15 min"
+        elif time.time() - t0 > 1800: why = "longer than 30 min"
         if why: break
         time.sleep(1)
     for c in tree(p) + list(seen.values()):

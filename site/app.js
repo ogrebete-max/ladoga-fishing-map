@@ -68,6 +68,8 @@ const store = {
   },
 };
 
+// What lies on the map at the first start and after «Сбросить».
+const overlayDefaults = () => ({ reeds: true, seamarks: false, heat: false, cluster: true, radius: false, seasonZones: false, rules: false, lines: true, mine: true, tracks: false, genshtab: false, isobaths: false, charts: true, chartIso: false, shade: false, gridIso: false, community: false, myDepth: true, satDay: false, vvp: false, iceZones: false });
 const state = {
   R: [], M: [], ctx: {}, meta: {},
   pass: [],
@@ -78,7 +80,7 @@ const state = {
   mine: store.get('ladoga-mine', []),
   base: store.get('ladoga-base', 'sat'),
   wbYear: +store.get('ladoga-wb-year', 2024),
-  overlays: Object.assign({ reeds: true, seamarks: false, heat: false, cluster: true, radius: false, seasonZones: false, rules: false, lines: true, mine: true, tracks: false, genshtab: false, isobaths: false, charts: true, chartIso: false, shade: false, gridIso: false, community: false, myDepth: true, satDay: false, vvp: false, iceZones: false }, store.get('ladoga-overlays', {})),
+  overlays: Object.assign(overlayDefaults(), store.get('ladoga-overlays', {})),
   chartOpacity: store.get('ladoga-chart-opacity', 1),
   genshtabOpacity: store.get('ladoga-genshtab-opacity', 0.8),
   overlayOpacity: store.get('ladoga-overlay-opacity', 0.7),
@@ -117,6 +119,10 @@ if (!store.get('ladoga-depth-default-v2', false)) {
   store.set('ladoga-depth-default-v2', true);
   Object.assign(state.overlays, { charts: true, shade: false, gridIso: false });
 }
+// One map at a time since v53: what was chosen under the sea chart was never seen, so the chart stays, and a picture of
+// the ground is under it again.
+if (state.overlays.charts) state.overlays.shade = false;
+if (state.overlays.charts || state.overlays.shade) state.base = 'sat';
 // «Опасный лёд» shows by itself in the ice months (November – April) until the switch is touched by hand.
 const iceMonths = () => { const m = new Date().getMonth() + 1; return m >= 11 || m <= 4; };
 if (!store.get('ladoga-icez-hand', false)) state.overlays.iceZones = iceMonths();
@@ -338,6 +344,7 @@ map.on('moveend', () => {
   viewTimer = setTimeout(() => { const c = map.getCenter(); store.set('ladoga-view', { lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }); }, 1000);
 });
 
+const CLEAR_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 // Outside the downloaded area without internet the map shows a light hatch rather than a grey void.
 const NO_TILE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d7dee3"/><path d="M0 256L256 0M-64 64L64-64M192 320L320 192M0 128L128 0M128 256L256 128" stroke="#b8c3ca" stroke-width="6"/></svg>')}`;
 const ESRI_ATTR = 'Снимки: Esri, Vantor, Earthstar Geographics, сообщество GIS · Powered by Esri';
@@ -389,6 +396,7 @@ function setBase(key) {
   if (!BASES[key]) key = 'sat';
   if (baseLayer) map.removeLayer(baseLayer);
   baseLayer = BASES[key].layer || (BASES[key].layer = BASES[key].make());
+  watchTiles(baseLayer);
   baseLayer.addTo(map);
   if (baseLayer.bringToBack) baseLayer.bringToBack();
   state.base = key;
@@ -400,7 +408,7 @@ function setBase(key) {
 }
 function updateAttr() {
   const a = $('#attrLine');
-  if (a) a.textContent = `${state.base === 'sat' && SAT_DATE.text ? `${SAT_DATE.text} · ` : ''}${BASES[state.base]?.attr || ''}${state.overlays.charts ? ' · ГУНиО' : ''}${state.overlays.reeds && map.getZoom() >= 12 ? ' · протоки © участники OpenStreetMap' : ''}`;
+  if (a) a.textContent = `${state.base === 'sat' && SAT_DATE.text ? `${SAT_DATE.text} · ` : ''}${BASES[state.base]?.attr || ''}${state.overlays.charts || mapLost.on ? ' · ГУНиО' : ''}${state.overlays.reeds && map.getZoom() >= 12 ? ' · протоки © участники OpenStreetMap' : ''}`;
 }
 // The date of the satellite picture under the middle of the map (Esri tells it free): a spring picture shows the reed
 // channels poorly — then «Снимки прошлых лет» may help (research/maps_more.md). Not in navigation (no traffic spent
@@ -423,14 +431,6 @@ function satDateCheck() {
 }
 let satDateTimer;
 map.on('moveend', () => { clearTimeout(satDateTimer); satDateTimer = setTimeout(satDateCheck, 1500); });
-// A z10 tile over the Volkhov bay: the preview of each base map in the layers sheet.
-function baseThumb(key) {
-  const b = BASES[key], t = b?.thumb;
-  if (!t) return '';
-  const z = 10, x = lon2x(32.2, z), y = lat2y(60.2, z);
-  return L.Util.template(t.replace('{s}', 'a'), { z, x, y: b.tms ? 2 ** z - 1 - y : y });
-}
-
 // Chart panes sit inside the rotating pane, above the base map and below points and zones.
 map.createPane('charts', map.getPane('rotatePane'));
 map.getPane('charts').style.zIndex = 250;
@@ -448,7 +448,7 @@ map.getPane('nightshade').innerHTML = '<div class="night-shade"></div>';
 map.getPane('reeds').style.zIndex = 260;
 
 const layers = {
-  seamarks: L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 18, zIndex: 5 }),
+  seamarks: L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 18, pane: 'charts', zIndex: 50, errorTileUrl: CLEAR_TILE }), // over the sea chart: under it the buoys were never seen
   heat: L.heatLayer([], { radius: 24, blur: 20, maxZoom: 13, minOpacity: 0.3, gradient: { 0.2: '#2c7fb8', 0.45: '#41b6c4', 0.65: '#ffffb2', 0.85: '#fd8d3c', 1: '#e31a1c' } }),
   cluster: L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 44, spiderfyDistanceMultiplier: 1.4, disableClusteringAtZoom: 15, chunkedLoading: true }),
   plain: L.layerGroup(),
@@ -626,6 +626,7 @@ function passes(r) {
   const f = state.f;
   if (!f.archive && !isCurrent(r)) return false;
   if (!f.kinds.has(r.kind)) return false;
+  if (typeof simpleHides === 'function' && simpleHides(r.kind)) return false;
   if (!f.cls.has(r.cls)) return false;
   if (f.sources.size && !f.sources.has(r.src)) return false;
   if (f.core && r.zone !== 'core') return false;
@@ -717,6 +718,90 @@ function activeFilters() {
   if (f.kinds.size !== dk.size || [...f.kinds].some((k) => !dk.has(k))) chips.push(['kinds', `слоёв ${f.kinds.size} из ${Object.keys(KINDS).length}`]);
   return chips;
 }
+/* ---------- which map is on the screen ----------
+   One at a time, and the one chosen is the one seen. Until v52 the sea chart was a layer over «Основная карта», on by
+   itself since 25.09.2026 and opaque: the owner took another map five times in a row, and nothing changed on the lake
+   (the log of 31.12.2026: «карты не меняются… карта та же самая остаётся»). Now the chart is a map among the others, and
+   choosing any of them takes off whatever would lie over it. */
+const MAPS = {
+  charts: ['Карта глубин', 'морская: цифры глубин, мели, камни'],
+  sat: ['Спутник', 'снимок: берег, тростник, протоки'],
+  shade: ['Глубины цветом', 'светлое — мелко, тёмное — глубоко'],
+  osm: ['Схема', 'дороги и посёлки: доехать до спуска'],
+  ggc250: ['Подробная 1:25 000', 'как 1:50 000, вблизи подробнее'],
+  ggc500: ['Местность 1:50 000', 'отмели, болота, просеки'],
+  topomapper: ['Генштаб СССР', 'старая армейская 1:100 000'],
+  ggc2000: ['Обзорная 1:200 000', 'весь район крупными буквами'],
+  arch: ['Снимки прошлых лет', 'летние: вблизи видны протоки'],
+  topo: ['Рельеф', 'высоты и лес; грузится долго'],
+};
+const MAIN_MAPS = ['charts', 'sat', 'shade', 'osm'];
+const mapCovers = () => ['charts', 'shade', 'genshtab', 'satDay', ...Object.keys(extraOverlays)];
+const mapReady = (k) => (k === 'charts' ? !!(chartState.items.length || chartState.tiles.length) : k === 'shade' ? !!state.ctx.depth?.shade?.url : !!BASES[k]);
+const mapKeys = () => [...Object.keys(MAPS), ...Object.keys(BASES).filter((k) => !MAPS[k])].filter(mapReady);
+const mapName = (k) => MAPS[k]?.[0] || BASES[k]?.name || k;
+// The 1 m lines of the depths lie over the coloured depths by themselves, over the other maps when asked for.
+const isoWanted = (k) => k !== 'charts' && !!state.ctx.depth?.isolines && store.get('ladoga-iso-on', k === 'shade');
+const mapNow = () => (state.overlays.charts ? 'charts' : state.overlays.shade ? 'shade' : state.base);
+function setMap(k) {
+  const o = state.overlays, depth = k === 'charts' || k === 'shade';
+  if (!depth && !BASES[k]) return;
+  for (const x of mapCovers()) o[x] = false;
+  if (depth) o[k] = true;
+  mapLost.on = false; mapLost.bad = 0;
+  o.gridIso = isoWanted(k);
+  const base = depth ? 'sat' : k;
+  if (state.base !== base || !baseLayer) setBase(base);
+  applyOverlays();
+}
+// A map from somebody else's server may come slowly or not at all (OpenTopoMap draws a sheet for 10–20 s), and an empty
+// lake said nothing. Chosen by hand — it is watched until its first picture.
+let mapWatch = 0;
+function watchMap(k) {
+  const mine = ++mapWatch;
+  if (k === 'charts' || k === 'shade' || !baseLayer) return;
+  const parts = baseParts(baseLayer);
+  let seen = false;
+  const got = (e) => { if (!realTile(e)) return; seen = true; parts.forEach((l) => l.off('tileload', got)); };
+  parts.forEach((l) => l.on('tileload', got));
+  const say = (ms, text) => setTimeout(() => { if (!seen && mine === mapWatch && mapNow() === k && navigator.onLine) toast(text, 7000); }, ms);
+  say(4000, `${mapName(k)}: загружается, сервер этой карты медленный…`);
+}
+/* No signal on the water: a map of somebody else's server is an empty sheet there, and the shoals are not seen. The sea
+   chart is in the phone: it is shown until the chosen map loads again. (Until v52 the chart lay over every map, and this
+   could not happen.) */
+const mapLost = { on: false, bad: 0, badT: 0, saidT: 0, wait: 0 };
+const baseParts = (layer) => (layer.getLayers ? layer.getLayers() : [layer]).filter((l) => l._url && l._url !== LABELS_URL);
+// Leaflet calls «loaded» the picture it puts in the place of a failed one, too.
+const realTile = (e) => e.tile.getAttribute('src') !== e.target.options.errorTileUrl;
+function watchTiles(layer) {
+  for (const l of baseParts(layer)) {
+    if (l.watched) continue;
+    l.watched = true;
+    l.on('tileload', (e) => { if (!realTile(e) || !baseParts(baseLayer).includes(l)) return; clearTimeout(mapLost.wait); mapLost.bad = 0; if (mapLost.on) mapLostSet(false); });
+    // One bar of signal: nothing fails and nothing comes. Twelve seconds without a single picture are the same empty sheet.
+    l.on('loading', () => {
+      clearTimeout(mapLost.wait);
+      mapLost.wait = setTimeout(() => { if (!state.overlays.charts && baseParts(baseLayer).includes(l) && l.isLoading()) mapLostSet(true); }, 12000);
+    });
+    // A detailed sheet with the whole map under it has gaps of its own: no errors.
+    if (l.options.errorTileUrl !== CLEAR_TILE) l.on('tileerror', () => {
+      if (state.overlays.charts || !baseParts(baseLayer).includes(l)) return;
+      const now = Date.now();
+      if (!mapLost.bad || now - mapLost.badT > 60000) { mapLost.bad = 0; mapLost.badT = now; }
+      mapLost.bad += 1;
+      if (mapLost.bad >= (navigator.onLine ? 8 : 2)) mapLostSet(true);
+    });
+  }
+}
+function mapLostSet(on, quiet = false) {
+  if (mapLost.on === on) return;
+  mapLost.on = on; mapLost.bad = 0;
+  updateCharts(); updateAttr();
+  if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
+  if (on && !quiet && Date.now() - mapLost.saidT > 300000) { mapLost.saidT = Date.now(); toast(`«${mapName(mapNow())}» не загружается — пока показана карта глубин из телефона`, 7000); }
+}
+window.addEventListener('online', () => setTimeout(() => { if (mapLost.on && baseLayer) baseParts(baseLayer).forEach((l) => l.redraw()); }, 1500));
 function resetFilters() { state.f = defaultFilters(); render(); drawSeasonZones(); }
 
 /* ---------- navigation charts (ГУНиО 1:10 000–1:125 000) and depth ---------- */
@@ -731,7 +816,6 @@ function buildCharts() {
 // «charts» to z15 everywhere plus z16 inside the 1:10 000 / 1:25 000 sheets, «genshtab» to z14.
 // Their description comes inside context.json (so it is there offline and without one more request);
 // tiles/index.json is only the fallback, tried again later if the network fails.
-const CLEAR_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 async function loadChartTiles(attempt = 0) {
   try {
     const idx = state.ctx.depth?.tiles?.layers ? state.ctx.depth.tiles
@@ -763,7 +847,7 @@ async function loadChartTiles(attempt = 0) {
     const gs = idx.layers.find((l) => l.id === 'genshtab');
     if (gs) {
       layers.genshtab.clearLayers();
-      mk(gs, { zIndex: 1, opacity: state.genshtabOpacity }).addTo(layers.genshtab);
+      mk(gs, { zIndex: 5, opacity: state.genshtabOpacity }).addTo(layers.genshtab);
     }
     await Promise.race([Promise.all(Object.values(covers)), new Promise((res) => { setTimeout(res, 4000); })]); // the coverage first: no 404 for the first tiles
     chartState.tiles = tiles;
@@ -775,11 +859,11 @@ async function loadChartTiles(attempt = 0) {
   }
 }
 function updateCharts() {
-  const on = state.overlays.charts;
+  const on = state.overlays.charts || mapLost.on;
   for (const t of chartState.tiles) {
     if (on && !map.hasLayer(t.layer)) t.layer.addTo(map);
     if (!on && map.hasLayer(t.layer)) map.removeLayer(t.layer);
-    t.layer.setOpacity(state.chartOpacity);
+    t.layer.setOpacity(mapLost.on ? 1 : state.chartOpacity);
   }
 }
 
@@ -2160,6 +2244,8 @@ async function satFind(from, step) {
   if (kind !== satKind()) { satFind(satLatest(), -1); return; }
   if (found) { SAT_DAY.date = found; satDayLayer(); } else if (answered && step < 0) SAT_DAY.none = true;
   else if (answered) toast('Более свежего снимка нет', 3000);
+  // The search takes 5–20 s, and it told of itself only inside the sheet: closed, nothing was heard of it.
+  if (step < 0 && state.overlays.satDay && topLayer()?.key !== 'layers') toast(found ? `Снимок из космоса за ${fmtDate(found)} — на карте` : answered ? 'За две недели снимков озера нет: «Карты» → «На карте» — другой вид снимка' : 'Сервер снимков не отвечает — попробуйте позже', 6000);
   if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
 }
 function satShift(days) {

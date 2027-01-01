@@ -5,9 +5,10 @@
 // saved; map tiles that were viewed once are kept for later (up to TILE_MAX).
 // VERSION must be raised with every release (scripts/qa/release_version.py checks it before the deployment): without
 // that nobody gets the changed files. APP — the page of this release, written by scripts/build_index.py.
-const VERSION = 'ladoga-v52';
-const APP = '90';
+const VERSION = 'ladoga-v53';
+const APP = '91';
 const SHELL = ['./', 'index.html', 'log.js', 'look.js', 'app.js', 'wave.js', 'content.js', 'search.js', 'tracks.js', 'retrace.js', 'voice.js', 'geo.js', 'way.js', 'nogps.js', 'guard.js', 'ice.js', 'ui.js', 'simple.js', 'styles.css', 'looks.css', 'fonts/ptsanscaption-700-cyr.woff2', 'fonts/ptsanscaption-700-lat.woff2', 'fonts/ptserif-700i-cyr.woff2', 'fonts/ptserif-700i-lat.woff2', 'fonts/robotocondensed-700-cyr.woff2', 'fonts/robotocondensed-700-lat.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+  'thumbs/charts.jpg', 'thumbs/sat.jpg', 'thumbs/shade.jpg', 'thumbs/osm.jpg', 'thumbs/ggc250.jpg', 'thumbs/ggc500.jpg', 'thumbs/topomapper.jpg', 'thumbs/ggc2000.jpg', 'thumbs/topo.jpg', 'thumbs/arch.jpg',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/leaflet-heat.js',
   'data/points.json', 'data/context.json', 'data/reeds.json', 'tiles/depth_cover.json', 'tiles/charts_cover.json', 'data/depth_dangers.json'];
 const TILE_CACHE = 'ladoga-tiles-v1';

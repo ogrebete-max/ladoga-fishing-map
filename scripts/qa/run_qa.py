@@ -1011,10 +1011,10 @@ def s4_sheets(r: Run):
         shot = r.shot(page, 'layers')
         s = ms['sheet']
         inside = s['x'] >= -1 and s['y'] >= -1 and s['r'] <= ms['vw'] + 1 and s['b'] <= ms['vh'] + 1
-        r.check('Лист «Слои и фильтр» открыт и целиком на экране', ms['open'] and ms['title'] == 'Слои и фильтр' and inside, f"лист {fmt_box(s)}; подвал {fmt_box(ms['foot']) if ms['foot'] else 'нет'}", shot=shot)
+        r.check('Лист «Карты» открыт и целиком на экране', ms['open'] and ms['title'] == 'Карты' and inside, f"лист {fmt_box(s)}; подвал {fmt_box(ms['foot']) if ms['foot'] else 'нет'}", shot=shot)
         check_targets(r, page, 'Слои', ['#modal'], sev='мелочь')
-        bt = page.evaluate('''() => [...document.querySelectorAll('#modalBody .base-tile')].map((b) => ({ t: b.textContent.trim(), sh: b.scrollHeight, ch: b.clientHeight,
-            thumb: getComputedStyle(b).backgroundImage !== 'none' }))''')
+        bt = page.evaluate('''() => [...document.querySelectorAll('#modalBody .map-tile')].map((b) => ({ t: b.textContent.trim(), sh: b.scrollHeight, ch: b.clientHeight,
+            thumb: getComputedStyle(b.querySelector('.mt-pic')).backgroundImage !== 'none' }))''')
         over = [b for b in bt if b['sh'] > b['ch'] + 1]
         if over:
             r.warn('Слои: подписи подложек не влезают в плитку', '; '.join(f"«{b['t']}» {b['sh']} px текста в плитке {b['ch']} px" for b in over), shot=shot)
@@ -1028,34 +1028,34 @@ def s4_sheets(r: Run):
         r.wait(500)
         txt = page.evaluate('document.getElementById("modalBody").innerText')
         shf = r.shot(page, 'filter')
-        r.check('Вкладка «Фильтр»', 'Рыба' in txt and 'Месяц отчёта' in txt and 'Что показывать' in txt, 'есть Рыба, Месяц отчёта, Что показывать' if 'Рыба' in txt else txt[:120], shot=shf)
+        r.check('Вкладка «Рыба и точки»', 'Рыба' in txt and 'В каком месяце ловили' in txt and 'Что показывать' in txt, 'есть Рыба, месяц, Что показывать' if 'Рыба' in txt else txt[:120], shot=shf)
         check_targets(r, page, 'Фильтр', ['#modal'], sev='мелочь')
         ov = page.evaluate('(s) => __qa.hOverflow(s)', '#modalBody')
         if ov and (ov['out'] or ov['root']['sw'] > ov['root']['cw'] + 1):
             r.check('Фильтр: ничего не вылезает вбок', False, '; '.join(f"{o['n']} ({o['left']}…{o['right']})" for o in ov['out'][:4]) + f" · тело {ov['root']['sw']}/{ov['root']['cw']}", data=ov)
         r.tap(page, '#modalBody [data-sheet-tab="layers"]')
         r.wait(400)
-        for key, label in [('depth', 'Глубины'), ('chart', 'Карта ГУНиО'), ('now', 'Рыбалка сейчас'), ('clean', 'Чистая карта')]:
+        # A map is chosen and it is the one on the screen: nothing lies over it (by the picture — maps_menu.py).
+        for key, label in [('sat', 'Спутник'), ('osm', 'Схема'), ('shade', 'Глубины цветом'), ('charts', 'Карта глубин')]:
             n0 = len(r.log)
             if page.evaluate('document.getElementById("modal").hidden'):
                 r.tap(page, '#btnLayers')
                 page.wait_for_selector('#modal:not([hidden])', timeout=5000)
                 r.wait(300)
-            r.tap(page, f'#modalBody [data-preset="{key}"]')
+            r.tap(page, f'#modalBody .map-tile[data-base="{key}"]')
             r.wait(700)
-            st = page.evaluate('''() => ({ o: Object.fromEntries(Object.entries(state.overlays).filter(([k, v]) => v === true)), z: map.getZoom(), toast: document.getElementById('toast').classList.contains('show') ? document.getElementById('toastText').textContent : '',
-                filters: activeFilters().map((x) => x[1]), stillOpen: !document.getElementById('modal').hidden })''')
-            r.tap(page, '#modalFoot [data-act="close-top"]')
-            r.wait(2200)
-            chips = page.evaluate('''() => [...document.querySelectorAll('#statusChips .schip')].map((c) => c.innerText.replace(/\\s+/g, ' ').trim())''')
-            shp = r.shot(page, f'preset-{key}')
-            check_chips(r, page, f'Пресет «{label}»', shot=shp)
+            st = page.evaluate('''() => ({ now: mapNow(), over: mapCovers().filter((k) => state.overlays[k]), toast: document.getElementById('toast').classList.contains('show') ? document.getElementById('toastText').textContent : '',
+                charts: chartState.tiles.some((t) => map.hasLayer(t.layer)), stillOpen: !document.getElementById('modal').hidden })''')
+            if st['stillOpen']:
+                r.tap(page, '#modalFoot [data-act="close-top"]')
+            r.wait(1800)
+            shp = r.shot(page, f'map-{key}')
+            check_chips(r, page, f'Карта «{label}»', shot=shp)
             errs = r.errors(page, n0)
-            exp = {'depth': ('shade', 'gridIso'), 'chart': ('charts',), 'now': ('seasonZones',), 'clean': ('cluster',)}[key]
-            ok = all(st['o'].get(x) for x in exp) and not errs
-            r.check(f'Пресет «{label}»', ok, f"слои {sorted(st['o'])}, масштаб {st['z']}, фильтр {st['filters']}, тост «{st['toast'][:80]}», чипы {chips}" + (f"; ошибки: {errs[:2]}" if errs else ''), shot=shp)
+            ok = st['now'] == key and st['over'] == ([key] if key in ('shade', 'charts') else []) and st['charts'] == (key == 'charts') and label in st['toast'] and not errs
+            r.check(f'Карта «{label}»', ok, f"{st}" + (f"; ошибки: {errs[:2]}" if errs else ''), shot=shp)
     except (PWError, PWTimeout) as e:
-        r.check('Лист «Слои и фильтр»', False, f'сбой: {str(e)[:300]}', shot=r.shot(page, 'layers-error'))
+        r.check('Лист «Карты»', False, f'сбой: {str(e)[:300]}', shot=r.shot(page, 'layers-error'))
     # --- search ---
     try:
         if page.evaluate('() => ui.stack.length'):
@@ -1774,7 +1774,7 @@ def s10_desktop(r: Run):
     page.keyboard.press('Escape')
     r.wait(700)
     cl = page.evaluate('document.getElementById("modal").hidden')
-    r.check('M открывает слои, Esc закрывает', op.endswith('true') and op.startswith('Слои') and cl, f"{op}, закрыт {cl}")
+    r.check('M открывает карты, Esc закрывает', op.endswith('true') and op.startswith('Карты') and cl, f"{op}, закрыт {cl}")
     # + − (and they must not steal from the search field)
     z0 = page.evaluate('map.getZoom()')
     page.keyboard.press('Equal')

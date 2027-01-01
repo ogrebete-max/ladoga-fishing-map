@@ -646,6 +646,11 @@ function startNav(target, { quiet = false, mob = null, ask = true } = {}) {
   }
   nav.said.led = true;
   navSave();
+  // On the way over the water by a map without depths: one tap to the chart (until v52 it lay over every map).
+  if (!mob && !DEMO.on && !isIceMonth(new Date().getMonth() + 1)) setTimeout(() => {
+    const o = state.overlays;
+    if (nav.on && !o.charts && !o.shade && !o.gridIso && !mapLost.on) toast(`«${mapName(mapNow())}»: мелей и глубин на этой карте нет`, { ms: 9000, action: 'Карта глубин', onAction: () => setMap('charts') });
+  }, 4000);
   logEvent('nav_start', { d: geo.me ? Math.round(distM(geo.me, nav.target)) : null, rec: !!trk.cur });
 }
 // What is needed to go on after the phone has closed the app (an iPhone does it by itself in the background): the
@@ -1540,7 +1545,8 @@ function openDepthInfo() {
   });
 }
 function onSettingChange(key) {
-  if (key === 'view' && typeof applyView === 'function') { applyView(); if (typeof logEvent === 'function') logEvent('view', { v: state.settings.view }); }
+  if (key === 'view' && typeof applyView === 'function') changeView();
+  if (key === 'simpleCatch') render();
   if (key === 'voice') { updateVoiceBtn(); if (state.settings.voice) loadVoice({ net: true }); else hush(); }
   if (key === 'voiceBy') { hush(); refreshPage('me'); }
   if (key === 'voiceBy' || key === 'voiceRate') voiceTest();

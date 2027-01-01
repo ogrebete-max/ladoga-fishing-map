@@ -195,10 +195,10 @@ def part2(b, pw, day="2027-07-10"):
         page.evaluate("openLayersSheet()")
         settle(page)
         t = page.locator("#modal").evaluate("(e) => e.textContent")
-        check(not [w for w in OLD if w in t] and page.locator("#modalTitle").inner_text() == "Слои", "layers: «Слои», no old names", [w for w in OLD if w in t])
+        check(not [w for w in OLD if w in t] and page.locator("#modalTitle").inner_text() == "Карты", "maps: «Карты», no old names", [w for w in OLD if w in t])
         page.locator('[data-sheet-tab="filter"]').click()
         settle(page)
-        check(page.locator("#modalTitle").inner_text() == "Фильтр", "its other tab: «Фильтр»", page.locator("#modalTitle").inner_text())
+        check(page.locator("#modalTitle").inner_text() == "Рыба и точки", "its last tab: «Рыба и точки»", page.locator("#modalTitle").inner_text())
         ctx.close()
 
 

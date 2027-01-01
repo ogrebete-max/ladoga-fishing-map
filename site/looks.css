@@ -62,7 +62,7 @@ html[data-look="lociya"] :is(.nt-dist, .nb-field b, .wx-big b, .saver b) { font-
 :where(html[data-look="lociya"]) .modal.sos .modal-sheet::before { display: none; }
 :where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nav-top { padding-bottom: 11px; background: var(--bg); }
 :where(html[data-look="lociya"]) body[data-mode="nav"][data-layout="compact"] .nav-bottom { padding-top: 13px; background: var(--bg); }
-html[data-look="lociya"] :is(.fab, .searchbox, .mu-zoom, .schip, .pill, .btn, .go-btn, .tile-btn, .nbtn, .chip, .seg, .nb-field, .nav-banner, .nav-bar .ind, .recenter, .tag-grid button, .nt-voice, .zoom-auto, .anchors > *, .toast, .base-tile) { border-radius: 5px !important; }
+html[data-look="lociya"] :is(.fab, .searchbox, .mu-zoom, .schip, .pill, .btn, .go-btn, .tile-btn, .nbtn, .chip, .seg, .nb-field, .nav-banner, .nav-bar .ind, .recenter, .tag-grid button, .nt-voice, .zoom-auto, .anchors > *, .toast, .map-tile, .view-switch, .view-row) { border-radius: 5px !important; }
 html[data-look="lociya"] :is(.fab.sos, .fab.locate) { border-radius: 50% !important; }
 html[data-look="lociya"] :is(.fab, .searchbox, .mu-zoom, .schip:not(.warn):not(.danger), .pill:not(.rec):not(.paused)) { border: 1.5px solid var(--fab-line); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 html[data-look="lociya"] .fab.sos { border: 2px solid #fff; box-shadow: 0 0 0 1.5px #8b1a1a, 0 1px 4px rgba(0, 0, 0, .4); }

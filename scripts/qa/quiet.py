@@ -14,6 +14,8 @@ SILENT = """(() => {
   try { if (window.SpeechSynthesis) SpeechSynthesis.prototype.speak = function () {}; } catch (e) {}
   // No audio device is opened at all: a mute browser still wakes the speakers, and they click or beep (24.12.2026).
   try { const quiet = () => Promise.resolve(); for (const n of ['AudioContext', 'webkitAudioContext']) if (window[n]) { window[n].prototype.resume = quiet; const Real = window[n]; window[n] = class extends Real { constructor(o) { super(o); super.suspend?.(); } }; } } catch (e) {}
+  // The question of the first start (the simple view or the full one) has its own check, maps_menu.py; here it would lie over the map.
+  try { if (!localStorage.getItem('ladoga-view-asked')) localStorage.setItem('ladoga-view-asked', 'true'); } catch (e) {}
   for (const name of ['AudioScheduledSourceNode', 'OscillatorNode', 'AudioBufferSourceNode']) {
     try { if (window[name]) window[name].prototype.start = function () {}; } catch (e) {}
   }

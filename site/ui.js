@@ -249,7 +249,7 @@ function onNavItem(page) {
   }
   showPage(page);
 }
-function pageHtml(layer) { return PAGES[layer.page].html(layer.sub); }
+function pageHtml(layer) { return (layer.page === 'me' ? viewSwitchHtml() : '') + PAGES[layer.page].html(layer.sub); }
 function renderPage(layer, force = false) {
   const key = `${layer.id}:${layer.sub}`;
   if (!force && shown.page === key) return;
@@ -402,7 +402,8 @@ function renderModalBody(layer, keepScroll = false) {
   const top = b.scrollTop;
   $('#modalTitle').textContent = typeof layer.title === 'function' ? layer.title(layer) : layer.title;
   b.innerHTML = layer.body(layer);
-  if (keepScroll) b.scrollTop = top;
+  if (layer.key === 'layers' && shown.modal === layer.id) $('#modalFoot').innerHTML = layer.foot(layer); // each page of the sheet has its own button
+  b.scrollTop = keepScroll ? top : 0; // another page of the sheet opens from its top
 }
 
 /* ---------- modes: year by months, full screen ---------- */
@@ -491,6 +492,7 @@ function renderChips() {
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
 function onFilterChange() {
+  refreshCounts();
   const n = activeFilters().length;
   const b = $('#filterCount');
   if (b) { b.hidden = !n; b.textContent = n; }
@@ -516,6 +518,7 @@ function updateHint() {
   const key = n ? `n${ui.notices.length}:${n.text}` : 'hint';
   if (el.dataset.key !== key) {
     el.dataset.key = key;
+    el.classList.toggle('ask', n?.cls === 'ask'); // a question: its two buttons side by side under the words
     if (n) el.innerHTML = `<p>${esc(n.text)}</p><span class="btns" style="margin:0">${n.actions.map(([t, , primary], i) => `<button type="button" class="btn small ${primary ? '' : 'ghost'}" data-notice="${i}">${esc(t)}</button>`).join('')}</span>`;
     else el.innerHTML = `<p><b>Нажмите на точку</b> — подробности и «Вести». ${ic('my-location')} — где я, ${ic('home')} — ваш район.</p><button type="button" class="btn small" data-notice="hint">Понятно</button>`;
   }
@@ -551,6 +554,13 @@ for (const id of ['pageBody', 'cardBody', 'modalBody', 'modalFoot', 'navBanner']
   el.addEventListener('click', onContentClick);
   el.addEventListener('change', onContentChange);
   el.addEventListener('input', onContentInput);
+}
+// Unfolded by a finger at the foot of the screen, a list opened below its edge, and it looked as if nothing had happened.
+for (const id of ['pageBody', 'cardBody', 'modalBody']) {
+  document.getElementById(id).addEventListener('click', (e) => {
+    const s = e.target.closest('summary'), d = s?.parentElement;
+    if (d?.tagName === 'DETAILS' && !d.open) setTimeout(() => { if (d.open && d.isConnected) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
+  });
 }
 $('#pageTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sub]');
@@ -828,6 +838,7 @@ async function boot() {
   updateLocateBtn(); updateTrackUi(); updateCompassBtn(); onFilterChange();
   geoAutoStart();
   guardResume();
+  offerView();
   lookNews();
   syncChrome();
   refreshLayersSheet(); refreshPage(); // opened while the data was still loading

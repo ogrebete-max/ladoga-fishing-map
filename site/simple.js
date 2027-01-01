@@ -1,30 +1,18 @@
-/* «Простой вид» — a trial (26.09.2026). The owner: «человек приехал на рыбалку… не хочет тыкать по всем кнопкам, а
+/* «Простой вид» (26.09.2026, offered to everyone at the start since 01.01.2027). The owner: «человек приехал на рыбалку… не хочет тыкать по всем кнопкам, а
    просто приехать, поставить машину, спустить лодку, выбрать маршрут; может быть, посмотреть погоду и запреты».
    On the map: one line of the day (can one go out, the bans; on the ice — how dangerous), the car, and one big button
    for the next step of the day: «Куда плыть?» («Куда идти?» on the ice), then «Назад по треку» / «К машине по треку»
-   once away from where the track began. The layers sheet has three pictures of the map and five switches; «Сегодня»,
-   «Правила» and the settings show what matters first and fold the rest. Nothing is taken out of the app — all of it is
-   one tap deeper; SOS, «Человек за бортом», «Назад по треку», «К машине», «Сторож места», «Опасный лёд» are never put
-   away. Since 24.12.2026 anyone can turn it on in «Моё» → «Настройки» → «Вид приложения» or by the link ?view=simple
-   (?view=full turns it off); «Все функции» stays the default. research/simple_mode.md */
+   once away from where the track began. «Карты» has four maps and five switches, the points of others' catches are off
+   until asked for, «Клёв» is put away; «Сегодня», «Правила» and the settings show what matters first. SOS, «Человек за
+   бортом», «Назад по треку», «К машине», «Сторож места», «Опасный лёд» are never put away, and the navigator is the
+   same in both. The owner, 01.01.2027: «нужен простой режим, где лишнее всё выключено… у пользователя должен быть
+   выбор». The choice: a card at the first start, the switch on top of «Моё», the links ?view=simple and ?view=full.
+   research/simple_mode.md */
 
 const isSimple = () => state.settings.view === 'simple';
 const viewTrial = () => store.get('ladoga-view-trial', false);
 const iceNow = () => isIceMonth(new Date().getMonth() + 1);
 const whereWord = () => (iceNow() ? 'Куда идти?' : 'Куда плыть?');
-
-// The link turns the trial on or off; the parameter is taken out of the address so a shared link does not carry it.
-(function viewFromLink() {
-  const q = new URLSearchParams(location.search).get('view');
-  if (q !== 'simple' && q !== 'full') return;
-  store.set('ladoga-view-trial', true);
-  state.settings.view = q;
-  saveSettings();
-  const u = new URL(location.href);
-  u.searchParams.delete('view');
-  history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-  if (typeof logEvent === 'function') logEvent('view', { v: q, from: 'link' });
-})();
 
 function applyView() {
   document.body.dataset.view = isSimple() ? 'simple' : 'full';
@@ -33,6 +21,19 @@ function applyView() {
   const top = topLayer();
   if (top?.kind === 'page') renderPage(top, true);
   else if (top?.kind === 'modal' && top.key === 'layers') renderModalBody(top, true);
+}
+
+function changeView() {
+  const v = state.settings.view;
+  store.set('ladoga-view-asked', true);
+  if (v !== document.body.dataset.view) {
+    swapView(v);
+    setBase(state.base); applyOverlays(); drawSeasonZones(); drawRules(); render();
+    toast(v === 'simple' ? 'Простой вид: только главное. Вернуть всё — «Моё», сверху' : 'Полный вид: все карты, слои и справочники', 5000);
+  }
+  applyView();
+  syncChrome();
+  logEvent('view', { v });
 }
 
 /* ---------- the day in one line ---------- */
@@ -202,39 +203,71 @@ $('#btnGo')?.addEventListener('click', () => {
 });
 setInterval(() => { if (!document.hidden) updateGoBtn(); }, 2000);
 
-/* ---------- the layers sheet: three pictures and five switches ---------- */
-function simpleMapKind() {
-  const o = state.overlays;
-  if (state.base === 'osm') return 'scheme';
-  if (state.base === 'sat' && o.shade && !o.charts) return 'shade';
-  if (state.base === 'sat' && o.charts) return 'charts';
-  return '';
-}
+/* ---------- the sheet of maps: the four main ones and a few switches ---------- */
 function simpleLayersHtml() {
-  const o = state.overlays, k = simpleMapKind();
-  const tiles = [['charts', 'Спутник и карта глубин', 'цифры глубин, мели и камни с морских карт — видны при приближении'],
-    ['shade', 'Глубины цветом', 'светлое — мелко, тёмное — глубоко'],
-    ['scheme', 'Схема', 'дороги и посёлки: доехать до спуска']];
-  const more = Object.keys(o).length;
+  const o = state.overlays, now = mapNow();
+  const keys = mapKeys().filter((k) => MAIN_MAPS.includes(k) || k === now);
+  const row = (k, name, sub = '') => `<label class="check switch"><span><b>${name}</b>${sub ? `<br><span class="small muted">${sub}</span>` : ''}</span><input type="checkbox" data-overlay="${k}" ${o[k] ? 'checked' : ''}></label>`;
   return `
-    <div class="simple-maps">${tiles.map(([v, t, s]) => `<button type="button" class="list-row ${k === v ? 'on' : ''}" data-act="simple-map" data-val="${v}" aria-pressed="${k === v}">${ic(k === v ? 'check-circle' : 'map')}<span class="lr-main"><span class="lr-title">${t}</span><span class="lr-sub">${s}</span></span></button>`).join('')}</div>
+    <div class="map-tiles">${keys.map(mapTile).join('')}</div>
     <h3>На карте</h3>
-    <label class="check switch"><span><b>Протоки и тростник</b><br><span class="small muted">протоки синим — сверяйтесь со снимком</span></span><input type="checkbox" data-overlay="reeds" ${o.reeds ? 'checked' : ''}></label>
-    <label class="check switch"><span>Мои точки (${state.mine.length})</span><input type="checkbox" data-overlay="mine" ${o.mine ? 'checked' : ''}></label>
-    <label class="check switch"><span>Запретные районы</span><input type="checkbox" data-overlay="rules" ${o.rules ? 'checked' : ''}></label>
-    ${(state.ctx.ice_zones || []).length ? `<label class="check switch"><span><b>Опасный лёд</b><br><span class="small muted">где проваливались и отрывало льдины</span></span><input type="checkbox" data-overlay="iceZones" ${o.iceZones ? 'checked' : ''}></label>` : ''}
-    <button type="button" class="btn small ghost" data-act="layers-all" style="margin-top:10px">${ic('layers')}Все слои и фильтр (${more})</button>`;
+    ${now !== 'charts' && state.ctx.depth?.isolines ? row('gridIso', 'Линии глубин поверх карты', 'видны при приближении') : ''}
+    <label class="check switch"><span><b>Где ловили рыбу</b><br><span class="small muted">отчёты рыбаков — кружки с числами</span></span><input type="checkbox" data-setting="simpleCatch" ${state.settings.simpleCatch ? 'checked' : ''}></label>
+    ${(state.ctx.ice_zones || []).length ? row('iceZones', 'Опасный лёд', 'где проваливались и отрывало льдины') : ''}
+    ${row('rules', 'Запретные районы')}
+    ${row('reeds', 'Протоки и тростник')}
+    ${row('mine', `Мои точки (${state.mine.length})`)}
+    <div class="view-row">${ic('layers')}<span>Нужно больше: старые карты, фильтр по рыбе, снимки из космоса?</span><button type="button" class="btn small ghost" data-act="view-set" data-val="full">Полный вид</button></div>`;
 }
-function setSimpleMap(v) {
+
+/* ---------- the two views ---------- */
+// In the simple view: the launches, the shoals, the fresh accidents on the ice, one's own marks. Where others caught — one switch away.
+const SIMPLE_KINDS = new Set(['launch', 'hazard', 'ice_incident']);
+const simpleHides = (kind) => isSimple() && !SIMPLE_KINDS.has(kind) && !(state.settings.simpleCatch && CATCH_KINDS.has(kind));
+// The layers of the full view are put aside and come back with it: what was turned on there has no switch here, and it
+// would lie on the map for ever.
+function swapView(v) {
   const o = state.overlays;
-  if (v === 'scheme') { setBase('osm'); o.charts = false; o.shade = false; o.gridIso = false; }
-  else {
-    if (state.base !== 'sat') setBase('sat');
-    if (v === 'shade') { o.charts = false; o.shade = true; o.gridIso = !!state.ctx.depth?.isolines; }
-    else { o.charts = true; o.shade = false; o.gridIso = false; }
+  if (v === 'simple') {
+    store.set('ladoga-full-view', { o: { ...o } });
+    const now = mapNow(), keep = { iceZones: o.iceZones, rules: o.rules, reeds: o.reeds, mine: o.mine };
+    for (const k of mapCovers()) o[k] = false;
+    Object.assign(o, overlayDefaults(), keep);
+    swapView.f = state.f; state.f = defaultFilters(); // a filter has no buttons here
+    if (now !== 'charts') { o.charts = false; if (now === 'shade') o.shade = true; o.gridIso = isoWanted(now); }
+  } else {
+    const was = store.get('ladoga-full-view', null), now = mapNow(), base = state.base;
+    if (swapView.f) { state.f = swapView.f; swapView.f = null; }
+    if (was?.o) {
+      Object.assign(o, was.o);
+      // The map chosen last stays, whichever view it was chosen in.
+      for (const k of mapCovers()) o[k] = false;
+      if (now === 'charts' || now === 'shade') o[now] = true;
+      o.gridIso = isoWanted(now);
+      state.base = base;
+    }
   }
-  applyOverlays();
-  refreshLayersSheet();
+  store.set('ladoga-overlays', o);
+}
+const VIEWS = [['simple', 'Простой'], ['full', 'Полный']];
+// On top of «Моё», whatever page of it is open: it stood deep in the settings, and the owner himself could not find it.
+function viewSwitchHtml() {
+  const v = isSimple() ? 'simple' : 'full';
+  return `<div class="view-switch"><b>Вид программы</b><div class="seg">${VIEWS.map(([k, t]) => `<button type="button" data-set="view" data-val="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${t}</button>`).join('')}</div>
+    <p class="small muted">${v === 'simple' ? 'Только главное: карта глубин, спуски, «' + whereWord() + '», погода, запреты, обратный путь.' : 'Всё сразу: все карты и слои, отчёты рыбаков, клёв, справочники.'}</p></div>`;
+}
+// Asked once, at a quiet moment over the bare map; no answer — asked at the next start, three times at most.
+function offerView() {
+  const n = store.get('ladoga-view-asked', 0);
+  if (state.settings.view || n === true || n >= 3) return;
+  const quiet = () => !nav.on && !trk.cur && !guard.on && !DEMO.on && !ui.stack.length && !ui.notices.length;
+  setTimeout(() => {
+    if (!quiet()) return; // next time
+    store.set('ladoga-view-asked', n + 1);
+    const pick = (v) => { store.set('ladoga-view-asked', true); setSetting('view', v); };
+    showNotice({ cls: 'ask', text: 'Какой вид вам удобнее? Простой — только главное. Полный — все карты и слои. Поменять можно всегда: «Моё», сверху.',
+      actions: [['Простой', () => pick('simple'), true], ['Полный', () => pick('full')]] });
+  }, 2500);
 }
 
 /* ---------- actions ---------- */
@@ -246,10 +279,22 @@ function simpleAction(act, el) {
     case 'where-point-nav': { const m = state.M[+d.idx]; if (m) startNav({ lat: m.lat, lon: m.lon, title: pointTitle(m) }); return true; }
     case 'where-place-show': showPlace(+d.zone, { replace: true }); return true; // in the place of the sheet: closing it takes a moment and took the card too
     case 'day-weather': showPage('today'); setTimeout(() => document.getElementById('wx')?.scrollIntoView({ block: 'start' }), 80); return true;
-    case 'simple-map': setSimpleMap(d.val); return true;
-    case 'layers-all': { const t = topLayer(); if (t?.key === 'layers') { t.all = true; shown.modal = null; renderModal(t); } return true; }
     default: return false;
   }
 }
+
+// The link turns the trial on or off; the parameter is taken out of the address so a shared link does not carry it.
+(function viewFromLink() {
+  const q = new URLSearchParams(location.search).get('view');
+  if (q !== 'simple' && q !== 'full') return;
+  store.set('ladoga-view-trial', true);
+  if ((state.settings.view || 'full') !== q) swapView(q);
+  state.settings.view = q;
+  saveSettings();
+  const u = new URL(location.href);
+  u.searchParams.delete('view');
+  history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  if (typeof logEvent === 'function') logEvent('view', { v: q, from: 'link' });
+})();
 
 applyView();
