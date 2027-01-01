@@ -5,7 +5,7 @@ The owner (26.09.2026): what does a person who has just arrived need — «пр�
 лодку, выбрать маршрут; может быть, погода и запреты» — and nothing else in front of him. A tester's run: each
 task is done the shortest way the screen offers, the taps are counted, the scrolling in screens, the choices on
 the way (buttons and rows in view), and the task must really be done at the end (the navigator leads to the chosen
-place, the way back has started…). The start map is measured by research/raw/ux_fisher/ux_measure.js (the same
+place, the way back has started…). The start map is measured by MEASURE below (the same
 figures as in research/ux_fisher_review.md).
 
 Tasks: T1 «Можно ли сегодня выходить?» (open water: the verdict for the boat; ice: the dangers) · T2 the bans of
@@ -35,7 +35,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "research" / "raw" / "simple_mode"
 SHOTS = OUT / "shots"
 SHOTS.mkdir(parents=True, exist_ok=True)
-MEASURE = ROOT / "research" / "raw" / "ux_fisher" / "ux_measure.js"
+# What the eye meets on the start map: buttons, marks, words (it lived in research/raw, outside of git, and was lost).
+MEASURE = """window.__uxMeasure = () => {
+  const on = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width < 4 || r.height < 4 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight || s.visibility === 'hidden' || +s.opacity === 0) return false;
+    const t = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+    return !!t && (e.contains(t) || t.contains(e)); };
+  const own = (e) => !e.closest('.leaflet-pane');
+  const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let w = 0;
+  for (let n = words.nextNode(); n; n = words.nextNode()) if (n.data.trim() && n.parentElement && own(n.parentElement) && !n.parentElement.closest('script,style') && on(n.parentElement)) w += n.data.trim().split(/\\s+/).length;
+  return { controls_view: [...document.querySelectorAll('button, a, input, select, [role=button]')].filter((e) => own(e) && on(e)).length,
+    markers_view: [...document.querySelectorAll('.leaflet-marker-icon')].filter(on).length, words_view: w };
+};"""
 SLIP = (60.1255, 32.3120)  # the launch at Новая Ладога (the Волхов mouth)
 MPD = 111195.0
 # Open water: today, when today is open water — the forecast is fetched live and is only for the days ahead, so a
@@ -107,7 +118,7 @@ def run(pw, view, season):
     dev.pop("default_browser_type", None)
     ctx = b.new_context(**dev, locale="ru-RU", service_workers="block")
     ctx.add_init_script("Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })")
-    ctx.add_init_script(MEASURE.read_text(encoding="utf-8"))
+    ctx.add_init_script(MEASURE)
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)[:200]))
@@ -119,7 +130,7 @@ def run(pw, view, season):
     fix(page, *SLIP)
     page.evaluate(f"map.setView([{SLIP[0]}, {SLIP[1]}], 12, {{ animate: false }}); true")
     page.clock.run_for(1500)
-    m = page.evaluate("cfg => window.__uxMeasure(cfg)", {"jargon": []})
+    m = page.evaluate("window.__uxMeasure()")
     results.append({"view": view, "season": season, "task": "map", "name": "Карта на старте", "ok": True,
                     "controls_view": m["controls_view"], "markers_view": m["markers_view"], "words_view": m["words_view"],
                     "chips": page.evaluate("[...document.querySelectorAll('#statusChips [data-chip]')].map((c) => c.textContent.trim())"),

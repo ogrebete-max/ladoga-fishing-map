@@ -223,7 +223,10 @@ function simpleLayersHtml() {
 /* ---------- the two views ---------- */
 // In the simple view: the launches, the shoals, the fresh accidents on the ice, one's own marks. Where others caught — one switch away.
 const SIMPLE_KINDS = new Set(['launch', 'hazard', 'ice_incident']);
-const simpleHides = (kind) => isSimple() && !SIMPLE_KINDS.has(kind) && !(state.settings.simpleCatch && CATCH_KINDS.has(kind));
+// Asked for by its own button («Окунь на карте», «Отчёты за январь на карте», a fish in the search) they are shown here
+// too: the map said «На карте: Окунь» and had not one catch on it (01.01.2027). The chip with ✕ puts them away again.
+const catchAsked = () => !!(state.settings.simpleCatch || state.f.fish.size || state.f.months.size || state.season);
+const simpleHides = (kind) => isSimple() && !SIMPLE_KINDS.has(kind) && !(CATCH_KINDS.has(kind) && catchAsked());
 // The layers of the full view are put aside and come back with it: what was turned on there has no switch here, and it
 // would lie on the map for ever.
 function swapView(v) {

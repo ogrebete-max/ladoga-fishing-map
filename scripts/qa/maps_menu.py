@@ -209,6 +209,17 @@ def simple(pw, url):
     check("fishing" in ph.p.evaluate("[...new Set(state.R.filter((r, i) => state.pass[i]).map((r) => r.kind))]"), "«Где ловили рыбу» shows the catches")
     ph.p.locator('[data-setting="simpleCatch"]').uncheck(force=True); ph.p.wait_for_timeout(300)
     ph.tap('[data-act="close-top"]')
+    # a button that promises catches on the map shows them here too, and the chip with ✕ puts them away again
+    catches = "state.R.filter((r, i) => state.pass[i] && CATCH_KINDS.has(r.kind)).length"
+    check(ph.p.evaluate(catches) == 0, "no catches on the bare map", ph.p.evaluate(catches))
+    for how, call in (("a fish", "showFishOnMap('Окунь')"), ("the month", "enterSeasonMode(false)")):
+        ph.p.evaluate(f"{call}; true"); ph.p.wait_for_timeout(900)
+        n = ph.p.evaluate(catches); check(n > 0, f"{how} asked for: its catches are on the map", n)
+        ph.p.screenshot(path=str(OUT / f"simple_{'fish' if how == 'a fish' else 'month'}.png"))
+        if how == "a fish": ph.tap('[data-chip="filter-clear"]')
+        else: ph.p.evaluate("closeAll(); true")
+        ph.p.wait_for_timeout(700); n = ph.p.evaluate(catches); check(n == 0, f"{how}: put away again", n)
+    ph.settle()
     # the whole of «Моё» has the switch on top; there and back
     ph.tap('.nav-bar [data-page="me"]'); ph.p.screenshot(path=str(OUT / "simple_me.png"))
     ph.tap('.view-switch [data-val="full"]'); check("Полный вид" in ph.said(), "the switch on top of «Моё»", ph.said())
@@ -234,7 +245,7 @@ def forms(pw, url):
         pics = {"charts": ph.lake(f"{name}_charts")}
         for k in ("sat", "shade", "osm", "topomapper"):
             ph.choose(k); ph.settle(); pics[k] = ph.lake(f"{name}_{k}")
-        apart(pics, name)
+        apart(pics, name, .1)   # a low screen is half light water on two of the maps
         ph.b.close()
 
 

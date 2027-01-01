@@ -180,7 +180,7 @@ class Runner:
         if d < 40 and not said:
             kept = p.evaluate(PRINT) != saved
             return f"SILENT {where}{' (it is on already)' if c['on'] else ''}{' — though something was saved' if kept else ''}"
-        if name not in MAY and p.evaluate(SHOWS) != shows: return f"WRONG {where}: the map quietly shows something else now {shows} → {p.evaluate(SHOWS)}"
+        if name not in MAY and "на карте" not in c["text"].lower() and p.evaluate(SHOWS) != shows: return f"WRONG {where}: the map quietly shows something else now {shows} → {p.evaluate(SHOWS)}"
         if small: return f"SMALL {where}: {c['w']}×{c['h']}"
         if c["cut"]: return f"CUT {where}"
         return ""
