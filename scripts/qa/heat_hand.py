@@ -76,7 +76,7 @@ def page_of(pw, wide):
     p.evaluate("""() => { closeAll?.(); state.overlays.heat = true; applyOverlays(); render(); map.setView([60.35, 32.45], %s, { animate: false }); }""" % (9 if wide else 8.4))
     # nothing red or violet but the stain and the mark, and no round marks with numbers over the stain: they do not grow
     # with the map, and what they cover of it changed its middle by 17 points
-    p.add_style_tag(content="" if os.environ.get("HEAT_SHOW") else "#statusChips, #toast, .sos-btn, #btnSos, [data-act=sos], .leaflet-control-container { visibility: hidden !important } .leaflet-marker-icon:not(.heat-mark), .leaflet-marker-shadow { visibility: hidden !important } .leaflet-tile-pane, .leaflet-overlay-pane svg, .leaflet-overlay-pane > canvas:not(.leaflet-heatmap-layer) { opacity: .0 !important } #map { background: #dfe9ee !important }")
+    p.add_style_tag(content="i {}" if os.environ.get("HEAT_SHOW") else "#statusChips, #toast, .sos-btn, #btnSos, [data-act=sos], .leaflet-control-container { visibility: hidden !important } .leaflet-marker-icon:not(.heat-mark), .leaflet-marker-shadow { visibility: hidden !important } .leaflet-tile-pane, .leaflet-overlay-pane svg, .leaflet-overlay-pane > canvas:not(.leaflet-heatmap-layer) { opacity: .0 !important } #map { background: #dfe9ee !important }")
     p.wait_for_timeout(1500)
     im = Image.open(io.BytesIO(p.screenshot())); red, _ = find(im, 1)
     if not red: im.save(OUT / "nothing.png"); sys.exit("no red stain on the screen")
@@ -119,13 +119,13 @@ def judge(name, film, size):
         if w > 1000: im = im.resize((im.width // 2, im.height // 2), Image.BILINEAR)   # half the size is enough, and quick
         s = im.width / w
         red, mark = find(im, s, rest or (0, 0))
-        if rest is None and red and mark: rest = (red[0] - mark[0], red[1] - mark[1])   # as they lay before the hand came
+        cut = red and (red[2] < 3 or red[3] < 3 or red[4] > w - 3 or red[5] > h - 3)      # by the edge: it has another middle
+        if rest is None and red and mark and not cut: rest = (red[0] - mark[0], red[1] - mark[1])   # as they lay before the hand came
         if not mark or not (60 < mark[0] < w - 60 and 100 < mark[1] < h - 130): continue
         seen += 1
         if not red: lost += 1; d = None
         else:
-            # cut by the edge, a stain has another middle
-            if red[2] < 3 or red[3] < 3 or red[4] > w - 3 or red[5] > h - 3: continue
+            if cut or rest is None: continue
             d = math.hypot(red[0] - mark[0] - rest[0], red[1] - mark[1] - rest[1]); off.append(d)
         v = 1e9 if d is None else d
         line.append("-" if d is None else str(round(d)))
