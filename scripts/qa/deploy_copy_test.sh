@@ -25,6 +25,7 @@ BASE="$T/www" SRC="$T/www/src" REPO="file://$T/repo" BRANCH=main; mkdir -p "$BAS
 release() { rsync -a --delete "${link[@]}" --chmod=D755,F644 "$SRC/site/" "$BASE/releases/$1/"; ln -sfn "$BASE/live/live.json" "$BASE/releases/$1/data/live.json"; ln -sfn "$BASE/live/reports.json" "$BASE/releases/$1/data/reports.json"; ln -sfn "releases/$1" "$BASE/current.new"; mv -T "$BASE/current.new" "$BASE/current"; }
 # the server of 01.01.2027: its own copy beside the release
 git clone --quiet --depth 1 --filter=blob:none --sparse --branch main "$REPO" "$SRC"; git -C "$SRC" sparse-checkout set site scripts/live scripts/logs; link=(); release r1
+echo a stranger > "$SRC/scripts/logs/r.py.before"   # put there by the work on another program: neither a reason to stop nor ours to remove
 before="$(du -sk "$BASE" | cut -f1)"; sum() { (cd "$BASE/releases/$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum); }
 s1="$(sum r1)"; ino="$(stat -c '%i %Y' "$SRC/scripts/logs/r.py" "$SRC/scripts/live/l.py" "$SRC/scripts/logs")"
 sleep 1; echo two > repo/site/index.html; head -c 20000 /dev/urandom > repo/site/tiles/3.bin; echo new > repo/site/new.txt; git -C repo rm -q site/old.txt; git -C repo add -A; git -C repo commit -qm 2
@@ -34,6 +35,7 @@ check "the copy and the release are the commit to the byte" 'same r2'
 check "the older release has not changed" '[[ "$(sum r1)" == "$s1" ]]'
 check "scripts: the same files, not touched" '[[ "$(stat -c "%i %Y" "$SRC/scripts/logs/r.py" "$SRC/scripts/live/l.py" "$SRC/scripts/logs")" == "$ino" ]]'
 check "the live data is still a link outside, and a file in the copy" '[[ -L "$BASE/releases/r2/data/live.json" && ! -L "$SRC/site/data/live.json" && "$(cat "$BASE/live/live.json")" == "{\"l\":1}" ]]'
+check "a stranger's file beside the scripts is left alone" '[[ "$(cat "$SRC/scripts/logs/r.py.before")" == "a stranger" ]]'
 check "what is not for the server is not there" '[[ ! -e "$SRC/research" && ! -e "$BASE/git.new" && ! -e "$BASE/site.was" && ! -e "$BASE/site.linked" ]]'
 blobs="$(git -C "$SRC" cat-file --batch-all-objects --batch-check='%(objecttype)' | grep -c blob || true)"; check "only the changed files were fetched: $blobs of 46" '(( blobs <= 8 ))'
 after="$(du -sk "$BASE" | cut -f1)"; check "no second copy: $before KB before, $after KB after with one release more" '(( after < before * 7 / 10 ))'

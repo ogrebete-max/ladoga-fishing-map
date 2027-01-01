@@ -70,7 +70,10 @@ git -C "$SRC" sparse-checkout set site scripts/live scripts/logs
 "${low[@]}" git -C "$SRC" reset --quiet --mixed
 "${low[@]}" git -C "$SRC" reset --quiet --hard
 git -C "$SRC" clean -fdxq -- site
-[[ -z "$(git -C "$SRC" status --porcelain -- site scripts/live scripts/logs | grep -v __pycache__ || true)" ]] || { echo "the working copy differs from the commit: not publishing"; exit 1; }
+# In site/ nothing but the commit; in the scripts every file of the commit as it is there. A stranger's file beside them
+# (a copy of the log receiver put aside in the work on «СПб Топливо») stopped the release of 01.01.2027: it is left alone.
+differs="$(git -C "$SRC" status --porcelain -- site; git -C "$SRC" status --porcelain --untracked-files=no -- scripts/live scripts/logs)"
+[[ -z "$differs" ]] || { echo "the working copy differs from the commit: not publishing"; echo "$differs" | head; exit 1; }
 echo "server has $(git -C "$SRC" rev-parse --short HEAD)"
 link=(--link-dest="$SRC/site")
 [[ -e "$BASE/current" ]] && link+=(--link-dest="$(readlink -f "$BASE/current")")
