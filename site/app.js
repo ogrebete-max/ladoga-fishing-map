@@ -468,15 +468,54 @@ const layers = {
   me: L.layerGroup(),
   select: L.layerGroup(),
 };
-// The heat is drawn in the pixels of the screen, but its canvas lies in the pane that turns with the map: the stains were
-// off by kilometres on a turned one (found 25.12.2026). The canvas is turned back, corner to corner with the screen.
-layers.heat._reset = function () {
-  L.HeatLayer.prototype._reset.call(this);
-  const turn = this._map._bearing || 0;
-  this._canvas.style.transformOrigin = '0 0';
-  if (turn) this._canvas.style.transform += ` rotate(${-turn}rad)`;
-};
-map.on('rotate', () => { if (map.hasLayer(layers.heat)) layers.heat._reset(); });
+// The heat lies on the ground, not on the screen: the picture is pinned by the place of its corner, by the zoom and by the
+// turn it was drawn at, and goes with the map between two drawings. As leaflet-heat does it, it was drawn in the pixels of
+// the screen: two fingers took the stains 110 px aside, «+» 430 px, a redraw in the middle of a drag moved them by the way
+// of the finger — and all came back at the end (the owner, 01.01.2027; qa/drag_seen.py). Drawn with a margin round the
+// screen, so that they do not end at the edge while the map is dragged.
+Object.assign(layers.heat, {
+  PAD: 200,
+  _place(zoom, center) {
+    const m = this._map, a = this._at;
+    if (!m || !a) return;
+    const p = center ? m._latLngToNewLayerPoint(a.corner, zoom, center) : m.latLngToLayerPoint(a.corner);
+    Object.assign(this._canvas.style, { transformOrigin: '0 0', pointerEvents: 'none', transform: `translate3d(${p.x}px,${p.y}px,0) scale(${m.getZoomScale(zoom ?? m.getZoom(), a.zoom)}) rotate(${-a.turn}rad)` });
+  },
+  _reset() {
+    if (this._frame) L.Util.cancelAnimFrame(this._frame);
+    this._redraw();
+  },
+  _animateZoom(e) { this._place(e.zoom, e.center); },
+  _redraw() {
+    this._frame = null;
+    const m = this._map;
+    if (!m) return;
+    const pad = this.PAD, size = m.getSize(), w = size.x + 2 * pad, h = size.y + 2 * pad, heat = this._heat, zoom = m.getZoom();
+    if (heat._width !== w) this._canvas.width = heat._width = w;
+    if (heat._height !== h) this._canvas.height = heat._height = h;
+    this._at = { corner: m.containerPointToLatLng([-pad, -pad]), zoom, turn: m._bearing || 0, t: Date.now() };
+    this._place();
+    // Near points are put together in cells of the ground, the same wherever the screen stands.
+    const r = heat._r, cell = r / 2, f = 1 / 2 ** Math.max(0, Math.min(this.options.maxZoom - zoom, 12)), cells = new Map();
+    for (const ll of this._latlngs) {
+      const c = m.latLngToContainerPoint(ll), x = c.x + pad, y = c.y + pad;
+      if (x < -r || y < -r || x > w + r || y > h + r) continue;
+      const g = m.project(ll, zoom), key = `${Math.floor(g.x / cell)}/${Math.floor(g.y / cell)}`, k = (ll[2] ?? 1) * f, was = cells.get(key);
+      if (was) { was[0] = (was[0] * was[2] + x * k) / (was[2] + k); was[1] = (was[1] * was[2] + y * k) / (was[2] + k); was[2] += k; } else cells.set(key, [x, y, k]);
+    }
+    heat.data([...cells.values()].map(([x, y, k]) => [Math.round(x), Math.round(y), Math.min(k, 1)])).draw(this.options.minOpacity);
+  },
+  // Under way: a pinch and a flight change the zoom with every frame; a long drag comes to the end of the margin.
+  _onWay() {
+    const m = this._map, a = this._at;
+    if (!m || !a || m._animatingZoom) return;
+    this._place();
+    if (m.getZoom() !== a.zoom) return; // drawn anew when the fingers are lifted
+    const c = m.latLngToContainerPoint(a.corner);
+    if ((m._bearing || 0) !== a.turn ? Date.now() - a.t > 250 : Math.max(Math.abs(c.x + this.PAD), Math.abs(c.y + this.PAD)) > this.PAD - 30) this.redraw();
+  },
+});
+map.on('zoom move rotate', () => { if (map.hasLayer(layers.heat)) layers.heat._onWay(); });
 layers.trackCur.addTo(map); layers.nav.addTo(map); layers.navHazards.addTo(map); layers.me.addTo(map); layers.select.addTo(map);
 
 // In navigation the points, zones and heat are put away (unless «Показать точки рядом»); charts, lanes and marks stay.
