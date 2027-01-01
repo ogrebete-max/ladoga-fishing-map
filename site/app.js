@@ -490,29 +490,36 @@ Object.assign(layers.heat, {
     this._frame = null;
     const m = this._map;
     if (!m) return;
-    const pad = this.PAD, size = m.getSize(), w = size.x + 2 * pad, h = size.y + 2 * pad, heat = this._heat, zoom = m.getZoom();
+    // Between two fingers the picture keeps the scale it was drawn at (_keep): drawn for every new one, the stains changed
+    // their form and blinked on the way. q — the points of the picture in one point of the screen.
+    const pad = this.PAD, size = m.getSize(), w = size.x + 2 * pad, h = size.y + 2 * pad, heat = this._heat, zoom = this._keep && this._at ? this._at.zoom : m.getZoom();
+    const q = m.getZoomScale(zoom, m.getZoom()), left = (size.x - w / q) / 2, top = (size.y - h / q) / 2;
+    this._keep = false;
     if (heat._width !== w) this._canvas.width = heat._width = w;
     if (heat._height !== h) this._canvas.height = heat._height = h;
-    this._at = { corner: m.containerPointToLatLng([-pad, -pad]), zoom, turn: m._bearing || 0, t: Date.now() };
+    this._at = { corner: m.containerPointToLatLng([left, top]), zoom, turn: m._bearing || 0, t: Date.now() };
     this._place();
     // Near points are put together in cells of the ground, the same wherever the screen stands.
     const r = heat._r, cell = r / 2, f = 1 / 2 ** Math.max(0, Math.min(this.options.maxZoom - zoom, 12)), cells = new Map();
     for (const ll of this._latlngs) {
-      const c = m.latLngToContainerPoint(ll), x = c.x + pad, y = c.y + pad;
+      const c = m.latLngToContainerPoint(ll), x = (c.x - left) * q, y = (c.y - top) * q;
       if (x < -r || y < -r || x > w + r || y > h + r) continue;
       const g = m.project(ll, zoom), key = `${Math.floor(g.x / cell)}/${Math.floor(g.y / cell)}`, k = (ll[2] ?? 1) * f, was = cells.get(key);
       if (was) { was[0] = (was[0] * was[2] + x * k) / (was[2] + k); was[1] = (was[1] * was[2] + y * k) / (was[2] + k); was[2] += k; } else cells.set(key, [x, y, k]);
     }
     heat.data([...cells.values()].map(([x, y, k]) => [Math.round(x), Math.round(y), Math.min(k, 1)])).draw(this.options.minOpacity);
   },
-  // Under way: a pinch and a flight change the zoom with every frame; a long drag comes to the end of the margin.
+  // Under way a pinch and a flight change the zoom with every frame: the same picture is stretched. Drawn anew when the
+  // screen comes to the end of its margin — with two fingers too: the owner leads the map by them for seconds (01.01.2027).
   _onWay() {
     const m = this._map, a = this._at;
     if (!m || !a || m._animatingZoom) return;
     this._place();
-    if (m.getZoom() !== a.zoom) return; // drawn anew when the fingers are lifted
-    const c = m.latLngToContainerPoint(a.corner);
-    if ((m._bearing || 0) !== a.turn ? Date.now() - a.t > 250 : Math.max(Math.abs(c.x + this.PAD), Math.abs(c.y + this.PAD)) > this.PAD - 30) this.redraw();
+    const c = m.latLngToContainerPoint(a.corner), s = m.getSize(), k = m.getZoomScale(m.getZoom(), a.zoom), old = Date.now() - a.t, pad = 2 * this.PAD;
+    const open = Math.max(c.x, c.y, s.x - c.x - (s.x + pad) * k, s.y - c.y - (s.y + pad) * k) > -30;
+    if (!((m._bearing || 0) !== a.turn ? old > 250 : open && (k === 1 || old > 150))) return;
+    this._keep = k !== 1 && k > 0.9 && k < 2; // made much smaller, a picture of that scale would not cover the screen
+    this.redraw();
   },
 });
 map.on('zoom move rotate', () => { if (map.hasLayer(layers.heat)) layers.heat._onWay(); });
