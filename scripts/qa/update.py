@@ -199,9 +199,11 @@ def late_signal(pw, n, old, waits):
         ok = ready(page)
         got = whole(page) if ok else page.errs[:3]
         check(ok and got[0] == got[1], f"v{old}, {wait} s: opens whole, the old one or the new one", got)
-        # On a slow computer the release is put into the phone longer than that: it comes by itself or by «Обновить».
+        # On a slow computer the release is put into the phone longer than that: it comes by itself, by «Обновить» — or with
+        # the next opening. (01.01.2027: now and then Chromium leaves the new worker, all of it saved, waiting beside the old
+        # one, which holds no request any more; the page goes on whole on the old release, the next opening is the new one.)
         t0 = time.time()
-        while ok and got != [NOW, NOW] and time.time() - t0 < 45:
+        while ok and got != [NOW, NOW] and time.time() - t0 < 30:
             page.wait_for_timeout(500)
             try:
                 page.evaluate("[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Обновить' && b.getClientRects().length)?.click()")
@@ -209,7 +211,15 @@ def late_signal(pw, n, old, waits):
                 got = whole(page)
             except Exception:  # the page is being read again just now
                 pass
-        check(ok and got == [NOW, NOW], f"v{old}, {wait} s: v{NOW} and all of it", [got, round(time.time() - t0, 1)])
+        how = "while it is open"
+        if ok and got != [NOW, NOW]:
+            check(got == [old, old], f"v{old}, {wait} s: waiting, the old one is whole", got)
+            page.close()
+            time.sleep(1)
+            page = page_on(s, ctx)
+            ok, how = ready(page), "with the next opening"
+            got = whole(page) if ok else page.errs[:3]
+        check(ok and got == [NOW, NOW], f"v{old}, {wait} s: v{NOW} and all of it, {how}", [got, round(time.time() - t0, 1)])
         if ok:
             check(page.evaluate("() => { closeAll(); openSos(); return document.querySelectorAll('#modal a[href^=\"tel:\"]').length; }") > 3, "SOS has its telephones")
         b.close()
