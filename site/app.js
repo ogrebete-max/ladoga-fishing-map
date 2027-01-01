@@ -760,12 +760,8 @@ let mapWatch = 0;
 function watchMap(k) {
   const mine = ++mapWatch;
   if (k === 'charts' || k === 'shade' || !baseLayer) return;
-  const parts = baseParts(baseLayer);
-  let seen = false;
-  const got = (e) => { if (!realTile(e)) return; seen = true; parts.forEach((l) => l.off('tileload', got)); };
-  parts.forEach((l) => l.on('tileload', got));
-  const say = (ms, text) => setTimeout(() => { if (!seen && mine === mapWatch && mapNow() === k && navigator.onLine) toast(text, 7000); }, ms);
-  say(4000, `${mapName(k)}: загружается, сервер этой карты медленный…`);
+  // The satellite lies under the chart already and loads nothing anew: asked is what is drawn, not what came.
+  setTimeout(() => { if (mine === mapWatch && mapNow() === k && navigator.onLine && (mapShare() ?? 1) < 0.3) toast(`${mapName(k)}: загружается, сервер этой карты медленный…`, 7000); }, 4000);
 }
 /* No signal on the water: a map of somebody else's server is an empty sheet there, and the shoals are not seen. The sea
    chart is in the phone: it is shown until the chosen map loads again. (Until v52 the chart lay over every map, and this

@@ -20,8 +20,8 @@ import served
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
-part = sys.argv[1]
-OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "maps_menu"); OUT.mkdir(parents=True, exist_ok=True)
+part = sys.argv[1] if __name__ == "__main__" else "nav"   # nav_seen.py takes the phone and the eye from here
+OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "maps_menu")
 SEEN = 0.20      # a map that changed less than a fifth of the picture is the same map for the eye
 NEAR, FAR = ([60.112, 32.262], 13), ([60.16, 32.25], 10)   # the shore in the middle: open water is light blue on every paper map
 bad = []
@@ -263,7 +263,9 @@ def offline(pw, url):
     ph.b.close()
 
 
-with sync_playwright() as pw:
-    {"full": full, "owner": owner, "simple": simple, "offline": offline}[part](pw, serve())
-print("BAD:" if bad else "ALL RIGHT", len(bad) or "", flush=True)
-sys.exit(1 if bad else 0)
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        {"full": full, "owner": owner, "simple": simple, "offline": offline}[part](pw, serve())
+    print("BAD:" if bad else "ALL RIGHT", len(bad) or "", flush=True)
+    sys.exit(1 if bad else 0)

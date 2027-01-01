@@ -5,8 +5,8 @@
 #   scripts/deploy_vps.sh [IP]        (default 195.133.61.136)
 #
 # Nothing heavy travels from this PC: the server keeps a shallow, sparse clone of the repository with only
-# site/ in /var/www/ladoga/src and pulls the pushed commit from GitHub. The new release is built next to the
-# current one with rsync --link-dest (unchanged files are hard links), then `current` is switched in one step,
+# site/ in /var/www/ladoga/src and takes the changed files of the pushed commit from GitHub. The new release is built
+# next to the current one with rsync --link-dest (hard links, no second copy), then `current` is switched in one step,
 # so a visitor never sees a half-built site. The last three releases stay for a rollback:
 #   ssh root@IP 'ls -1dt /var/www/ladoga/releases/*'  and  ln -sfn releases/<one> /var/www/ladoga/current
 # Caddy serves /var/www/ladoga/current under /ladoga/ (server/Caddyfile in the spb-fuel-intelligence repo).
@@ -46,19 +46,35 @@ install -d -m 755 "$BASE" "$BASE/releases"
 # only when its own code or unit has changed, not on every release of the map.
 receiver() { { cat "$SRC/scripts/logs/ladoga_logs.py" "$SRC/scripts/logs/ladoga-logs.service" 2>/dev/null || true; } | sha256sum; }
 receiver_before="$(receiver)"
-if [[ ! -d "$SRC/.git" ]]; then
-  git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$SRC"
-else
-  git -C "$SRC" fetch --quiet --depth 1 origin "$BRANCH"
-  git -C "$SRC" reset --quiet --hard FETCH_HEAD
+# >>> the working copy (scripts/qa/deploy_copy_test.sh runs these very lines on a small model)
+# The disk is small and shared (9.8 GB for all the programs; the owner, 01.01.2027). The clone keeps neither the history
+# nor a second copy of the maps (they took 390 + 410 MB): every release takes a fresh .git without file contents, git
+# finds the unchanged files in src/site by their sums and asks GitHub for the changed ones only, and src/site shares
+# its files with the releases (hard links; git and rsync replace a file, they never write into it).
+# src/scripts is not moved: the log receiver of «Голосовой блокнот» and «СПб Топливо» and the collectors run from there.
+low=(nice -n 19); command -v ionice >/dev/null && low+=(ionice -c 3)
+rm -rf "$BASE/git.new"
+git clone --quiet --depth 1 --filter=blob:none --no-checkout --branch "$BRANCH" "$REPO" "$BASE/git.new"
+install -d -m 755 "$SRC"
+if [[ -e "$BASE/current/index.html" && -e "$SRC/site/index.html" && ! "$SRC/site/index.html" -ef "$BASE/current/index.html" ]]; then
+  rm -rf "$BASE/site.linked"
+  "${low[@]}" rsync -a --link-dest="$(readlink -f "$BASE/current")" "$SRC/site/" "$BASE/site.linked/"
+  mv "$SRC/site" "$BASE/site.was"; mv "$BASE/site.linked" "$SRC/site"; rm -rf "$BASE/site.was"
 fi
+rm -rf "$SRC/.git"
+mv "$BASE/git.new/.git" "$SRC/.git"; rm -rf "$BASE/git.new"
 # site/ is the site; scripts/live/ the collectors of data/live.json (hourly: lake level, water temperature, МЧС) and
 # data/reports.json (daily timer: forum and Telegram reports, incidents, official news); scripts/logs/ the receiver
 # of the phones' work log.
 git -C "$SRC" sparse-checkout set site scripts/live scripts/logs
+"${low[@]}" git -C "$SRC" reset --quiet --mixed
+"${low[@]}" git -C "$SRC" reset --quiet --hard
+git -C "$SRC" clean -fdxq -- site
+[[ -z "$(git -C "$SRC" status --porcelain -- site scripts/live scripts/logs | grep -v __pycache__ || true)" ]] || { echo "the working copy differs from the commit: not publishing"; exit 1; }
 echo "server has $(git -C "$SRC" rev-parse --short HEAD)"
-link=()
-[[ -e "$BASE/current" ]] && link=(--link-dest="$(readlink -f "$BASE/current")")
+link=(--link-dest="$SRC/site")
+[[ -e "$BASE/current" ]] && link+=(--link-dest="$(readlink -f "$BASE/current")")
+# <<< the working copy
 rsync -a --delete "${link[@]}" --exclude index.template.html --exclude styles.old.css --chmod=D755,F644 "$SRC/site/" "$BASE/releases/$STAMP/"
 # The live data lives outside the releases (the collector rewrites it every hour): each release points at it.
 install -d -m 755 "$BASE/live"
@@ -122,7 +138,7 @@ if [[ -f "$SRC/scripts/logs/ladoga-logs.service" ]]; then
     echo "log receiver: unchanged, not restarted"
   fi
 fi
-echo "now serving $(readlink "$BASE/current"): $(find "$BASE/current/" -type f | wc -l) files, $(du -sh "$BASE/current/" | cut -f1)"
+echo "now serving $(readlink "$BASE/current"): $(find "$BASE/current/" -type f | wc -l) files, $(du -sh "$BASE/current/" | cut -f1); the whole of $BASE: $(du -sh "$BASE" | cut -f1)"
 REMOTE
 
 code="$(curl -s -o /dev/null -w '%{http_code}' "https://$IP/ladoga/" || true)"

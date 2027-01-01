@@ -118,6 +118,7 @@ class Runner:
     def still(self):
         """the picture once it stands still"""
         a = self.p.screenshot(animations="disabled")
+        self.first = a                                    # a short message may be gone by the time all stands still
         for _ in range(4):
             self.wait(250); b = self.p.screenshot(animations="disabled")
             if a == b: break
@@ -166,7 +167,8 @@ class Runner:
         try: after = self.still()
         except PWError: self.wait(1500); after = self.still()
         if len(self.errors) > e0: return f"WRONG {where}: error {self.errors[-1]}"
-        d = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > 20 else 0).histogram()[255]
+        dots = lambda im: ImageChops.difference(before, im).convert("L").point(lambda v: 255 if v > 20 else 0).histogram()[255]  # noqa: E731
+        d = max(dots(after), dots(Image.open(io.BytesIO(self.first)).convert("RGB")))
         said = p.evaluate("window.__asked ? __asked.slice(%d) : []" % a0) + self.files[f0:]
         if d < 40 and not said:
             kept = p.evaluate(PRINT) != saved
