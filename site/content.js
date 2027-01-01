@@ -1870,8 +1870,9 @@ function handleAction(act, el) {
       if (far) mapLostSet(true, true);
       toast(far ? `«${mapName(d.base)}» без интернета не загрузится — ${standInWord()}` : `На экране: ${mapName(d.base)}${d.base === 'arch' && map.getZoom() < 13 ? '. Приблизьте: издали снимки одинаковые' : ''}`, far ? 6000 : 3500);
       watchMap(d.base);
-      // On a phone the sheet hides the map: chosen — seen. Beside a wide map it stays.
-      if (isCompact()) closeTop(); else refreshLayersSheet();
+      // Chosen — seen, on every screen: the sheet lies over the map on a computer as well (and over all of it on a phone
+      // on its side, where the map seemed not to change).
+      closeTop();
       break;
     }
     case 'view-set': setSetting('view', d.val); break;

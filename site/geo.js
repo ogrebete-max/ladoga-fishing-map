@@ -1264,6 +1264,10 @@ function updateNavArrow() {
   box.classList.toggle('north', !hd && !turned);
   arrow.style.transform = `rotate(${Math.round(hd ? angleDiff(hd.h, brg) : turned ? angleDiff(up, brg) : brg)}deg)`;
 }
+function cutOff(el) {
+  const r = document.createRange(); r.selectNodeContents(el);
+  return r.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.05;
+}
 function updateNavFields(force = false) {
   if (!nav.on) return;
   const now = Date.now();
@@ -1325,8 +1329,9 @@ function updateNavFields(force = false) {
   const depUnit = $('#nfDepth')?.nextElementSibling;
   const du = !dep ? 'нет карты' : `м ${levelByHand() ? '· вручную' : 'сейчас'}`;
   if (depUnit && depUnit.textContent !== du) depUnit.textContent = du;
-  // A narrow phone: the short word instead of one cut off («м сей…», «ЮЮЗ · G…»).
-  for (const [el, brief] of [[$('#nfCourseSrc'), hd && rumb(hd.h)], [depUnit, dep && 'м']]) if (brief && el && el.scrollWidth > el.clientWidth + 1) el.textContent = brief;
+  // A narrow phone: the short word instead of one cut off («м сей…», «ЮЮЗ · G…»). Measured to parts of a dot: scrollWidth
+  // is a whole number, and half a dot too many already takes three letters away.
+  for (const [el, brief] of [[$('#nfCourseSrc'), hd && rumb(hd.h)], [depUnit, dep && 'м']]) if (brief && el && cutOff(el)) el.textContent = brief;
   $('#nfDepthBox').classList.toggle('shallow', !!dep && !onFootNow() && (dep.value ?? dep.max) + lv <= (+state.settings.shallow || 1.5));
   updateNavArrow();
   navBanner();

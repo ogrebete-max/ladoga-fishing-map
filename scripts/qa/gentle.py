@@ -32,8 +32,9 @@ def run(name, cmd):
         for c in tree(p):
             try:
                 s += c.memory_info().private / 2**20
-                # not «very low»: beside a busy disk it gets two reads a second, and a check stood for minutes at its imports
-                if c.pid not in seen: c.ionice(psutil.IOPRIO_LOW); seen[c.pid] = c
+                # The disk at the ordinary priority: lowered, a check stood for minutes at its imports whenever Windows was
+                # busy with the disk itself. It reads little; the processor stays at the lowest (set at the start).
+                seen.setdefault(c.pid, c)
             except psutil.Error: pass
         peak, low = max(peak, s), min(low, free())
         if s > cap: why = f"over {cap} MB"

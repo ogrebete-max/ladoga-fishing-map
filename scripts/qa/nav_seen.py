@@ -100,7 +100,7 @@ with sync_playwright() as pw:
         ph.sheet()
         if not ph.p.locator(f'.map-tile[data-base="{k}"]').is_visible(): ph.tap(".more-maps > summary")
         ph.tap(f'.map-tile[data-base="{k}"]')
-        if FORM == "pc" and ph.title(): ph.p.keyboard.press("Escape")
+        check(not ph.title(), f"{k}: the sheet steps aside, the water is seen")
         boat.run(5); ph.settle(8); boat.run(1)
         see = ph.p.evaluate(SEE); ph.p.screenshot(path=str(OUT / f"{TAG}_{k}.png"))
         for what, place, name in (("boat", boat.at, "the boat"), ("ring", goal, "the point")):
@@ -115,6 +115,9 @@ with sync_playwright() as pw:
         x2, y2 = see["ring"]; mx, my = x + (x2 - x) * .25, y + (y2 - y) * .25
         n = shown(ph, ".nav-line,.nav-case", (max(0, int(min(x, mx) - 15)), max(0, int(min(y, my) - 15)), int(max(x, mx) + 15), int(max(y, my) + 15))); check(n > 60, f"{k}: the line to the point is seen", f"{n} dots")
         check(ph.p.evaluate("nav.on && nav.target.title === 'Банка'"), f"{k}: the navigator goes on")
+        cut = ph.p.evaluate("""() => [...document.querySelectorAll('#navTop *, #navBottom *, #navTop, #navBottom')].filter((e) => e.childNodes.length === 1 && e.firstChild.nodeType === 3 && e.offsetWidth && getComputedStyle(e).textOverflow === 'ellipsis')
+          .filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width > e.getBoundingClientRect().width + .05; }).map((e) => e.id + ':' + e.textContent)""")
+        check(not cut, f"{k}: no word of the navigator is cut off", cut)
         check("загружается" not in ph.said() or len(see["tiles"]) < 6, f"{k}: no word about loading over a map that is there", ph.said())
     # standing still, the same place on every map: they must be different pictures
     pics = {}

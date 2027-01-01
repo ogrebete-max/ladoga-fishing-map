@@ -6,11 +6,13 @@ was right, the check was green, and the lake did not change for three months. Th
       full    every map of the full view: each differs from every other, near and from afar; kept after a restart; «Сбросить»
       owner   the phone of 31.12.2026: the settings of v52 with ggc500 under the chart, the same taps in the same order
       simple  the question of the first start, the simple view, its maps, there and back to the full one
+      forms   the phone on its side, a tablet, a computer
       offline the maps without the internet: what is in the phone is shown, about the others the person is told
 Needs the internet (the maps are of other servers). One light browser; through gentle.py on the owner's computer.
 """
 import io
 import itertools
+import os
 import pathlib
 import sys
 import time
@@ -22,6 +24,7 @@ from playwright.sync_api import sync_playwright
 
 part = sys.argv[1] if __name__ == "__main__" else "nav"   # nav_seen.py takes the phone and the eye from here
 OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "maps_menu")
+ENGINE = os.environ.get("QA_ENGINE", "chromium")   # webkit — the engine of the iPhone
 SEEN = 0.20      # a map that changed less than a fifth of the picture is the same map for the eye
 NEAR, FAR = ([60.112, 32.262], 13), ([60.16, 32.25], 10)   # the shore in the middle: open water is light blue on every paper map
 bad = []
@@ -41,7 +44,7 @@ def serve():
 
 class Phone:
     def __init__(self, pw, url, store=None, size=(390, 844)):
-        self.b = pw.chromium.launch()
+        self.b = getattr(pw, ENGINE).launch()
         self.ctx = self.b.new_context(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1, has_touch=True, is_mobile=True,
                                       locale="ru-RU", service_workers="block", ignore_https_errors=True)
         if store:
@@ -224,6 +227,17 @@ def simple(pw, url):
 NO_NET = "Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => %s }); dispatchEvent(new Event('%s'));"
 
 
+def forms(pw, url):
+    """the phone on its side, a tablet, a computer: the chosen map is seen at once there, too, not hidden by the sheet"""
+    for name, size in (("land", (844, 390)), ("tablet", (820, 1180)), ("pc", (1366, 800))):
+        ph = Phone(pw, url, size=size); ph.view(([60.130, 32.262], 13)); ph.settle()   # the shore in the middle of a low screen, too
+        pics = {"charts": ph.lake(f"{name}_charts")}
+        for k in ("sat", "shade", "osm", "topomapper"):
+            ph.choose(k); ph.settle(); pics[k] = ph.lake(f"{name}_{k}")
+        apart(pics, name)
+        ph.b.close()
+
+
 def offline(pw, url):
     """the phone has the program and the sea chart; the other servers are gone"""
     ph = Phone(pw, url); gone, hang = [False], [False]
@@ -266,6 +280,6 @@ def offline(pw, url):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        {"full": full, "owner": owner, "simple": simple, "offline": offline}[part](pw, serve())
+        {"full": full, "owner": owner, "simple": simple, "offline": offline, "forms": forms}[part](pw, serve())
     print("BAD:" if bad else "ALL RIGHT", len(bad) or "", flush=True)
     sys.exit(1 if bad else 0)
