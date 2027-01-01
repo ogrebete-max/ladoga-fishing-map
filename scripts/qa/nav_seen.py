@@ -9,6 +9,7 @@ import io
 import json
 import math
 import pathlib
+import re
 import sys
 
 import maps_menu as mm
@@ -125,6 +126,23 @@ with sync_playwright() as pw:
     for k in MAPS[:4]:
         ph.p.evaluate("(k) => setMap(k)", k); ph.p.evaluate("(p) => __fix(p[0], p[1], 0, null)", list(boat.at)); ph.p.wait_for_timeout(900); ph.settle(8); pics[k] = ph.lake()
     mm.apart(pics, "under way", .12)
+    # one thing, one figure: what the message and the voice say at the start against the panel and the truth
+    def num(t):
+        """«2,74 км», «2 километра 100 метров», «633 м» → metres"""
+        n = lambda x: float(x.replace(",", "."))  # noqa: E731
+        km, m = re.search(r"(\d+(?:,\d+)?)\s*к(?:м|илом)", t or ""), re.search(r"(\d+(?:,\d+)?)\s*м", t or "")
+        return (n(km[1]) * 1000 if km else 0) + (n(m[1]) if m else 0) if km or m else None
+    ph.p.evaluate("""() => { window.__said = []; const s0 = window.say; window.say = (t, o) => { __said.push(t); return s0(t, o); }; }""")
+    here = boat.at
+    for back in (True, False):
+        # a track of 3 km, the person stands in the middle of it, 900 m from its beginning
+        line = [ahead(ahead(here, 200, 900), 20, 75 * i) for i in range(41)]
+        ph.p.evaluate("""([pts, back]) => { stopNav(); closeAll(); const t0 = Date.now() - 7200000; const t = { id: 'qa' + back, name: 'Проба', state: 'done', start: t0, end: t0 + 1200000, dist: 3000, dur: 1200000, moving: 1200000, vmax: 3,
+          segs: [pts.map((p, i) => [p[0], p[1], t0 + i * 30000, 5, 2])], color: TRACK_COLOR }; trk.list.unshift(t); __said.length = 0; startRetrace(t, { forward: !back }); }""", [[list(p) for p in line], back])
+        told, spoken = ph.said(), ph.p.evaluate("__said.find((t) => /треку/.test(t)) || ''")
+        ph.p.evaluate("(p) => __fix(p[0], p[1], 0, null)", list(here)); ph.p.wait_for_timeout(1300)
+        panel = ph.p.evaluate("document.getElementById('ntDist').textContent"); true = 900 if back else 2100
+        check(all(v and abs(v - true) < true * .06 + 30 for v in (num(told), num(panel), num(spoken))), f"{'back' if back else 'on'} along a track from its middle: {true} m — the message, the voice and the panel agree", [told, spoken, panel])
     print(f"the worst: the boat {worst['boat']:.1f} m, the point {worst['ring']:.1f} m from the ground the tiles show")
     ph.b.close()
 print("BAD:" if mm.bad else "ALL RIGHT", len(mm.bad) or "", flush=True)

@@ -1073,9 +1073,15 @@ function startRetrace(t, { title, then, forward = false, any = null } = {}) {
   nav.retrace = { path, trackId: t.id, any, whole: !!t.parts, loc: null, aim: null, via: null, turn: null, gap: null, left: path.len, off: 0, offTrack: null, wrong: false, drawnFrom: -1, then: then || null, forward };
   navSave();
   drawRetrace();
-  const gapNote = path.gapLen > 30 ? `. ${fmtDist(path.gapLen)} не записано — там смотрите по карте` : '';
-  toast(`${forward ? 'По треку до конца' : 'Назад по треку до начала'}: ${fmtDist(path.len)}${gapNote}`, 6000);
-  say(`${forward ? 'Ведём по треку. До конца' : 'Ведём назад по треку. До начала'} ${sayDist(path.len)}${path.gapLen > 30 ? '. Часть пути не записана' : ''}`, { force: true });
+  // From where the person stands: in the middle of a track the message and the voice told the length of the whole of it
+  // («2,74 км») beside the true «633 м» of the panel.
+  const at = geo.me && Date.now() - geo.me.t < 120000 ? rtLocate(path, geo.me, null) : null, from = at ? at.along : 0;
+  const left = path.len - from + (at ? at.d : 0);
+  let gapLeft = 0;
+  for (let i = 0; i < path.gap.length; i += 1) if (path.gap[i] && path.cum[i + 1] > from) gapLeft += path.cum[i + 1] - Math.max(path.cum[i], from);
+  const gapNote = gapLeft > 30 ? `. ${fmtDist(gapLeft)} не записано — там смотрите по карте` : '';
+  toast(`${forward ? 'По треку до конца' : 'Назад по треку до начала'}: ${fmtDist(left)}${gapNote}`, 6000);
+  say(`${forward ? 'Ведём по треку. До конца' : 'Ведём назад по треку. До начала'} ${sayDist(left)}${gapLeft > 30 ? '. Часть пути не записана' : ''}`, { force: true });
   logEvent('retrace_start', { len: Math.round(path.len), gap: Math.round(path.gapLen), n: path.pts.length, then: !!then, forward });
   navOnFix();
 }
