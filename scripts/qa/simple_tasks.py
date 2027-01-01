@@ -19,6 +19,7 @@ Output: research/raw/simple_mode/tasks.json and shots/…; exit code 1 when a ta
 import argparse
 import datetime as dt
 import json
+import re
 import math
 import pathlib
 import sys
@@ -49,9 +50,9 @@ MEASURE = """window.__uxMeasure = () => {
 };"""
 SLIP = (60.1255, 32.3120)  # the launch at Новая Ладога (the Волхов mouth)
 MPD = 111195.0
-# Open water: today, when today is open water — the forecast is fetched live and is only for the days ahead, so a
-# fixed past date left «Прогноз загружается…» and no verdict (10.10.2026, the date of 26.09 fixed here). The ice: a
-# January day; its dangers there do not need the forecast.
+# Open water: today, when today is open water, otherwise a day of September. The ice: a January day; its dangers there do
+# not need the forecast. The forecast is made up (a light southern wind): a live one is only for the days ahead, so the
+# whole winter the water run stood at «Прогноз загружается…» with no verdict and no boat to choose (01.01.2027).
 _today = dt.date.today()
 SEASONS = {"water": f"{_today.isoformat()}T09:00:00+03:00" if _today.month in (5, 6, 7, 8, 9, 10, 11) else "2026-09-26T09:00:00+03:00",
            "ice": "2027-01-20T09:00:00+03:00"}
@@ -112,6 +113,22 @@ def home(page):
     page.wait_for_timeout(500)
 
 
+def weather(season):
+    """what Open-Meteo would answer on that day"""
+    now = dt.datetime.fromisoformat(SEASONS[season]).replace(tzinfo=None)
+    day = now.replace(hour=0) - dt.timedelta(days=3)
+    n = 144
+    hour = {"temperature_2m": 12, "wind_speed_10m": 3, "wind_direction_10m": 180, "wind_gusts_10m": 5, "pressure_msl": 1016, "precipitation_probability": 0,
+            "precipitation": 0, "rain": 0, "snowfall": 0, "visibility": 20000, "weather_code": 2, "cape": 0}
+    at = lambda d, h=0: (d + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")  # noqa: E731
+    days = [day + dt.timedelta(days=k) for k in range(6)]
+    fc = {"current": {"time": at(now), "cloud_cover": 30, **{k: v for k, v in hour.items() if k not in ("visibility", "cape", "rain", "snowfall", "precipitation_probability")}},
+          "hourly": {"time": [at(day, k) for k in range(n)], **{k: [v] * n for k, v in hour.items()}},
+          "daily": {"time": [d.strftime("%Y-%m-%d") for d in days], "sunrise": [at(d, 7) for d in days], "sunset": [at(d, 19) for d in days]}}
+    sea = {"hourly": {"time": fc["hourly"]["time"], "wave_height": [0.2] * n, "wave_period": [2] * n}}
+    return lambda r: r.fulfill(json=sea if "marine" in r.request.url else fc, headers={"Access-Control-Allow-Origin": "*"})
+
+
 def run(pw, view, season):
     b = pw.chromium.launch()
     dev = {**pw.devices["iPhone 13"], "viewport": {"width": 390, "height": 664}, "device_scale_factor": 2}
@@ -119,6 +136,7 @@ def run(pw, view, season):
     ctx = b.new_context(**dev, locale="ru-RU", service_workers="block")
     ctx.add_init_script("Object.defineProperty(navigator, 'standalone', { value: false, configurable: true })")
     ctx.add_init_script(MEASURE)
+    ctx.route(re.compile(r"https://[a-z-]*\.?open-meteo\.com/"), weather(season))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)[:200]))
@@ -179,7 +197,7 @@ def run(pw, view, season):
         t.tap('#navBar [data-page="today"]')
         t.read('#pageBody .today-sum')
         txt = page.evaluate("document.querySelector('#pageBody .today-sum')?.textContent || ''")
-    t.done("Запреты" in txt, f"«{' '.join(txt.split())[:100]}»")
+    t.done("Запрет" in txt, f"«{' '.join(txt.split())[:100]}»")
     home(page)
 
     # T3 — mark the car

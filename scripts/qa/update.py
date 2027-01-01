@@ -107,6 +107,10 @@ class Server:
             body = (body.replace(f"'ladoga-v{NOW}'".encode(), f"'ladoga-v{v}'".encode()).replace(f"APP = '{PAGE}'".encode(), f"APP = '{PAGE + 1}'".encode())
                     .replace(f"APP_VERSION = '{PAGE}'".encode(), f"APP_VERSION = '{PAGE + 1}'".encode()).replace(f"?v={PAGE}".encode(), f"?v={PAGE + 1}".encode())
                     .replace(f"CODE_VERSION = '{PAGE}'".encode(), f"CODE_VERSION = '{PAGE + 1}'".encode()))
+        if body and rel == "ui.js":
+            # The program looks for its updates on https only. Here it does so at the very same moment as in the phone: started
+            # on «load» by the test it began to listen too late, and now and then the word of the new release was missed.
+            body = body.replace(b"&& location.protocol === 'https:') programUpdates();", b") programUpdates();")
         if body and rel.endswith(".js") and "/" not in rel and rel != "sw.js":
             body += f"\n;(window.__ver = window.__ver || {{}})['{rel}'] = {v};\n".encode()
         if body and rel == "index.html":
@@ -127,7 +131,7 @@ def start(pw, version):
     b = pw.webkit.launch() if args.engine == "webkit" else pw.chromium.launch(args=[f"--host-resolver-rules=MAP * 127.0.0.1:{s.port}, EXCLUDE 127.0.0.1"])
     ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="ru-RU", timezone_id="Europe/Moscow",
                         geolocation={"latitude": 60.105, "longitude": 32.316, "accuracy": 6}, permissions=["geolocation"])
-    ctx.add_init_script("addEventListener('load', () => (typeof programUpdates === 'function' ? programUpdates() : navigator.serviceWorker.register('sw.js')))")  # the program does it on https only
+    ctx.add_init_script("addEventListener('load', () => { if (typeof programUpdates !== 'function') navigator.serviceWorker.register('sw.js'); })")  # the releases before programUpdates
     return s, b, ctx
 
 

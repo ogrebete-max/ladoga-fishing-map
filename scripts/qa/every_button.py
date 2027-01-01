@@ -43,9 +43,10 @@ SCREENS = {  # name → how to get there from the bare map
 }
 BOAT = {"lat": 60.135, "lon": 32.262}
 # what the program is now, without what changes by itself: a changed one is loaded anew before the next button
+# (mobWait: «Человек за бортом» waits up to 20 s for a good place and then leads there — over the next screen of this check)
 PRINT = """() => { const o = {}; for (const k of Object.keys(localStorage).sort()) if (!/-(view|log|live|home-seen|last|wx.*)$|ladoga-wx|ladoga-log|ladoga-live/.test(k)) o[k] = localStorage.getItem(k);
   const S = (x) => [...(x || [])].sort().join(); const f = state.f;
-  return JSON.stringify([o, S(f.fish), S(f.months), f.season, S(f.cls), S(f.kinds), S(f.sources), f.core, f.yearMin, f.fav, f.depthOnly, f.archive, state.base, nav.on, !!trk.cur, guard.on, DEMO.on, ui.notices.length, document.documentElement.dataset.theme, !!state.navHide, state.seasonMonth]); }"""
+  return JSON.stringify([o, S(f.fish), S(f.months), f.season, S(f.cls), S(f.kinds), S(f.sources), f.core, f.yearMin, f.fav, f.depthOnly, f.archive, state.base, nav.on, !!geo.mobWait, !!trk.cur, guard.on, DEMO.on, ui.notices.length, document.documentElement.dataset.theme, !!state.navHide, state.seasonMonth]); }"""
 # What the map shows. Only the sheet of the filter, the places, the season and the search may change it: «Снять все отметки»
 # of the tackle page silently left only the winter places on the map, for three months, and no check said a word.
 SHOWS = """() => { const S = (x) => [...(x || [])].sort().join(), f = state.f; return JSON.stringify([S(f.fish), S(f.months), f.season, S(f.cls), S(f.kinds), S(f.sources), f.core, f.yearMin, f.fav, f.depthOnly, f.archive, state.base]); }"""
@@ -62,7 +63,7 @@ CONTROLS = """() => {
     const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
     // behind a sheet: not of this screen
     const modal = document.querySelector('#modal:not([hidden])'); if (modal && !modal.contains(e)) continue;
-    const text = (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+    const text = (e.innerText || e.value || e.getAttribute('aria-label') || e.title || e.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
     const d = e.dataset, inp = e.matches('label.check') ? e.querySelector('input') : e;
     const id = e.id || inp?.id || '';
     const kind = [e.tagName, id, d.act, d.set, d.sub, d.sheetTab, d.page, d.act === 'base-set' ? d.base : '', d.act === 'about-go' ? d.go : '', inp?.dataset?.overlay, inp?.dataset?.setting, e.tagName === 'SUMMARY' ? text.slice(0, 24) : '',
@@ -196,7 +197,7 @@ class Runner:
             try:
                 self.fresh(); now = self.screen(name)
                 same = next((x for x in now if x["i"] == c["i"] and x["kind"] == c["kind"]), None) or next((x for x in now if x["kind"] == c["kind"] and x["text"] == c["text"]), None)
-                if not same: print(f"WRONG {name} · «{c['text']}»: gone on opening the screen again", flush=True); wrong += 1; continue
+                if not same: print(f"WRONG {name} · «{c['text']}»: gone on opening the screen again; there is {[x['text'][:24] for x in now]}", flush=True); wrong += 1; continue
                 r = self.press(name, same)
             except PWError as e:
                 r = f"WRONG {name} · «{c['text']}»: {str(e).splitlines()[0][:160]}"
