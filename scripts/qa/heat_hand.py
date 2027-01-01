@@ -13,6 +13,7 @@ mix    — the wheel and the hand at once.
 The phone is slowed down four times: an old one. (The scale by «+», the wheel and a flight: drag_seen.py zoom.)
 A violet mark is put on the ground under the middle of the reddest stain. In every frame the browser has painted, the stain
 is looked for in the picture and measured against the mark. Every frame counts, not the end: at the end all was always right.
+LIVE_URL=https://…/ladoga/: the published site instead of the folder (nothing is sent to its log).
 HEAT_SHOW=1: the map as the person sees it — a film to show, the figures are then not to be trusted.
 """
 import base64, io, math, os, pathlib, sys, time
@@ -67,8 +68,8 @@ def page_of(pw, wide):
     b = (pw.webkit if WEBKIT else pw.chromium).launch()
     size = {"width": 1366, "height": 800} if wide else {"width": 390, "height": 844}
     ctx = b.new_context(viewport=size, device_scale_factor=1, has_touch=not wide, is_mobile=not wide and not WEBKIT, locale="ru-RU", timezone_id="Europe/Moscow", service_workers="block")
-    ctx.add_init_script("localStorage.setItem('ladoga-hint-v2', 'true'); localStorage.setItem('ladoga-look-told', 'true'); localStorage.setItem('ladoga-settings', JSON.stringify({ view: 'full', boat: 'motor' }));")
-    p = ctx.new_page(); url = served.serve()
+    ctx.add_init_script("localStorage.setItem('ladoga-hint-v2', 'true'); localStorage.setItem('ladoga-look-told', 'true'); localStorage.setItem('ladoga-settings', JSON.stringify({ view: 'full', boat: 'motor', sendLog: false }));")
+    p = ctx.new_page(); url = os.environ.get("LIVE_URL") or served.serve()
     p.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
     p.goto(url, wait_until="domcontentloaded")
     p.wait_for_function("typeof state !== 'undefined' && state.M && state.M.length > 0", timeout=60000)
