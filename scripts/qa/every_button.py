@@ -34,10 +34,10 @@ SCREENS = {  # name → how to get there from the bare map
     "maps": "openLayersSheet('layers')", "show": "openLayersSheet('show')", "filter": "openLayersSheet('filter')",
     "sos": "openSos()", "about": "openAbout()", "depthhelp": "openDepthHelp()", "depthinfo": "openDepthInfo()", "keys": "openKeysHelp()", "search": "openSearch()", "problem": "openProblemReport()",
     "day": "openDaySheet()", "where": "openWhereSheet()", "guard": "openGuardSheet()", "icefall": "openIceFall()", "nogps": "openNoGps()", "car": "openCarCard()", 
-    "nav": "startNav({ lat: 60.16, lon: 32.25, title: 'Мель' })", "navmore": "startNav({ lat: 60.16, lon: 32.25, title: 'Мель' }); openNavMore()", "retrace": "startRetrace(trk.list[0], {})",
+    "nav": "startNav({ lat: 60.16, lon: 32.25, title: 'Мель' })", "navmore": "startNav({ lat: 60.16, lon: 32.25, title: 'Мель' }); openNavMore()", "retrace": "startRetrace(trk.list.find((t) => t.id === 't1'), {})",
     "recmap": "startRec()",
     "newpoint": "openNewPoint(60.13, 32.25)", "pointmenu": "openPointMenu({ lat: 60.13, lon: 32.25 }, 'Место')", "rec": "startRec(); openRecSheet()",
-    "mine": "openMineCard(state.mine[0])", "track": "openTrackCard(trk.list[0].id)", "fishpage": "openFishPage('Судак')", "icezone": "openIceZone(state.ctx.ice_zones[0])",
+    "mine": "openMineCard(state.mine[0])", "track": "openTrackCard(trk.list.find((t) => t.id === 't1').id)", "fishpage": "openFishPage('Судак')", "icezone": "openIceZone(state.ctx.ice_zones[0])",
     "zone": "openZoneCard(state.ctx.season_zones[0])",
     **{f"card_{k}": f"openPoint({POINT % k})" for k in ("fishing", "observation", "structure", "hazard", "landmark", "launch", "ice_incident", "service")},
 }
@@ -46,6 +46,10 @@ BOAT = {"lat": 60.135, "lon": 32.262}
 PRINT = """() => { const o = {}; for (const k of Object.keys(localStorage).sort()) if (!/-(view|log|live|home-seen|last|wx.*)$|ladoga-wx|ladoga-log|ladoga-live/.test(k)) o[k] = localStorage.getItem(k);
   const S = (x) => [...(x || [])].sort().join(); const f = state.f;
   return JSON.stringify([o, S(f.fish), S(f.months), f.season, S(f.cls), S(f.kinds), S(f.sources), f.core, f.yearMin, f.fav, f.depthOnly, f.archive, state.base, nav.on, !!trk.cur, guard.on, DEMO.on, ui.notices.length, document.documentElement.dataset.theme, !!state.navHide, state.seasonMonth]); }"""
+# What the map shows. Only the sheet of the filter, the places, the season and the search may change it: «Снять все отметки»
+# of the tackle page silently left only the winter places on the map, for three months, and no check said a word.
+SHOWS = """() => { const S = (x) => [...(x || [])].sort().join(), f = state.f; return JSON.stringify([S(f.fish), S(f.months), f.season, S(f.cls), S(f.kinds), S(f.sources), f.core, f.yearMin, f.fav, f.depthOnly, f.archive, state.base]); }"""
+MAY = {"filter", "maps", "show", "season", "fish", "fishpage", "search", "places", "map"}
 CONTROLS = """() => {
   const top = [...document.querySelectorAll('#modal:not([hidden]), #card:not([hidden]), #page:not([hidden])')];
   const sel = 'button, a[href], summary, input, select, textarea, [role=button], label.check';
@@ -128,7 +132,9 @@ class Runner:
     def fresh(self):
         """as at the beginning: what the last tap has saved is put back"""
         if self.p.evaluate(PRINT) != self.print or "#" in self.p.url or not self.p.url.startswith(self.url):
-            self.p.evaluate("(s) => { const o = JSON.parse(s); localStorage.clear(); for (const k in o) localStorage.setItem(k, o[k]); }", self.base)
+            # the tracks live in a base of their own: a record begun by one tap went on at the next opening
+            self.p.goto(self.url + "thumbs/sat.jpg"); self.p.evaluate("""async (s) => { const o = JSON.parse(s); localStorage.clear(); for (const k in o) localStorage.setItem(k, o[k]);
+              for (const d of await indexedDB.databases()) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); }""", self.base)
             self.load()
         else:
             self.p.evaluate("([la, lo]) => { closeAll(); document.getElementById('toast').classList.remove('show'); map.setView([la, lo], 13, { animate: false }); }", [BOAT["lat"], BOAT["lon"]]); self.wait(500)
@@ -155,7 +161,7 @@ class Runner:
         over = p.evaluate("([i, x, y]) => { const t = document.querySelector(`[data-qa='${i}']`), u = document.elementFromPoint(x, y); return !u ? 'outside the screen' : t === u || t.contains(u) || u.contains(t) && u.matches('label') ? '' : u.outerHTML.slice(0, 110); }", [c["i"], x, y])
         if over: return f"WRONG {where}: the finger gets {over}"
         before, e0, f0, a0 = self.still(), len(self.errors), len(self.files), p.evaluate("__asked.length")
-        saved = p.evaluate(PRINT)
+        saved, shows = p.evaluate(PRINT), p.evaluate(SHOWS)
         if c["tag"] in ("TEXTAREA",) or (c["tag"] == "INPUT" and c["type"] in ("text", "search", "number", "tel")):
             loc.fill("3" if c["type"] == "number" else "60.1, 32.3"); self.wait()
         elif c["type"] == "range":
@@ -173,6 +179,7 @@ class Runner:
         if d < 40 and not said:
             kept = p.evaluate(PRINT) != saved
             return f"SILENT {where}{' (it is on already)' if c['on'] else ''}{' — though something was saved' if kept else ''}"
+        if name not in MAY and p.evaluate(SHOWS) != shows: return f"WRONG {where}: the map quietly shows something else now {shows} → {p.evaluate(SHOWS)}"
         if small: return f"SMALL {where}: {c['w']}×{c['h']}"
         if c["cut"]: return f"CUT {where}"
         return ""

@@ -1484,6 +1484,7 @@ function handleNavAction(act, el) {
     case 'nogps': openNoGps(); break;
     case 'gps-hide': lost.hush = true; logEvent('gps_hide'); navBanner(); break;
     case 'nogps-sos': closeTop(); setTimeout(openSos, 60); break;
+    case 'nogps-shore': startNav({ lat: +el.dataset.lat, lon: +el.dataset.lon, title: el.dataset.name }); break;
     case 'reckon': boatSpeed(+el.dataset.kmh); break;
     case 'reckon-ask': if (lost.dr) lost.dr.ask = true; navBanner(); break;
     case 'gps-jump-ok': jumpAccept(); break;

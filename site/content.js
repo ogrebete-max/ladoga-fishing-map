@@ -920,7 +920,7 @@ function tackleHtml() {
     ${gear.length ? `<h3>${season === 'ice' ? 'Что взять на лёд' : 'Что взять на воду'}</h3>
       <p class="small muted">Отмечайте, что уже уложили — список запомнится в телефоне.</p>
       ${gear.map((g, i) => `<label class="check pack"><input type="checkbox" data-pack="${season}:${i}" ${packed.has(i) ? 'checked' : ''}><span><b>${esc(g.item)}</b><br><span class="small muted">${esc(g.why || '')}</span></span></label>`).join('')}
-      <button type="button" class="btn small ghost" data-act="pack-clear" data-season="${season}">Снять все отметки</button>` : ''}`;
+      <button type="button" class="btn small ghost" data-act="pack-clear" data-gear="${season}">Снять все отметки</button>` : ''}`;
 }
 
 /* ---------- Правила: one page with an anchor row ---------- */
@@ -1878,7 +1878,7 @@ function handleAction(act, el) {
     case 'view-set': setSetting('view', d.val); break;
     case 'layers-reset': resetLayers(); break;
     case 'wb-year': state.wbYear = +d.val; store.set('ladoga-wb-year', state.wbYear); BASES.arch.layer = null; if (state.base === 'arch') setBase('arch'); if (topLayer()?.key === 'layers') renderModalBody(topLayer(), true); break;
-    case 'pack-clear': { const had = store.get(`ladoga-pack-${d.season}`, []).length; store.set(`ladoga-pack-${d.season}`, []); refreshPage(); toast(had ? 'Отметки сняты' : 'Отметок нет'); break; }
+    case 'pack-clear': { const had = store.get(`ladoga-pack-${d.gear}`, []).length; store.set(`ladoga-pack-${d.gear}`, []); refreshPage(); toast(had ? 'Отметки сняты' : 'Отметок нет'); break; }
     case 'sos': openSos(); break;
     case 'sos-copy': if (geo.me) copy(`${fmtDM(geo.me.lat, geo.me.lon)} (${fmtDec(geo.me.lat, geo.me.lon)})${placeDoubt(geo.me)}`, 'Координаты'); break;
     case 'sos-share': if (geo.me) {
@@ -1975,6 +1975,9 @@ function onContentClick(e) {
   const f = state.f;
   const toggleSet = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
   if (t.tagName === 'A' && t.getAttribute('href') === '#') e.preventDefault();
+  // A button with an action of its own does that and nothing else. («Снять все отметки» carried data-season as well: it
+  // took nothing off and silently left only the winter places on the map.)
+  if (d.act) { handleAction(d.act, t); return; }
   if (d.pageLink) { showPage(d.pageLink, d.sub); return; }
   if (d.anchor) { const at = document.getElementById(d.anchor); if (at?.matches('details')) at.open = true; at?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.sheetTab) { const l = topLayer(); if (l) { l.tab = d.sheetTab; renderModalBody(l); } return; }
@@ -1999,8 +2002,7 @@ function onContentClick(e) {
   if (d.src) { toggleSet(f.sources, d.src); t.classList.toggle('on'); render(); return; }
   if (d.smonth) { state.seasonMonth = +d.smonth; refreshPage(); drawSeasonZones(); return; }
   if (d.tag && typeof onTagPick === 'function') { onTagPick(d.tag, t); return; }
-  if (d.iceKind) { const l = topLayer(); if (l) l.iceKind = d.iceKind; $$('[data-ice-kind]').forEach((b) => b.classList.toggle('on', b === t)); return; }
-  if (d.act) handleAction(d.act, t);
+  if (d.iceKind) { const l = topLayer(); if (l) l.iceKind = d.iceKind; $$('[data-ice-kind]').forEach((b) => b.classList.toggle('on', b === t)); }
 }
 function onContentChange(e) {
   const t = e.target, f = state.f;

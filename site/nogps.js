@@ -438,15 +438,16 @@ function openNoGps() {
       const first = retraceTrack()?.segs.flat()[0];
       const near = state.M.filter((m) => m.kind === 'launch').map((m) => ({ m, d: distM(me, m) })).sort((a, b) => a.d - b.d)[0];
       const to = [
-        state.car && ['directions-car', 'К машине', state.car],
-        nav.on && nav.target.title !== 'Машина' && ['flag', `К точке «${esc(nav.target.title)}»`, nav.target],
-        first && ['route', 'К началу своего пути', { lat: first[0], lon: first[1] }],
-        near && near.d < 30000 && ['anchor', `К берегу: ${esc(pointTitle(near.m))}`, near.m],
+        state.car && ['directions-car', 'К машине', state.car, 'car-go'],
+        nav.on && nav.target.title !== 'Машина' && ['flag', `К точке «${esc(nav.target.title)}»`, nav.target, 'close-top'], // led to already
+        first && ['route', 'К началу своего пути', { lat: first[0], lon: first[1] }, 'retrace'],
+        near && near.d < 30000 && ['anchor', `К берегу: ${esc(pointTitle(near.m))}`, near.m, 'nogps-shore'],
       ].filter(Boolean);
       return `<p style="margin-top:0">Последнее точное место — <b>${fmtDur(Date.now() - s.t)} назад</b>:<br><span class="coord">${fmtDM(s.lat, s.lon)}</span></p>
         ${me.est ? `<p class="small">С тех пор ${me.est === 'boat' ? 'по ходу и курсу' : 'по шагам'} вы прошли примерно ${fmtDist(lost.dr ? (lost.dr.known + lost.dr.unknown) : distM(s, me))}. Ошибка — до ${fmtDist(me.acc)}.</p>` : ''}
         <h3>Куда идти по обычному компасу</h3>
-        ${to.map(([icon, t, p]) => { const b = bearing(me, p); return listRow({ icon, title: t, sub: `<b>${words[Math.round(b / 45) % 8]}, ${Math.round((b - DECLINATION + 360) % 360)}°</b> · ${me.est ? '≈ ' : ''}${fmtDist(distM(me, p))} по прямой` }); }).join('')}
+        ${to.length ? '<p class="small muted" style="margin:0">Нажмите на строку — программа поведёт туда.</p>' : ''}
+        ${to.map(([icon, t, p, act]) => { const b = bearing(me, p); return listRow({ icon, title: t, attrs: `data-act="${act}" data-lat="${p.lat}" data-lon="${p.lon}" data-name="${t.replace('К берегу: ', '')}"`, sub: `<b>${words[Math.round(b / 45) % 8]}, ${Math.round((b - DECLINATION + 360) % 360)}°</b> · ${me.est ? '≈ ' : ''}${fmtDist(distM(me, p))} по прямой` }); }).join('')}
         <h3>Что делать</h3>
         <ul class="about-list">${(boat ? ['Сбавьте ход. Рядом мель или камыш — встаньте на якорь.', 'Скажите программе, как идёте: «Стоим», «Малый ход» или «Как шли» — по этому она считает, где вы.', 'Держите направление по компасу. Железо и мотор его сбивают: отойдите от них на метр.', 'Ветер и волна дают направление: заметьте, с какого борта они были.']
     : ['Остановитесь и подождите минуту на открытом месте.', 'Есть свои следы — возвращайтесь по ним.', 'Идёте — держите телефон перед собой экраном вверх. Направление и шаги считаются, пока экран не заблокирован.', 'Ничего не видно и не уверены — стойте и звоните 112.']).map((x) => `<li>${x}</li>`).join('')}
