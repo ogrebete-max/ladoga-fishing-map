@@ -66,7 +66,7 @@ class Finger:
 # The bare map: one layer on a plain ground, no buttons, no tiles — whatever moves, it is the layer.
 ALONE = """(k) => { const [name, turn] = k.split('+'); for (const n in layers) if (n !== name && map.hasLayer(layers[n])) map.removeLayer(layers[n]);
   const o = state.overlays; for (const n in o) o[n] = false; o.cluster = name !== 'plain'; if (name in o) o[name] = true; applyOverlays(); render();
-  if (typeof drawSeasonZones === 'function') drawSeasonZones();
+  for (const f of ['drawSeasonZones', 'drawRules', 'drawTracks', 'drawSavedTracks', 'drawIceZones', 'drawMine']) { try { (0, eval)(`typeof ${f} === 'function' && ${f}()`); } catch (e) { console.warn(f, e); } }
   if (turn) map.setBearing(40); }"""
 # the points come back by themselves at the end of every move: for the other layers they are put out of sight, not taken off
 HIDE = "(k) => { document.body.classList.toggle('qa-no-points', !['cluster', 'plain', 'mine'].includes(k.split('+')[0])); }"
@@ -140,11 +140,15 @@ with sync_playwright() as pw:
             whole = float((np.abs(m - z) > 24).mean()) if rest == [0, 0] else None
             Image.fromarray(np.concatenate([a, m, z], axis=1).astype("uint8")).resize((w * 3 // 2, a.shape[0] // 2)).save(OUT / f"{k.replace('+', '_')}_{how.split()[0]}{'_pc' if PC else ''}.png")
             check(slid < .004, f"{k}, {how}: goes with the map", f"{slid:.2%} of the picture is elsewhere")
-            check(back < .004 and (whole is None or whole < .006), f"{k}, {how}: nothing jumps when the finger is lifted", f"{back:.2%}{'' if whole is None else f', {whole:.2%} of the whole screen'}")
+            # The lines and areas of Leaflet are drawn a tenth of the screen beyond its edge: on a long drag the strip that comes in is empty until the finger is
+            # lifted. That is not a jump: what was on the screen from the beginning is judged. The heat has a margin of its own and is judged whole.
+            x0, x1, y0, y1 = max(0, way[0]) + 6, a.shape[1] + min(0, way[0]) - 6, max(0, way[1]) + 6, a.shape[0] + min(0, way[1]) - 6
+            seen = float((np.abs(m - z)[y0:y1, x0:x1] > 24).mean()) if rest == [0, 0] else back
+            check(seen < .004 and (not k.startswith("heat") or back < .004 and (whole is None or whole < .006)), f"{k}, {how}: nothing jumps when the finger is lifted", f"{seen:.2%}" + (f", with the strip that has come in {back:.2%}" if back > .004 else ""))
         # thrown: the map still rolls, the finger is gone. It is held still in the middle of the way for the picture, no event is told
         ph.view(AT); ph.p.wait_for_timeout(350); a = shot(ph); start = ph.p.evaluate(PANE)
         ph.p.evaluate("map.panBy([170, 130], { animate: true, duration: .8 }); true"); ph.p.wait_for_timeout(180)
-        ph.p.evaluate("() => { L.Util.cancelAnimFrame(map._panAnim._animId); }"); ph.p.evaluate("render(); true"); ph.p.evaluate(AGAIN); ph.p.wait_for_timeout(200)
+        ph.p.evaluate("() => { L.Util.cancelAnimFrame(map._panAnim._animId); L.DomUtil.setPosition(map._mapPane, map._getMapPanePos().round()); }"); ph.p.evaluate("render(); true"); ph.p.evaluate(AGAIN); ph.p.wait_for_timeout(200)
         m = shot(ph); went = ph.p.evaluate(PANE); ph.p.evaluate("map._panAnim._animate(); true"); ph.p.wait_for_timeout(1300)
         way = tuple(round(went[i] - start[i]) for i in (0, 1)); slid = off(a, m, way)
         check(20 < -way[0] < 171, f"{k}, thrown: caught on the way", way) if not 20 < -way[0] < 171 else None
