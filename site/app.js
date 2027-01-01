@@ -773,20 +773,36 @@ function watchMap(k) {
 const mapLost = { on: false, bad: 0, badT: 0, saidT: 0, wait: 0 };
 const baseParts = (layer) => (layer.getLayers ? layer.getLayers() : [layer]).filter((l) => l._url && l._url !== LABELS_URL);
 // Leaflet calls «loaded» the picture it puts in the place of a failed one, too.
-const realTile = (e) => e.tile.getAttribute('src') !== e.target.options.errorTileUrl;
+const isReal = (l, img) => img.getAttribute('src') !== l.options.errorTileUrl;
+const realTile = (e) => isReal(e.target, e.tile);
+// What the chosen map is drawn by. The coloured depths are tiles of our own, in the phone with the downloaded area; the
+// satellite around them may be missing. A detailed sheet with the whole map under it has gaps of its own: not asked.
+function mapParts() {
+  if (state.overlays.shade && depthModel.shade) return [depthModel.shade];
+  const parts = baseLayer ? baseParts(baseLayer) : [], must = parts.filter((l) => l.options.errorTileUrl !== CLEAR_TILE);
+  return must.length ? must : parts;
+}
+// How much of the screen is drawn: 0…1, null — nothing is asked for here.
+function mapShare() {
+  let all = 0, ok = 0;
+  for (const l of mapParts()) for (const t of Object.values(l._tiles || {})) if (t.current) { all += 1; if (t.loaded && isReal(l, t.el)) ok += 1; }
+  return all ? ok / all : null;
+}
+const mapEmpty = () => !state.overlays.charts && (mapShare() ?? 1) < 0.5;
 function watchTiles(layer) {
   for (const l of baseParts(layer)) {
     if (l.watched) continue;
     l.watched = true;
-    l.on('tileload', (e) => { if (!realTile(e) || !baseParts(baseLayer).includes(l)) return; clearTimeout(mapLost.wait); mapLost.bad = 0; if (mapLost.on) mapLostSet(false); });
+    l.on('tileload', (e) => { if (!realTile(e) || !mapParts().includes(l) || mapEmpty()) return; clearTimeout(mapLost.wait); mapLost.bad = 0; if (mapLost.on) mapLostSet(false); });
+    l.on('load', () => { if (mapParts().includes(l)) { clearTimeout(mapLost.wait); if (mapEmpty()) mapLostSet(true); } });
     // One bar of signal: nothing fails and nothing comes. Twelve seconds without a single picture are the same empty sheet.
     l.on('loading', () => {
+      if (!mapParts().includes(l)) return;
       clearTimeout(mapLost.wait);
-      mapLost.wait = setTimeout(() => { if (!state.overlays.charts && baseParts(baseLayer).includes(l) && l.isLoading()) mapLostSet(true); }, 12000);
+      mapLost.wait = setTimeout(() => { if (mapParts().includes(l) && mapEmpty()) mapLostSet(true); }, 12000);
     });
-    // A detailed sheet with the whole map under it has gaps of its own: no errors.
-    if (l.options.errorTileUrl !== CLEAR_TILE) l.on('tileerror', () => {
-      if (state.overlays.charts || !baseParts(baseLayer).includes(l)) return;
+    l.on('tileerror', () => {
+      if (!mapParts().includes(l) || !mapEmpty()) return;
       const now = Date.now();
       if (!mapLost.bad || now - mapLost.badT > 60000) { mapLost.bad = 0; mapLost.badT = now; }
       mapLost.bad += 1;
@@ -794,14 +810,16 @@ function watchTiles(layer) {
     });
   }
 }
+// The chart is in the phone after the download; before it — only the places already looked at.
+const standInWord = () => (packInfo('charts')?.complete ? 'пока показана карта глубин из телефона' : 'пока показана карта глубин, но в телефон она не скачана: «Моё» → «Без сети»');
 function mapLostSet(on, quiet = false) {
   if (mapLost.on === on) return;
   mapLost.on = on; mapLost.bad = 0;
   updateCharts(); updateAttr();
   if (typeof refreshLayersSheet === 'function') refreshLayersSheet();
-  if (on && !quiet && Date.now() - mapLost.saidT > 300000) { mapLost.saidT = Date.now(); toast(`«${mapName(mapNow())}» не загружается — пока показана карта глубин из телефона`, 7000); }
+  if (on && !quiet && Date.now() - mapLost.saidT > 300000) { mapLost.saidT = Date.now(); toast(`«${mapName(mapNow())}» не загружается — ${standInWord()}`, 8000); }
 }
-window.addEventListener('online', () => setTimeout(() => { if (mapLost.on && baseLayer) baseParts(baseLayer).forEach((l) => l.redraw()); }, 1500));
+window.addEventListener('online', () => setTimeout(() => { if (mapLost.on) mapParts().forEach((l) => l.redraw()); }, 1500));
 function resetFilters() { state.f = defaultFilters(); render(); drawSeasonZones(); }
 
 /* ---------- navigation charts (ГУНиО 1:10 000–1:125 000) and depth ---------- */
@@ -1164,6 +1182,7 @@ function buildDepthModel() {
       pane: 'charts', zIndex: 0, minZoom: 8, maxZoom: 18, minNativeZoom: +sh.minZoom || 9, maxNativeZoom: +sh.maxNativeZoom || 15,
       opacity: 0.85, errorTileUrl: CLEAR_TILE, bounds: regionBounds().pad(0.05),
     });
+    watchTiles(depthModel.shade);
     if (sh.cover) {
       fetch(sh.cover).then((r) => (r.ok ? r.json() : null)).then((cover) => {
         if (!cover) return;

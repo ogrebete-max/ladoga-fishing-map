@@ -1868,7 +1868,7 @@ function handleAction(act, el) {
       setMap(d.base);
       const far = !navigator.onLine && !['charts', 'shade', 'sat'].includes(d.base);
       if (far) mapLostSet(true, true);
-      toast(far ? `«${mapName(d.base)}» без интернета не загрузится — пока показана карта глубин` : `На экране: ${mapName(d.base)}${d.base === 'arch' && map.getZoom() < 13 ? '. Приблизьте: издали снимки одинаковые' : ''}`, far ? 6000 : 3500);
+      toast(far ? `«${mapName(d.base)}» без интернета не загрузится — ${standInWord()}` : `На экране: ${mapName(d.base)}${d.base === 'arch' && map.getZoom() < 13 ? '. Приблизьте: издали снимки одинаковые' : ''}`, far ? 6000 : 3500);
       watchMap(d.base);
       // On a phone the sheet hides the map: chosen — seen. Beside a wide map it stays.
       if (isCompact()) closeTop(); else refreshLayersSheet();

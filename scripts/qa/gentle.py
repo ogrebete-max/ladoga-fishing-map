@@ -26,13 +26,14 @@ def run(name, cmd):
         time.sleep(5)
     t0 = time.time(); peak = 0; low = free(); why = ""; seen = {}
     f = open(os.path.join(out, name + ".txt"), "w", encoding="utf-8")
-    p = psutil.Popen([sys.executable, "-u", "-X", "utf8", *cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+    p = psutil.Popen(cmd if cmd[0] == "node" else [sys.executable, "-u", "-X", "utf8", *cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
     while p.poll() is None:
         s = 0
         for c in tree(p):
             try:
                 s += c.memory_info().private / 2**20
-                if c.pid not in seen: c.ionice(psutil.IOPRIO_VERYLOW); seen[c.pid] = c
+                # not «very low»: beside a busy disk it gets two reads a second, and a check stood for minutes at its imports
+                if c.pid not in seen: c.ionice(psutil.IOPRIO_LOW); seen[c.pid] = c
             except psutil.Error: pass
         peak, low = max(peak, s), min(low, free())
         if s > cap: why = f"over {cap} MB"

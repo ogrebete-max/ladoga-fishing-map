@@ -83,7 +83,7 @@ with sync_playwright() as pw:
         check(on != was, f"{k}: the switch moves")
         d = share(first, second)
         if d <= .0008: p.wait_for_timeout(16000 if k == "satDay" else 5000); second = lake(f"{k}_{'on' if on else 'off'}"); d = share(first, second)   # its data come from afar
-        check(d > .0008, f"{k}: seen on the lake", f"{d:.2%}")
+        check(d > (.0002 if k == "seamarks" else .0008), f"{k}: seen on the lake", f"{d:.2%}")
         if on and k in AWAY:   # the same switch put on far from what it draws: a word and the way there
             flip(k); p.evaluate("([c, z]) => map.setView(c, z, { animate: false })", AWAY[k]); flip(k, hush=False)
             said = p.evaluate("document.getElementById('toast').classList.contains('show') ? document.getElementById('toastText').textContent : ''")

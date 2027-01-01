@@ -237,6 +237,14 @@ def offline(pw, url):
     ph.sheet(); ph.p.screenshot(path=str(OUT / "offline_sheet.png")); check("не загружается без связи" in ph.p.evaluate("document.getElementById('modalBody').innerText"), "…and the sheet says the same")
     ph.tap('.map-tile[data-base="charts"]'); ph.settle(); d = differ(a, ph.lake("lost_chart"))
     check(d < .03, "…and it is the sea chart that was shown", f"{d:.0%} differs")
+    # the coloured depths are our own tiles, in the phone as well: nothing may take their place
+    ph.sheet(); ph.tap('.map-tile[data-base="shade"]'); ph.p.wait_for_timeout(3000); ph.settle(); c = ph.lake("lost_shade")
+    check(ph.p.evaluate("!mapLost.on && map.hasLayer(depthModel.shade)") and differ(a, c) >= SEEN, "«Глубины цветом» without the signal are on the screen, not the sea chart", f"{differ(a, c):.0%} differs")
+    # the area downloaded or not — the word is honest
+    ph.p.evaluate("store.set('ladoga-pack-charts', { done: 1, total: 1, complete: true, at: Date.now() })")
+    check(ph.p.evaluate("standInWord()").endswith("из телефона"), "the area is in the phone: the word says so", ph.p.evaluate("standInWord()"))
+    ph.p.evaluate("store.set('ladoga-pack-charts', null)")
+    check("не скачана" in ph.p.evaluate("standInWord()"), "the area is not downloaded: the word says so", ph.p.evaluate("standInWord()"))
     for k in ("ggc250", "topomapper"):
         ph.sheet()
         if not ph.p.locator(f'.map-tile[data-base="{k}"]').is_visible(): ph.tap(".more-maps > summary")
@@ -251,6 +259,7 @@ def offline(pw, url):
     # one bar of signal: nothing fails, nothing comes
     hang[0] = True; ph.view(([60.16, 31.75], 13)); ph.p.wait_for_timeout(14500); b = ph.lake("one_bar")
     ph.p.evaluate("setMap('charts')"); ph.p.wait_for_timeout(1500); d = differ(b, ph.lake()); check(d < .03, "one bar of signal: in 12 seconds the depths are there", f"{d:.0%} differs")
+    ph.p.unroute_all(behavior="ignoreErrors")   # the requests left hanging
     ph.b.close()
 
 
