@@ -48,8 +48,9 @@
 ## Устройство
 
 - `site/` — статический сайт (Leaflet). Основная публикация — `scripts/deploy_vps.sh` (из Git Bash, после commit и
-  push): сервер сам забирает `site/` с GitHub (частичный клон в `/var/www/ladoga/src`), собирает версию в
-  `/var/www/ladoga/releases/<время>` (неизменённые файлы — жёсткие ссылки) и разом переключает `/var/www/ladoga/current`;
+  push): сервер сам забирает изменённые файлы `site/` с GitHub (частичный клон в `/var/www/ladoga/src`), собирает версию в
+  `/var/www/ladoga/releases/<время>` (жёсткие ссылки: одна копия карт на диске, истории на сервере нет — диск общий с другими
+  программами) и разом переключает `/var/www/ladoga/current`; эти строки проверяет `scripts/qa/deploy_copy_test.sh root@IP` на модели;
   Caddy отдаёт его по `/ladoga/` (настройка — `server/Caddyfile` в репозитории spb-fuel-intelligence).
 - `python scripts/build_data.py` собирает `site/data/*.json` и `site/downloads/*` из `data/baseline/`
   (первое исследование) и `research/*.json` (по файлу на направление поиска, схема в `research/BRIEF.md`).
@@ -60,7 +61,8 @@
   подробности — `scripts/live/README.md`. В копии на GitHub Pages живых данных нет.
 - `scripts/qa/` — автоматическая проверка на 8 профилях устройств (Playwright; `research/qa_report.md`).
 - Как человек, по экрану, а не по ответу программы (с 01.01.2027): `scripts/qa/every_button.py --list` — каждая кнопка каждого
-  экрана; `maps_menu.py full|owner|simple|offline` — карты; `switches_seen.py` — переключатели карты; `filters_truth.py 1|7` —
+  экрана; `maps_menu.py full|owner|simple|offline|forms` — карты, `nav_seen.py OUT full|simple course|north phone|land|pc` —
+  навигатор на ходу: лодка, цель и линия против адресов плиток под ними; `switches_seen.py` — переключатели карты; `filters_truth.py 1|7` —
   рыба и месяцы против данных. На рабочем компьютере — только через `gentle.py` (по одной, с потолком памяти).
 - Навигация (проверка 26.12.2026): `scripts/qa/nav_truth.py` — координаты, ведение по стрелке и глубины против независимого
   расчёта, `scripts/qa/nav_fix.py` — каждая найденная ошибка, `scripts/qa/shoal_sim.js` — все мели, на которые можно выйти по

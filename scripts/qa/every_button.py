@@ -142,6 +142,7 @@ class Runner:
     def screen(self, name):
         if SCREENS[name]:
             self.p.evaluate("(c) => { (0, eval)(c); }", SCREENS[name]); self.wait(900)
+            if name in ("sos", "icefall"): self.wait(3000)   # «Где я» is written anew once after the opening
         self.p.evaluate("document.querySelectorAll('#modal:not([hidden]) details, #page:not([hidden]) details, #card:not([hidden]) details').forEach((d) => { d.open = true; })" if self.a.unfold else "0")
         self.wait(200)
         return self.p.evaluate("() => { const N = %d; return (%s)(); }" % (self.a.n, CONTROLS))
